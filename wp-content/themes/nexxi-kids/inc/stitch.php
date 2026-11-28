@@ -42,7 +42,7 @@ add_action( 'init', static function () {
 	if ( ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 		return;
 	}
-	$purge_ver = '20261121_shop_ajax_loading_v61';
+	$purge_ver = '20261128_checkout_fullname_autofill_v62';
 	if ( get_option( 'nexxi_lscache_purge_ver' ) !== $purge_ver ) {
 		update_option( 'nexxi_lscache_purge_ver', $purge_ver, true );
 		delete_transient( 'nexxi_zalo_scan_running_lock' );
@@ -757,7 +757,7 @@ function nexxi_kids_stitch_login_forms( $html ) {
 			$form = str_replace( 'id="reg-email"', 'id="reg-email" name="email" autocomplete="email"', $form );
 			$form = str_replace( 'id="reg-password"', 'id="reg-password" name="password" autocomplete="new-password"', $form );
 			$form = str_replace( 'id="reg-phone"', 'id="reg-phone" name="billing_phone" autocomplete="tel"', $form );
-			$form = str_replace( 'id="reg-fullname"', 'id="reg-fullname" name="billing_first_name" autocomplete="name"', $form );
+			$form = str_replace( 'id="reg-fullname"', 'id="reg-fullname" name="nexxi_reg_fullname" autocomplete="name"', $form );
 			$form = str_replace( 'type="submit"', 'type="submit" name="register" value="Đăng ký"', $form );
 			$nonce = wp_nonce_field( 'woocommerce-register', 'woocommerce-register-nonce', true, false );
 		}

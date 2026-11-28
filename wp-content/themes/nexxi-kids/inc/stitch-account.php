@@ -723,17 +723,17 @@ function nexxi_kids_account_addresses_view( WP_User $user ) {
 
 <div>
 <label class="block font-label-md text-label-md text-primary font-bold mb-1.5" for="nexxi-addr-recipient">Họ và tên người nhận <span class="text-secondary">*</span></label>
-<input id="nexxi-addr-recipient" name="addr_recipient" type="text" required value="<?php echo esc_attr( $val_recipient ); ?>" placeholder="Nhập họ và tên người nhận" class="<?php echo esc_attr( $input_cls ); ?>">
+<input id="nexxi-addr-recipient" name="addr_recipient" type="text" required autocomplete="name" value="<?php echo esc_attr( $val_recipient ); ?>" placeholder="Nhập đầy đủ họ và tên (VD: Nguyễn Thị Lan)" class="<?php echo esc_attr( $input_cls ); ?>">
 </div>
 
 <div>
 <label class="block font-label-md text-label-md text-primary font-bold mb-1.5" for="nexxi-addr-phone">Số điện thoại <span class="text-secondary">*</span></label>
-<input id="nexxi-addr-phone" name="addr_phone" type="tel" required value="<?php echo esc_attr( $val_phone ); ?>" placeholder="Ví dụ: 0942 958 091" class="<?php echo esc_attr( $input_cls ); ?>">
+<input id="nexxi-addr-phone" name="addr_phone" type="tel" required autocomplete="tel" value="<?php echo esc_attr( $val_phone ); ?>" placeholder="Ví dụ: 0942 958 091" class="<?php echo esc_attr( $input_cls ); ?>">
 </div>
 
 <div>
 <label class="block font-label-md text-label-md text-primary font-bold mb-1.5" for="nexxi-addr-line1">Địa chỉ <span class="text-secondary">*</span></label>
-<input id="nexxi-addr-line1" name="addr_address_1" type="text" required value="<?php echo esc_attr( $val_addr1 ); ?>" placeholder="Số nhà, tên đường..." class="<?php echo esc_attr( $input_cls ); ?>">
+<input id="nexxi-addr-line1" name="addr_address_1" type="text" required autocomplete="street-address" value="<?php echo esc_attr( $val_addr1 ); ?>" placeholder="Số nhà, tên đường..." class="<?php echo esc_attr( $input_cls ); ?>">
 </div>
 
 <div>
@@ -963,6 +963,7 @@ window.nexxiApplySavedAddress = function(radio) {
 				el.dispatchEvent(new Event('change', { bubbles: true }));
 			}
 		};
+		setVal('billing_full_name', d.recipient || '');
 		setVal('billing_first_name', d.recipient || '');
 		setVal('billing_last_name', '');
 		setVal('billing_phone', d.phone || '');
@@ -1083,10 +1084,11 @@ add_filter( 'woocommerce_default_address_fields', static function ( $fields ) {
 	unset( $fields['postcode'], $fields['last_name'], $fields['company'], $fields['address_2'], $fields['state'] );
 
 	if ( isset( $fields['first_name'] ) ) {
-		$fields['first_name']['label']       = 'Họ và tên người nhận';
-		$fields['first_name']['placeholder'] = 'Nhập họ và tên người nhận';
-		$fields['first_name']['class']       = array( 'form-row-wide' );
-		$fields['first_name']['priority']    = 20;
+		$fields['first_name']['label']        = 'Họ và tên người nhận';
+		$fields['first_name']['placeholder']  = 'Nhập đầy đủ họ và tên (VD: Nguyễn Thị Lan)';
+		$fields['first_name']['autocomplete'] = 'name';
+		$fields['first_name']['class']        = array( 'form-row-wide' );
+		$fields['first_name']['priority']     = 20;
 	}
 	if ( isset( $fields['address_1'] ) ) {
 		$fields['address_1']['label']       = 'Địa chỉ';
@@ -1133,7 +1135,7 @@ add_filter( 'woocommerce_get_country_locale', static function ( $locale ) {
 		$locale[ $country ]['country']['priority']    = 70;
 	}
 	$locale['VN'] = array(
-		'first_name' => array( 'label' => 'Họ và tên người nhận', 'priority' => 20, 'required' => true ),
+		'first_name' => array( 'label' => 'Họ và tên người nhận', 'autocomplete' => 'name', 'priority' => 20, 'required' => true ),
 		'phone'      => array( 'label' => 'Số điện thoại', 'priority' => 30, 'required' => true ),
 		'address_1'  => array( 'label' => 'Địa chỉ', 'placeholder' => 'Số nhà, tên đường...', 'priority' => 40, 'required' => true ),
 		'address_2'  => array( 'required' => false, 'hidden' => true ),
@@ -1162,11 +1164,12 @@ add_filter( 'woocommerce_billing_fields', static function ( $fields ) {
 		$fields['billing_email']['priority']    = 10;
 	}
 	if ( isset( $fields['billing_first_name'] ) ) {
-		$fields['billing_first_name']['required']    = true;
-		$fields['billing_first_name']['label']       = 'Họ và tên người nhận';
-		$fields['billing_first_name']['placeholder'] = 'Nhập họ và tên người nhận';
-		$fields['billing_first_name']['class']       = array( 'form-row-wide' );
-		$fields['billing_first_name']['priority']    = 20;
+		$fields['billing_first_name']['required']     = true;
+		$fields['billing_first_name']['label']        = 'Họ và tên người nhận';
+		$fields['billing_first_name']['placeholder']  = 'Nhập đầy đủ họ và tên (VD: Nguyễn Thị Lan)';
+		$fields['billing_first_name']['autocomplete'] = 'name';
+		$fields['billing_first_name']['class']        = array( 'form-row-wide' );
+		$fields['billing_first_name']['priority']     = 20;
 	}
 	$fields['billing_phone'] = array(
 		'label'        => 'Số điện thoại',
@@ -1221,9 +1224,11 @@ add_filter( 'woocommerce_shipping_fields', static function ( $fields ) {
 	$saved_ward = $uid ? (string) get_user_meta( $uid, 'shipping_ward', true ) : '';
 
 	if ( isset( $fields['shipping_first_name'] ) ) {
-		$fields['shipping_first_name']['label']    = 'Họ và tên người nhận';
-		$fields['shipping_first_name']['class']    = array( 'form-row-wide' );
-		$fields['shipping_first_name']['priority'] = 20;
+		$fields['shipping_first_name']['label']        = 'Họ và tên người nhận';
+		$fields['shipping_first_name']['placeholder']  = 'Nhập đầy đủ họ và tên (VD: Nguyễn Thị Lan)';
+		$fields['shipping_first_name']['autocomplete'] = 'name';
+		$fields['shipping_first_name']['class']        = array( 'form-row-wide' );
+		$fields['shipping_first_name']['priority']     = 20;
 	}
 	$fields['shipping_phone'] = array(
 		'label'        => 'Số điện thoại',
@@ -1283,7 +1288,8 @@ add_filter( 'woocommerce_address_to_edit', static function ( $address, $load_add
 	$saved_ward = $uid ? (string) get_user_meta( $uid, $load_address . '_ward', true ) : '';
 
 	if ( isset( $address[ $load_address . '_first_name' ] ) ) {
-		$address[ $load_address . '_first_name' ]['priority'] = 20;
+		$address[ $load_address . '_first_name' ]['autocomplete'] = 'name';
+		$address[ $load_address . '_first_name' ]['priority']     = 20;
 	}
 
 	$phone_key = $load_address . '_phone';
@@ -1338,6 +1344,86 @@ add_filter( 'woocommerce_address_to_edit', static function ( $address, $load_add
 
 	return $address;
 }, 99, 2 );
+
+/**
+ * Checkout proxy field `billing_full_name`:
+ * Removes `billing_first_name` / `billing_last_name` from the rendered Checkout HTML form
+ * so Facebook In-App Browser / Samsung Pass / Chrome Autofill heuristics never misclassify
+ * the input as a Western given-name field and truncate multi-word Vietnamese names.
+ */
+add_filter( 'woocommerce_checkout_fields', static function ( $fields ) {
+	if ( isset( $fields['billing'] ) && is_array( $fields['billing'] ) ) {
+		unset( $fields['billing']['billing_first_name'], $fields['billing']['billing_last_name'] );
+		$fields['billing']['billing_full_name'] = array(
+			'label'        => 'Họ và tên người nhận',
+			'placeholder'  => 'Nhập đầy đủ họ và tên (VD: Nguyễn Thị Lan)',
+			'required'     => true,
+			'type'         => 'text',
+			'class'        => array( 'form-row-wide' ),
+			'autocomplete' => 'name',
+			'priority'     => 20,
+		);
+	}
+	return $fields;
+}, 99 );
+
+add_filter( 'woocommerce_checkout_get_value', static function ( $value, $input ) {
+	if ( 'billing_full_name' !== $input || '' !== trim( (string) $value ) ) {
+		return $value;
+	}
+	$full = '';
+	if ( function_exists( 'WC' ) && WC()->customer ) {
+		$full = trim( WC()->customer->get_billing_first_name() . ' ' . WC()->customer->get_billing_last_name() );
+	}
+	if ( '' === $full && is_user_logged_in() ) {
+		$u = wp_get_current_user();
+		if ( $u instanceof WP_User && $u->exists() ) {
+			$full = nexxi_kids_account_name( $u );
+		}
+	}
+	return '' !== $full ? $full : $value;
+}, 10, 2 );
+
+add_filter( 'woocommerce_checkout_posted_data', static function ( $data ) {
+	$raw_full = '';
+	if ( isset( $data['billing_full_name'] ) && is_scalar( $data['billing_full_name'] ) ) {
+		$raw_full = (string) $data['billing_full_name'];
+	} elseif ( isset( $_POST['billing_full_name'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$raw_full = sanitize_text_field( wp_unslash( $_POST['billing_full_name'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+	}
+	$clean = preg_replace( '/\s+/u', ' ', $raw_full );
+	$full  = trim( is_string( $clean ) ? $clean : $raw_full );
+
+	if ( '' !== $full ) {
+		$data['billing_first_name'] = $full;
+		$data['billing_last_name']  = '';
+		if ( empty( $data['ship_to_different_address'] ) ) {
+			$data['shipping_first_name'] = $full;
+			$data['shipping_last_name']  = '';
+		}
+	}
+	return $data;
+}, 5 );
+
+add_action( 'woocommerce_checkout_create_order', static function ( WC_Order $order, $data ) {
+	$raw_full = '';
+	if ( is_array( $data ) && isset( $data['billing_full_name'] ) && is_scalar( $data['billing_full_name'] ) ) {
+		$raw_full = (string) $data['billing_full_name'];
+	} elseif ( isset( $_POST['billing_full_name'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$raw_full = sanitize_text_field( wp_unslash( $_POST['billing_full_name'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+	}
+	$clean = preg_replace( '/\s+/u', ' ', $raw_full );
+	$full  = trim( is_string( $clean ) ? $clean : $raw_full );
+
+	if ( '' !== $full ) {
+		$order->set_billing_first_name( $full );
+		$order->set_billing_last_name( '' );
+		if ( empty( $data['ship_to_different_address'] ) ) {
+			$order->set_shipping_first_name( $full );
+			$order->set_shipping_last_name( '' );
+		}
+	}
+}, 5, 2 );
 
 // Save Ward (Phường / Xã) into order meta and append to shipping/billing address_1 if not already present so Admin & POS see the full address.
 add_action( 'woocommerce_checkout_create_order', static function ( WC_Order $order, $data ) {
@@ -1669,6 +1755,7 @@ function nexxi_kids_vn_address_script() {
 
 				var order = [
 					pre + '_email_field',
+					pre + '_full_name_field',
 					pre + '_first_name_field',
 					pre + '_phone_field',
 					pre + '_address_1_field',
@@ -1685,8 +1772,41 @@ function nexxi_kids_vn_address_script() {
 			}
 		}
 
+		function bindFullNameHint() {
+			var input = document.getElementById('billing_full_name') || document.getElementById('billing_first_name');
+			if (!input || input.getAttribute('data-nexxi-name-hint-bound')) return;
+			input.setAttribute('data-nexxi-name-hint-bound', '1');
+
+			var host = (input.closest && input.closest('.woocommerce-input-wrapper')) || input.parentNode;
+			if (!host) return;
+			var hint = host.querySelector('.nexxi-fullname-hint');
+			if (!hint) {
+				hint = document.createElement('p');
+				hint.className = 'nexxi-fullname-hint';
+				hint.style.cssText = 'display:none;margin:6px 0 0;font-size:12.5px;line-height:1.45;color:#ae3115;font-weight:600;';
+				hint.textContent = 'Mẹ nhớ nhập đầy đủ Họ và Tên (VD: Nguyễn Thị Lan) để shipper giao hàng chính xác nhé!';
+				host.appendChild(hint);
+			}
+
+			var checkHint = function() {
+				var val = (input.value || '').trim();
+				var isSingleWord = val !== '' && !/\s+/.test(val);
+				hint.style.display = isSingleWord ? 'block' : 'none';
+			};
+
+			input.addEventListener('blur', checkHint);
+			input.addEventListener('change', checkHint);
+			input.addEventListener('input', function() {
+				var val = (input.value || '').trim();
+				if (val === '' || /\s+/.test(val)) {
+					hint.style.display = 'none';
+				}
+			});
+		}
+
 		function initAll() {
 			enforceCheckoutFieldOrder();
+			bindFullNameHint();
 			bindCityWardPair('billing_city', 'billing_ward');
 			bindCityWardPair('shipping_city', 'shipping_ward');
 			bindCityWardPair('nexxi-addr-city', 'nexxi-addr-ward');
@@ -1893,18 +2013,18 @@ function nexxi_kids_sync_order_to_user_profile( $user_id, WC_Order $order ) {
 	$book = is_array( $book ) ? array_values( $book ) : array();
 
 	if ( '' !== $recipient && '' !== $addr1 ) {
-		$already_saved = false;
-		foreach ( $book as $b ) {
+		$matched_idx = null;
+		foreach ( $book as $idx => $b ) {
 			if (
 				isset( $b['address_1'], $b['city'] ) &&
 				0 === strcasecmp( trim( (string) $b['address_1'] ), $addr1 ) &&
 				0 === strcasecmp( trim( (string) $b['city'] ), $city )
 			) {
-				$already_saved = true;
+				$matched_idx = $idx;
 				break;
 			}
 		}
-		if ( ! $already_saved ) {
+		if ( null === $matched_idx ) {
 			$is_first = empty( $book );
 			$entry    = array(
 				'id'         => 'addr_' . strtolower( wp_generate_password( 8, false, false ) ),
@@ -1920,6 +2040,36 @@ function nexxi_kids_sync_order_to_user_profile( $user_id, WC_Order $order ) {
 			);
 			$book[] = $entry;
 			nexxi_kids_save_address_book( $user_id, $book );
+		} else {
+			$old_recipient = isset( $book[ $matched_idx ]['recipient'] ) ? trim( (string) $book[ $matched_idx ]['recipient'] ) : '';
+			$old_words     = '' !== $old_recipient ? ( preg_split( '/\s+/u', $old_recipient ) ?: array() ) : array();
+			$new_words     = preg_split( '/\s+/u', $recipient ) ?: array();
+			$book_changed  = false;
+
+			if ( $old_recipient !== $recipient && ( '' === $old_recipient || count( $new_words ) >= count( $old_words ) ) ) {
+				$book[ $matched_idx ]['recipient'] = $recipient;
+				$book_changed                      = true;
+
+				$u = get_userdata( $user_id );
+				if ( $u instanceof WP_User ) {
+					$cur_first = trim( (string) $u->first_name );
+					if ( '' === $cur_first || $cur_first === $old_recipient ) {
+						update_user_meta( $user_id, 'first_name', $recipient );
+						update_user_meta( $user_id, 'billing_first_name', $recipient );
+						update_user_meta( $user_id, 'shipping_first_name', $recipient );
+						if ( '' === trim( (string) $u->display_name ) || $u->display_name === $old_recipient ) {
+							wp_update_user( array( 'ID' => $user_id, 'display_name' => $recipient ) );
+						}
+					}
+				}
+			}
+			if ( '' !== $ward && empty( $book[ $matched_idx ]['ward'] ) ) {
+				$book[ $matched_idx ]['ward'] = $ward;
+				$book_changed                 = true;
+			}
+			if ( $book_changed ) {
+				nexxi_kids_save_address_book( $user_id, $book );
+			}
 		}
 	}
 }
@@ -2207,12 +2357,21 @@ add_filter( 'authenticate', static function ( $user, $username, $password ) {
 
 // Save name and phone number when a customer registers directly on /tai-khoan/.
 add_action( 'woocommerce_created_customer', static function ( $customer_id ) {
-	if ( ! empty( $_POST['billing_first_name'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
-		$name = sanitize_text_field( wp_unslash( $_POST['billing_first_name'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
-		update_user_meta( $customer_id, 'first_name', $name );
-		update_user_meta( $customer_id, 'billing_first_name', $name );
-		update_user_meta( $customer_id, 'shipping_first_name', $name );
-		wp_update_user( array( 'ID' => $customer_id, 'display_name' => $name ) );
+	$raw_reg_name = '';
+	if ( ! empty( $_POST['nexxi_reg_fullname'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$raw_reg_name = sanitize_text_field( wp_unslash( $_POST['nexxi_reg_fullname'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+	} elseif ( ! empty( $_POST['billing_first_name'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$raw_reg_name = sanitize_text_field( wp_unslash( $_POST['billing_first_name'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+	}
+	if ( '' !== $raw_reg_name ) {
+		$clean_reg = preg_replace( '/\s+/u', ' ', $raw_reg_name );
+		$name      = trim( is_string( $clean_reg ) ? $clean_reg : $raw_reg_name );
+		if ( '' !== $name ) {
+			update_user_meta( $customer_id, 'first_name', $name );
+			update_user_meta( $customer_id, 'billing_first_name', $name );
+			update_user_meta( $customer_id, 'shipping_first_name', $name );
+			wp_update_user( array( 'ID' => $customer_id, 'display_name' => $name ) );
+		}
 	}
 	if ( ! empty( $_POST['billing_phone'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
 		$phone = sanitize_text_field( wp_unslash( $_POST['billing_phone'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
