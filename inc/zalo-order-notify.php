@@ -1265,7 +1265,6 @@ function nexxi_kids_format_zalo_order_message( WC_Order $order ) {
 	}
 	$lines[] = '🚚 Phí ship: ' . $shipping_str;
 	$lines[] = '💰 TỔNG ĐƠN: ' . $total_str;
-	$lines[] = '🔗 Xem đơn Web: ' . $edit_url;
 
 	$text = implode( "\n", $lines );
 
@@ -1561,7 +1560,6 @@ function nexxi_kids_build_zalo_batch_order_chunks( array $orders, $from_ts, $to_
 	}
 
 	$total_parts = count( $raw_groups );
-	$admin_link  = admin_url( 'edit.php?post_type=shop_order' );
 	$out_chunks  = array();
 
 	foreach ( $raw_groups as $g_idx => $group ) {
@@ -1592,7 +1590,6 @@ function nexxi_kids_build_zalo_batch_order_chunks( array $orders, $from_ts, $to_
 		$lines[] = implode( "\n\n", $part_blocks );
 		$lines[] = '────────────────────';
 		$lines[] = '👉 Kho vui lòng kiểm tra và xử lý đóng hàng cho ' . ( $total_parts > 1 ? sprintf( '%d/%d đơn trên!', count( $part_orders ), $order_count ) : ( $order_count . ' đơn trên!' ) );
-		$lines[] = '🔗 Quản lý đơn Web: ' . $admin_link;
 
 		$text = implode( "\n", $lines );
 
@@ -2284,7 +2281,6 @@ add_action(
 					. "   • Tổng: 350.000đ (Thanh toán khi nhận hàng (COD))\n"
 					. "────────────────────\n"
 					. "👉 Kho vui lòng kiểm tra và xử lý đóng hàng cho 1 đơn trên!\n"
-					. '🔗 Quản lý đơn Web: ' . admin_url( 'edit.php?post_type=shop_order' ) . "\n"
 					. '✅ Kênh gửi: ' . $channel_badge;
 			} else {
 				$test_text = "📦 [TEST] ĐƠN HÀNG MỚI #9999 — KHO XỬ LÝ ĐÓNG HÀNG\n"
