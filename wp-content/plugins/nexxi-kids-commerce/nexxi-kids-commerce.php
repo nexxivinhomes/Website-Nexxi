@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: NEXXI Kids Commerce
- * Description: Size recommendations, Pancake POS SKU & Variation Image Manager, Yoast SEO REST Bridge, and NEXXI Kids service details for WooCommerce.
- * Version: 1.6.2
+ * Description: Size recommendations, Pancake POS SKU & Variation Image Manager, Yoast SEO REST Bridge, Unlimited WC REST Variations Sync Bridge, and NEXXI Kids service details for WooCommerce.
+ * Version: 1.6.3
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
@@ -11,7 +11,7 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 final class Nexxi_Kids_Commerce {
-	const VERSION = '1.6.2';
+	const VERSION = '1.6.3';
 
 	public function __construct() {
 		add_action( 'wp_enqueue_scripts', array( $this, 'assets' ) );
@@ -121,6 +121,8 @@ final class Nexxi_Kids_Commerce {
 require_once __DIR__ . '/includes/class-catalog.php';
 require_once __DIR__ . '/includes/class-yoast-rest-bridge.php';
 Nexxi_Yoast_REST_Bridge::init();
+require_once __DIR__ . '/includes/class-wc-rest-variations-bridge.php';
+Nexxi_WC_REST_Variations_Bridge::init();
 
 if ( ! function_exists( 'nexxi_pancake_extract_sync_file_version' ) ) {
 	/**
