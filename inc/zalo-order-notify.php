@@ -51,8 +51,11 @@ function nexxi_kids_zalo_notify_settings( $force_refresh = false ) {
 	$bot_token     = trim( (string) get_option( 'nexxi_zalo_bot_token', '' ) );
 	$pancake_token = trim( (string) get_option( 'nexxi_zalo_pancake_token', '' ) );
 	$pancake_pid   = trim( (string) get_option( 'nexxi_zalo_pancake_page_id', '' ) );
-	if ( '' === $pancake_pid && '' !== $pancake_token && function_exists( 'nexxi_kids_pancake_extract_page_id_from_token' ) ) {
-		$pancake_pid = nexxi_kids_pancake_extract_page_id_from_token( $pancake_token );
+	if ( '' !== $pancake_token && function_exists( 'nexxi_kids_pancake_extract_page_id_from_token' ) ) {
+		$jwt_pid = nexxi_kids_pancake_extract_page_id_from_token( $pancake_token );
+		if ( '' !== $jwt_pid && ( '' === $pancake_pid || ( $pancake_pid !== $jwt_pid && ! preg_match( '/^(pzl_|[0-9]+)/', $pancake_pid ) ) ) ) {
+			$pancake_pid = $jwt_pid;
+		}
 	}
 
 	$raw_provider = get_option( 'nexxi_zalo_provider', false );
@@ -450,9 +453,9 @@ function nexxi_kids_pancake_extract_page_id_from_token( $token ) {
 }
 
 /**
- * Parse saved Pancake Conversation IDs into a deduplicated array of IDs.
+ * Parse saved Pancake Conversation IDs into a deduplicated array of entries (preserving spaces in group names).
  *
- * @param string|null $raw Raw comma/newline-separated conversation IDs.
+ * @param string|null $raw Raw newline/comma/semicolon-separated conversation IDs or group names.
  * @return string[]
  */
 function nexxi_kids_pancake_parse_conversation_ids( $raw = null ) {
@@ -460,7 +463,7 @@ function nexxi_kids_pancake_parse_conversation_ids( $raw = null ) {
 		$cfg = nexxi_kids_zalo_notify_settings();
 		$raw = $cfg['pancake_conversation_ids'];
 	}
-	$parts = preg_split( '/[\s,;]+/', (string) $raw );
+	$parts = preg_split( '/[\r\n,;]+/', (string) $raw );
 	$out   = array();
 	foreach ( (array) $parts as $p ) {
 		$p = trim( (string) $p );
@@ -473,6 +476,7 @@ function nexxi_kids_pancake_parse_conversation_ids( $raw = null ) {
 
 /**
  * Resolve Pancake token & page_id from explicit arguments or saved settings.
+ * Automatically prefers JWT `id` claim if `page_id` is empty or contains non-ID browser autofill text (e.g. username).
  *
  * @param string $token   Optional override token.
  * @param string $page_id Optional override page_id.
@@ -484,9 +488,10 @@ function nexxi_kids_pancake_resolve_credentials( $token = '', $page_id = '' ) {
 	if ( '' === $token ) {
 		return new WP_Error( 'missing_pancake_token', 'Chưa nhập Pancake Public API Access Token.' );
 	}
+	$jwt_pid = nexxi_kids_pancake_extract_page_id_from_token( $token );
 	$page_id = '' !== trim( (string) $page_id ) ? trim( (string) $page_id ) : $cfg['pancake_page_id'];
-	if ( '' === $page_id ) {
-		$page_id = nexxi_kids_pancake_extract_page_id_from_token( $token );
+	if ( '' !== $jwt_pid && ( '' === $page_id || ( $page_id !== $jwt_pid && ! preg_match( '/^(pzl_|[0-9]+)/', $page_id ) ) ) ) {
+		$page_id = $jwt_pid;
 	}
 	if ( '' === $page_id ) {
 		return new WP_Error( 'missing_pancake_page_id', 'Không xác định được Pancake Page ID (pzl_...).' );
@@ -494,6 +499,61 @@ function nexxi_kids_pancake_resolve_credentials( $token = '', $page_id = '' ) {
 	return array(
 		'token'   => $token,
 		'page_id' => $page_id,
+	);
+}
+
+/**
+ * Resolve a user-entered Conversation ID or group/contact display name to a real Pancake conversation ID.
+ *
+ * @param string $entry   Conversation ID or display name (e.g. "Đơn Hàng Website Nexxi").
+ * @param string $token   Pancake token.
+ * @param string $page_id Pancake page ID.
+ * @return string|WP_Error Resolved conversation ID or WP_Error if name lookup fails.
+ */
+function nexxi_kids_pancake_resolve_conversation_target( $entry, $token = '', $page_id = '' ) {
+	$entry = trim( (string) $entry );
+	if ( '' === $entry ) {
+		return new WP_Error( 'empty_conv_target', 'Thiếu Conversation ID hoặc tên nhóm.' );
+	}
+	if ( preg_match( '/^[a-z0-9_]+$/i', $entry ) ) {
+		return $entry;
+	}
+
+	$match_in_list = static function ( array $list, $needle ) {
+		$lower_fn = function_exists( 'mb_strtolower' ) ? 'mb_strtolower' : 'strtolower';
+		$target   = call_user_func( $lower_fn, trim( (string) $needle ) );
+		foreach ( $list as $c ) {
+			if ( ! is_array( $c ) || empty( $c['id'] ) || empty( $c['name'] ) ) {
+				continue;
+			}
+			$cname = call_user_func( $lower_fn, trim( (string) $c['name'] ) );
+			if ( $cname === $target ) {
+				return (string) $c['id'];
+			}
+		}
+		return '';
+	};
+
+	$cached = get_option( 'nexxi_zalo_pancake_known_convs', array() );
+	if ( is_array( $cached ) && ! empty( $cached ) ) {
+		$found = $match_in_list( $cached, $entry );
+		if ( '' !== $found ) {
+			return $found;
+		}
+	}
+
+	$fresh = nexxi_kids_pancake_fetch_conversations( $token, $page_id, 15 );
+	if ( is_wp_error( $fresh ) ) {
+		return $fresh;
+	}
+	$found = $match_in_list( $fresh, $entry );
+	if ( '' !== $found ) {
+		return $found;
+	}
+
+	return new WP_Error(
+		'pancake_conv_not_found',
+		sprintf( 'Không tìm thấy nhóm/hội thoại "%s" trên Pancake. Hãy bấm "🔍 Tải danh sách Nhóm / Hội thoại" rồi bấm chọn đúng ID.', $entry )
 	);
 }
 
@@ -801,7 +861,12 @@ function nexxi_kids_zalo_deliver_message( $text, array $photos = array(), $cfg =
 		} elseif ( empty( $conv_ids ) ) {
 			$errors[] = 'Pancake: Chưa chọn hoặc nhập Conversation ID nhóm/nick Zalo nhận đơn.';
 		} else {
-			foreach ( $conv_ids as $conv_id ) {
+			foreach ( $conv_ids as $conv_entry ) {
+				$conv_id = nexxi_kids_pancake_resolve_conversation_target( $conv_entry, $cfg['pancake_token'], $cfg['pancake_page_id'] );
+				if ( is_wp_error( $conv_id ) ) {
+					$errors[] = 'Pancake (' . $conv_entry . '): ' . $conv_id->get_error_message();
+					continue;
+				}
 				$res = nexxi_kids_pancake_send_text( $conv_id, $text, $cfg['pancake_token'], $cfg['pancake_page_id'] );
 				if ( is_wp_error( $res ) ) {
 					$errors[] = 'Pancake (' . $conv_id . '): ' . $res->get_error_message();
@@ -2021,11 +2086,9 @@ add_action(
 		}
 		if ( isset( $_POST['pancake_token'] ) && '' !== $pancake_token ) {
 			update_option( 'nexxi_zalo_pancake_token', $pancake_token );
-			if ( '' === $pancake_page_id ) {
-				$extracted_pid = nexxi_kids_pancake_extract_page_id_from_token( $pancake_token );
-				if ( '' !== $extracted_pid ) {
-					$pancake_page_id = $extracted_pid;
-				}
+			$extracted_pid = nexxi_kids_pancake_extract_page_id_from_token( $pancake_token );
+			if ( '' !== $extracted_pid && ( '' === $pancake_page_id || ( $pancake_page_id !== $extracted_pid && ! preg_match( '/^(pzl_|[0-9]+)/', $pancake_page_id ) ) ) ) {
+				$pancake_page_id = $extracted_pid;
 			}
 		}
 		if ( isset( $_POST['pancake_page_id'] ) && '' !== $pancake_page_id ) {
@@ -2324,8 +2387,11 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 
 		$p_token = sanitize_text_field( wp_unslash( $_POST['nexxi_zalo_pancake_token'] ?? '' ) );
 		$p_pid   = sanitize_text_field( wp_unslash( $_POST['nexxi_zalo_pancake_page_id'] ?? '' ) );
-		if ( '' === $p_pid && '' !== $p_token ) {
-			$p_pid = nexxi_kids_pancake_extract_page_id_from_token( $p_token );
+		if ( '' !== $p_token ) {
+			$jwt_pid = nexxi_kids_pancake_extract_page_id_from_token( $p_token );
+			if ( '' !== $jwt_pid && ( '' === $p_pid || ( $p_pid !== $jwt_pid && ! preg_match( '/^(pzl_|[0-9]+)/', $p_pid ) ) ) ) {
+				$p_pid = $jwt_pid;
+			}
 		}
 		update_option( 'nexxi_zalo_pancake_token', $p_token );
 		update_option( 'nexxi_zalo_pancake_page_id', $p_pid );
@@ -2450,10 +2516,7 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 				<tr class="nexxi-pancake-row" style="<?php echo $is_pancake ? '' : 'display:none;'; ?>">
 					<th scope="row"><label for="nexxi_zalo_pancake_token">1A. Pancake Public API Token <span style="color:#d63638;">*</span></label></th>
 					<td>
-						<input name="nexxi_zalo_pancake_token" id="nexxi_zalo_pancake_token" type="password" autocomplete="off" value="<?php echo esc_attr( $cfg['pancake_token'] ); ?>" class="regular-text" style="width:100%;max-width:560px;font-family:monospace;padding:8px 12px;" placeholder="Dán Public API access token của trang Zalo trên Pancake (eyJ...)" />
-						<label style="margin-left:8px;font-size:12px;cursor:pointer;color:#0068FF;font-weight:600;">
-							<input type="checkbox" id="nexxi-toggle-pancake-token" /> Hiện token
-						</label>
+						<textarea name="nexxi_zalo_pancake_token" id="nexxi_zalo_pancake_token" rows="2" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" style="width:100%;max-width:560px;font-family:monospace;padding:8px 12px;word-break:break-all;" placeholder="Dán Public API access token của trang Zalo trên Pancake (eyJ...)"><?php echo esc_textarea( $cfg['pancake_token'] ); ?></textarea>
 						<p class="description">Lấy tại Pancake → <strong>Cài đặt → Công cụ → Public API access token</strong> (Page Access Token không hết hạn, không cần bật Webhook).</p>
 					</td>
 				</tr>
@@ -2461,8 +2524,8 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 				<tr class="nexxi-pancake-row" style="<?php echo $is_pancake ? '' : 'display:none;'; ?>">
 					<th scope="row"><label for="nexxi_zalo_pancake_page_id">1B. Pancake Page ID</label></th>
 					<td>
-						<input name="nexxi_zalo_pancake_page_id" id="nexxi_zalo_pancake_page_id" type="text" value="<?php echo esc_attr( $cfg['pancake_page_id'] ); ?>" class="regular-text" style="width:100%;max-width:360px;font-family:monospace;padding:8px 12px;" placeholder="Tự động nhận từ Token (VD: pzl_698738314479509166)" />
-						<p class="description">Có thể để trống — hệ thống sẽ tự giải mã từ Token khi lưu hoặc khi tải danh sách hội thoại.</p>
+						<input name="nexxi_zalo_pancake_page_id" id="nexxi_zalo_pancake_page_id" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" value="<?php echo esc_attr( $cfg['pancake_page_id'] ); ?>" class="regular-text" style="width:100%;max-width:360px;font-family:monospace;padding:8px 12px;" placeholder="Tự động nhận từ Token (VD: pzl_698738314479509166)" />
+						<p class="description">Tự động giải mã từ Token ở mục 1A (nếu dán đúng JWT <code>eyJ...</code> sẽ tự điền mã <code>pzl_...</code>).</p>
 					</td>
 				</tr>
 
@@ -2489,7 +2552,7 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 						</div>
 
 						<textarea name="nexxi_zalo_pancake_conversation_ids" id="nexxi_zalo_pancake_conversation_ids" rows="3" style="width:100%;max-width:560px;font-family:monospace;padding:10px;" placeholder="Mỗi dòng 1 Conversation ID (VD: pzl_g_698738314479509166_511955419661842438)"><?php echo esc_textarea( $cfg['pancake_conversation_ids'] ); ?></textarea>
-						<p class="description">Khuyến nghị chỉ để <strong>1 Nhóm Zalo Kho duy nhất</strong> (VD: <code>Đơn Hàng Website Nexxi</code>) để tránh gửi trùng lặp và giữ lịch sử gọn khi quét 5 phút/lần.</p>
+						<p class="description">Mỗi dòng 1 <strong>Conversation ID</strong> (bấm nút <strong>"🔍 Tải danh sách Nhóm / Hội thoại"</strong> ở trên để chọn nhanh 1-click, VD: <code>pzl_g_698738314479509166_511955419661842438</code>). Khuyến nghị chỉ để 1 Nhóm Zalo Kho duy nhất.</p>
 
 						<label style="display:inline-block;margin-top:8px;font-weight:600;color:#031444;">
 							<input type="checkbox" name="nexxi_zalo_pancake_fallback_bot" id="nexxi_zalo_pancake_fallback_bot" value="1" <?php checked( '1', $cfg['pancake_fallback_bot'] ); ?> />
@@ -2682,16 +2745,39 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 		});
 		syncProviderUI();
 
-		const toggleTokenChk = document.getElementById('nexxi-toggle-pancake-token');
-		if (toggleTokenChk && pancakeTokenInput) {
-			toggleTokenChk.addEventListener('change', function() {
-				pancakeTokenInput.type = toggleTokenChk.checked ? 'text' : 'password';
-			});
+		function extractPageIdFromJwt(tok) {
+			if (!tok || typeof tok !== 'string') return '';
+			const parts = tok.trim().split('.');
+			if (parts.length < 2 || !parts[1]) return '';
+			try {
+				let b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+				while (b64.length % 4) b64 += '=';
+				const obj = JSON.parse(atob(b64));
+				return (obj && obj.id) ? String(obj.id).trim() : '';
+			} catch (e) {
+				return '';
+			}
+		}
+
+		function syncPageIdFromToken() {
+			if (!pancakeTokenInput || !pancakePageIdInput) return;
+			const pid = extractPageIdFromJwt(pancakeTokenInput.value);
+			if (!pid) return;
+			const cur = pancakePageIdInput.value.trim();
+			if (!cur || (cur !== pid && !/^(pzl_|[0-9]+)/.test(cur))) {
+				pancakePageIdInput.value = pid;
+			}
+		}
+
+		if (pancakeTokenInput) {
+			pancakeTokenInput.addEventListener('input', syncPageIdFromToken);
+			pancakeTokenInput.addEventListener('change', syncPageIdFromToken);
+			syncPageIdFromToken();
 		}
 
 		function appendConvId(convId) {
 			if (!pancakeConvIdsInput || !convId) return;
-			const lines = pancakeConvIdsInput.value.split(/[\s,;]+/).map(function(s) { return s.trim(); }).filter(Boolean);
+			const lines = pancakeConvIdsInput.value.split(/[\r\n,;]+/).map(function(s) { return s.trim(); }).filter(Boolean);
 			if (lines.indexOf(convId) === -1) {
 				lines.push(convId);
 				pancakeConvIdsInput.value = lines.join('\n');
@@ -2799,8 +2885,11 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 					syncWebhookBtnUI(res.data.webhook_auto_add);
 				}
 				if (res && res.success && res.data) {
-					if (res.data.page_id && pancakePageIdInput && !pancakePageIdInput.value.trim()) {
-						pancakePageIdInput.value = res.data.page_id;
+					if (res.data.page_id && pancakePageIdInput) {
+						const curPid = pancakePageIdInput.value.trim();
+						if (!curPid || (curPid !== res.data.page_id && !/^(pzl_|[0-9]+)/.test(curPid))) {
+							pancakePageIdInput.value = res.data.page_id;
+						}
 					}
 					if (Array.isArray(res.data.conversations)) {
 						renderPancakeConversations(res.data.conversations);
