@@ -7,6 +7,38 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Bảo vệ danh tính tác giả Blog ở tầng template WordPress (the_author, get_the_author_display_name):
+ * luôn chuẩn hóa "Agent AI", "antigravity" hoặc User #28 -> "Ban Biên Tập Thiết Kế NEXXI Kids".
+ */
+function nexxi_kids_blog_guard_author_name( $display_name, $user_id = 0 ) {
+	$uid = (int) $user_id;
+	if ( $uid <= 0 ) {
+		global $authordata;
+		if ( is_object( $authordata ) && ! empty( $authordata->ID ) ) {
+			$uid = (int) $authordata->ID;
+		} elseif ( is_singular( 'post' ) ) {
+			$uid = (int) get_post_field( 'post_author', (int) get_queried_object_id() );
+		}
+	}
+	$is_editorial = function_exists( 'nexxi_kids_is_editorial_author_identity' )
+		? nexxi_kids_is_editorial_author_identity( (string) $display_name, $uid )
+		: ( 28 === $uid || in_array( strtolower( trim( (string) $display_name ) ), array( 'agent ai', 'antigravity', 'agent-ai' ), true ) );
+	if ( $is_editorial ) {
+		return function_exists( 'nexxi_kids_editorial_author_name' ) ? nexxi_kids_editorial_author_name() : 'Ban Biên Tập Thiết Kế NEXXI Kids';
+	}
+	return $display_name;
+}
+add_filter( 'the_author', 'nexxi_kids_blog_guard_author_name', 99 );
+add_filter(
+	'get_the_author_display_name',
+	static function ( $value, $user_id = 0 ) {
+		return nexxi_kids_blog_guard_author_name( $value, (int) $user_id );
+	},
+	99,
+	2
+);
+
 /** Estimate Vietnamese reading time in minutes (minimum 1 minute). */
 function nexxi_kids_reading_minutes( $post = null ) {
 	$post = get_post( $post );
@@ -401,7 +433,7 @@ function nexxi_kids_single_post_main() {
 		return nexxi_kids_page_shell(
 			'Không tìm thấy bài viết',
 			'Cẩm nang NEXXI',
-			nexxi_kids_empty_state( 'Bài viết không tồn tại hoặc đã được di chuyển', 'Mẹ quay lại cửa hàng để xem những mẫu thiết kế mới nhất cho bé nhé.', 'Về cửa hàng', nexxi_kids_shop_url() )
+			nexxi_kids_empty_state( 'Bài viết không tồn tại hoặc đã được di chuyển', 'Mẹ quay lại cửa hàng để xem những mẫu thiết kế mới cho bé nhé.', 'Về cửa hàng', nexxi_kids_shop_url() )
 		);
 	}
 

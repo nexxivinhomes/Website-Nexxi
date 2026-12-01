@@ -246,17 +246,9 @@ function nexxi_seo_llms_legacy_pos_map() {
 			'url'   => home_url( '/san-pham/bo-thun-form-rong-be-trai-nexxi-set-bo-vai-gan-xop-ca-sau-phoi-vien-soc-outfit-the-thao-size-dai-25-50kg/' ),
 			'title' => 'Bộ Thun Form Rộng Bé Trai NEXXI – Set Bộ Vải Gân Xốp Cá Sấu Phối Viền Sọc (25–50kg)',
 		),
-		'2505-8ao-thun-co-be-in-hinh-kitty-2-mau-016' => array(
-			'url'   => home_url( '/san-pham/ao-thun-co-be-in-hinh-kitty-2-mau-016-nexxi/' ),
-			'title' => 'Áo Thun Cổ Bẻ In Hình Kitty 2 Màu Bé Gái NEXXI',
-		),
 		'2503-2quan-jean-lung-ngo-ong-xep-ly'        => array(
 			'url'   => home_url( '/san-pham/quan-jean-lung-ong-xep-ly-thoi-trang-cho-be-nexxi/' ),
 			'title' => 'Quần Jean Lửng Ống Xếp Ly Thời Trang Cho Bé NEXXI',
-		),
-		'2503-4dam-linen-2-no-in-kitty-pretty'       => array(
-			'url'   => home_url( '/san-pham/dam-linen-2-no-tay-canh-tien-in-pretty-de-thuong-be-gai-nexxi/' ),
-			'title' => 'Đầm Linen 2 Nơ Tay Cánh Tiên In Pretty Dễ Thương Bé Gái NEXXI',
 		),
 		'2501-2quan-kaki-lung-tui-hop-in-jf'         => array(
 			'url'   => home_url( '/san-pham/quan-short-kaki-be-trai-nexxi-phoi-tui-hop-vai-kaki-cotton-mem-co-dan-cho-be-mac-di-hoc-di-choi/' ),
@@ -719,7 +711,7 @@ function nexxi_seo_send_410_gone() {
 		. '<title>410 Gone – Nội dung không còn tồn tại | NEXXI Kids</title>'
 		. '<style>body{font-family:system-ui,-apple-system,sans-serif;background:#fbf9f5;color:#031444;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}.box{max-width:460px;background:#fff;padding:32px;border-radius:24px;box-shadow:0 12px 32px rgba(3,20,68,.06)}h1{font-size:22px;margin:0 0 10px}p{font-size:15px;color:#45464f;line-height:1.6;margin:0 0 20px}.btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}a{text-decoration:none;padding:10px 20px;border-radius:999px;font-weight:700;font-size:14px}.p{background:#ae3115;color:#fff}.s{background:#f5f3ef;color:#031444}</style>'
 		. '</head><body><main class="box"><h1>Trang này đã ngừng phục vụ vĩnh viễn (410)</h1>'
-		. '<p>Đường dẫn hoặc dòng sản phẩm cũ không còn tồn tại trên hệ thống NEXXI Kids Fashion. Mời ba mẹ khám phá các thiết kế mới nhất cho bé yêu.</p>'
+		. '<p>Đường dẫn hoặc dòng sản phẩm cũ không còn tồn tại trên hệ thống NEXXI Kids Fashion. Mời ba mẹ khám phá các mẫu thiết kế mới cho bé yêu.</p>'
 		. '<div class="btns"><a class="p" href="' . $home_href . '">Về Trang Chủ</a><a class="s" href="' . $shop_href . '">Xem Cửa Hàng</a></div>'
 		. '</main></body></html>';
 	exit;
@@ -1047,6 +1039,12 @@ add_action(
 		// 2. Chuyển hướng 301 toàn bộ đường dẫn /author/* (kể cả user không tồn tại đang bị 404) & ?author= về Trang chủ.
 		if ( is_author() || '/author' === $norm_path || 0 === strpos( $norm_path, '/author/' ) ) {
 			wp_safe_redirect( home_url( '/' ), 301 );
+			exit;
+		}
+
+		// 2b. Chuyển hướng 301 chuẩn 1 hop cho đường dẫn cũ của bài blog y khoa đã chuẩn hóa slug.
+		if ( '/bi-quyet-lua-quan-ao-tham-mo-hoi-lung-ngua-rom-say' === $norm_path ) {
+			wp_safe_redirect( home_url( '/bi-quyet-chon-quan-ao-tham-mo-hoi-lung-thoang-mat-cho-be/' ), 301 );
 			exit;
 		}
 
@@ -1823,7 +1821,7 @@ function nexxi_seo_static_page_meta( $slug ) {
 		),
 		'doi-tra'            => array(
 			'title' => 'Chính Sách Đổi Hàng Trong 15 Ngày Tiện Lợi | NEXXI Kids',
-			'desc'  => 'Chính sách đổi hàng 15 ngày tại NEXXI Kids: hỗ trợ đổi size, đổi mẫu nhanh chóng và hoàn tiền 100% nếu sản phẩm lỗi hoặc không đúng mô tả trên toàn quốc.',
+			'desc'  => 'Chính sách đổi trả 15 ngày tại NEXXI Kids: hỗ trợ đổi size, đổi mẫu linh hoạt hoặc hoàn tiền theo quy định nếu sản phẩm lỗi hoặc chưa giống mô tả.',
 		),
 		'van-chuyen'         => array(
 			'title' => 'Chính Sách Vận Chuyển & Giao Hàng Toàn Quốc | NEXXI Kids',
@@ -1860,7 +1858,7 @@ function nexxi_seo_resolve_title( $current_title = '' ) {
 		if ( $paged > 1 ) {
 			return 'Cửa Hàng Quần Áo Trẻ Em – Trang ' . $paged . ' | NEXXI Kids';
 		}
-		return 'Cửa Hàng Quần Áo Trẻ Em Thiết Kế Mới Nhất | NEXXI Kids';
+		return 'Cửa Hàng Quần Áo Trẻ Em Thiết Kế Mới | NEXXI Kids';
 	}
 
 	if ( ( function_exists( 'is_product_category' ) && is_product_category() )
@@ -1934,7 +1932,7 @@ function nexxi_seo_resolve_metadesc( $current_desc = '' ) {
 		if ( ! empty( $_GET['on_sale'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			return 'Săn Flash Sale quần áo trẻ em thiết kế NEXXI Kids (12–45kg): đầm bé gái, đồ bộ bé trai giảm sâu chuẩn Hàn, miễn phí ship toàn quốc, đổi hàng 15 ngày.';
 		}
-		return 'Khám phá bộ sưu tập quần áo trẻ em NEXXI Kids mới nhất (12–45kg): đầm bé gái, set bộ bé trai chuẩn Hàn, vải mềm mát, miễn phí ship & đổi hàng 15 ngày.';
+		return 'Khám phá bộ sưu tập quần áo trẻ em NEXXI Kids thiết kế mới (12–45kg): đầm bé gái, set bộ bé trai chuẩn Hàn, vải mềm mát, freeship & đổi trả 15 ngày.';
 	}
 
 	if ( ( function_exists( 'is_product_category' ) && is_product_category() )
@@ -2126,3 +2124,60 @@ add_action(
 	},
 	3
 );
+
+/**
+ * Dự phòng đồng bộ 1 lần cho .htaccess Fast 404 (/.well-known/*) & UTF-8 llms.txt
+ * khi theme được cập nhật trước plugin nexxi-kids-commerce (dùng chung option nexxi_htaccess_well_known_v1).
+ */
+if ( ! function_exists( 'nexxi_ensure_htaccess_well_known_rules' ) ) {
+	function nexxi_ensure_htaccess_well_known_rules() {
+		if ( '1' === (string) get_option( 'nexxi_htaccess_well_known_v1', '0' ) ) {
+			return;
+		}
+		if ( ! defined( 'ABSPATH' ) ) {
+			return;
+		}
+		$htaccess = ABSPATH . '.htaccess';
+		if ( ! is_file( $htaccess ) || ! is_readable( $htaccess ) || ! is_writable( $htaccess ) ) {
+			return;
+		}
+		$content = (string) @file_get_contents( $htaccess ); // phpcs:ignore WordPress.WP.AlternativeFunctions,WordPress.PHP.NoSilencedErrors.Discouraged
+		if ( '' === trim( $content ) ) {
+			return;
+		}
+		if ( false !== strpos( $content, '# BEGIN NEXXI-FAST-WELL-KNOWN' ) ) {
+			update_option( 'nexxi_htaccess_well_known_v1', '1', false );
+			return;
+		}
+		$block = implode(
+			"\n",
+			array(
+				'# BEGIN NEXXI-FAST-WELL-KNOWN',
+				'<IfModule mod_rewrite.c>',
+				'RewriteEngine On',
+				'RewriteCond %{REQUEST_URI} ^/\.well-known/ [NC]',
+				'RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/ [NC]',
+				'RewriteCond %{REQUEST_FILENAME} !-f',
+				'RewriteCond %{REQUEST_FILENAME} !-d',
+				'RewriteRule ^ - [R=404,L]',
+				'</IfModule>',
+				'<Files "llms.txt">',
+				'AddDefaultCharset UTF-8',
+				'</Files>',
+				'# END NEXXI-FAST-WELL-KNOWN',
+			)
+		);
+		$wp_marker = '# BEGIN WordPress';
+		$pos       = strpos( $content, $wp_marker );
+		if ( false !== $pos ) {
+			$updated = substr( $content, 0, $pos ) . $block . "\n\n" . substr( $content, $pos );
+		} else {
+			$updated = $block . "\n\n" . $content;
+		}
+		$written = @file_put_contents( $htaccess, $updated, LOCK_EX ); // phpcs:ignore WordPress.WP.AlternativeFunctions,WordPress.PHP.NoSilencedErrors.Discouraged
+		if ( false !== $written ) {
+			update_option( 'nexxi_htaccess_well_known_v1', '1', false );
+		}
+	}
+	add_action( 'init', 'nexxi_ensure_htaccess_well_known_rules', 3 );
+}

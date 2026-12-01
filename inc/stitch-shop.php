@@ -466,9 +466,9 @@ function nexxi_kids_shop_quickfilters() {
 	$out .= nexxi_kids_sort_select(
 		'appearance-none bg-surface-container-lowest text-on-surface font-label-md text-label-md py-1.5 pl-space-md pr-space-xl rounded-full shadow-sm focus:outline-none cursor-pointer',
 		array(
-			'popularity' => '🔥 Bán chạy nhất mẹ chọn',
-			'date'       => '✨ Mới nhất tuần này',
-			'sale'       => '🏷️ Ưu đãi tốt nhất',
+			'popularity' => '🔥 Được nhiều mẹ chọn',
+			'date'       => '✨ Mẫu mới ra mắt',
+			'sale'       => '🏷️ Ưu đãi giảm 40%',
 			'price'      => 'Giá tăng dần',
 			'price-desc' => 'Giá giảm dần',
 		)
@@ -836,7 +836,7 @@ function nexxi_kids_stitch_flash( $html ) {
 	// Sort select keeps the Stitch labels but uses WooCommerce ordering.
 	$select = nexxi_dom_locate( $html, '<select' );
 	if ( $select && $select['start'] > strpos( $html, 'data-nx="flash-filters"' ) ) {
-		$replacement = nexxi_kids_sort_select( 'bg-surface-container-low text-primary font-bold px-space-md py-2 rounded-full outline-none focus:bg-surface-container cursor-pointer transition-colors border-none text-label-sm', array( 'popularity' => '🔥 Bán chạy nhất hôm nay', 'price' => '💰 Giá từ thấp đến cao', 'price-desc' => '💎 Giá từ cao đến thấp', 'date' => '✨ Deal mới lên kệ' ) );
+		$replacement = nexxi_kids_sort_select( 'bg-surface-container-low text-primary font-bold px-space-md py-2 rounded-full outline-none focus:bg-surface-container cursor-pointer transition-colors border-none text-label-sm', array( 'popularity' => '🔥 Được nhiều mẹ chọn hôm nay', 'price' => '💰 Giá từ thấp đến cao', 'price-desc' => '💎 Giá từ cao đến thấp', 'date' => '✨ Deal mới lên kệ' ) );
 		$html = substr( $html, 0, $select['start'] ) . $replacement . substr( $html, $select['end'] );
 	}
 	return $html;

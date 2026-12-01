@@ -49,7 +49,7 @@ function nexxi_kids_default_pages() {
 		'doi-tra' => array(
 			'title'   => 'Chính Sách Đổi Hàng 15 Ngày',
 			'content' => '<h2>Hỗ trợ đổi size, đổi mẫu trong vòng 15 ngày</h2>
-<p>Kể từ ngày nhận hàng, ba mẹ có 15 ngày để đổi size hoặc đổi sang mẫu khác. NEXXI cam kết hoàn tiền 100% nếu sản phẩm nhận được không giống với mô tả.</p>
+<p>Kể từ ngày nhận hàng, ba mẹ có 15 ngày để đổi size hoặc đổi sang mẫu khác. NEXXI hỗ trợ đổi trả linh hoạt trong vòng 15 ngày hoặc hoàn tiền theo quy định nếu sản phẩm có lỗi sản xuất hay chưa giống mô tả.</p>
 <h3>Điều kiện đổi hàng</h3><ul><li>Sản phẩm còn nguyên tem mác, chưa qua giặt tẩy.</li><li>Không có mùi lạ, vết bẩn hoặc hư hỏng do sử dụng.</li><li>Kèm hóa đơn hoặc mã đơn hàng.</li></ul>
 <h3>Quy trình</h3><ol><li>Liên hệ hotline/Zalo 0942 958 091 hoặc gửi lời nhắn tại trang Liên hệ.</li><li>Đóng gói sản phẩm cần đổi theo hướng dẫn của tư vấn viên NEXXI.</li><li>Nhận sản phẩm đổi mới (Nội thành TP.HCM: 1–2 ngày làm việc, các tỉnh thành khác: 3–5 ngày làm việc).</li></ol>',
 		),
@@ -120,7 +120,7 @@ function nexxi_kids_default_pages() {
 <h2>3. Chính sách giao hàng &amp; Đổi hàng 15 ngày</h2>
 <ul>
 <li><strong>Thời gian giao hàng dự kiến:</strong> Nội thành TP.HCM từ 1–2 ngày làm việc; các tỉnh thành khác từ 3–5 ngày làm việc (xem chi tiết tại <a href="/van-chuyen/">Chính sách vận chuyển</a>).</li>
-<li><strong>Đổi hàng thuận tiện 15 ngày:</strong> Hỗ trợ đổi size hoặc đổi mẫu trong vòng 15 ngày kể từ ngày nhận hàng đối với sản phẩm còn nguyên tem mác, chưa qua giặt tẩy; cam kết hoàn tiền 100% nếu sản phẩm không đúng với mô tả (xem chi tiết tại <a href="/doi-tra/">Chính sách đổi hàng 15 ngày</a>).</li>
+<li><strong>Đổi hàng thuận tiện 15 ngày:</strong> Hỗ trợ đổi size hoặc đổi mẫu trong vòng 15 ngày kể từ ngày nhận hàng đối với sản phẩm còn nguyên tem mác, chưa qua giặt tẩy; hỗ trợ đổi trả linh hoạt hoặc hoàn tiền theo quy định nếu sản phẩm có lỗi sản xuất hay chưa đúng với mô tả (xem chi tiết tại <a href="/doi-tra/">Chính sách đổi hàng 15 ngày</a>).</li>
 </ul>
 
 <h2>4. Bảo mật thông tin &amp; Hỗ trợ khách hàng</h2>
