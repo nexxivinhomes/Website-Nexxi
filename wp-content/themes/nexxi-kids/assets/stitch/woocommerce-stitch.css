@@ -1617,6 +1617,12 @@ body.nexxi-mob-drawer-open {
 .nexxi-hero-bg__slide.is-empty {
   display: none !important;
 }
+.nexxi-hero-bg__slide > picture,
+.nexxi-hero-bg__picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 .nexxi-hero-bg__img {
   width: 100%;
   height: 100%;

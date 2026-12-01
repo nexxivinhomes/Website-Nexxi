@@ -289,6 +289,207 @@ function nexxi_perf_prefer_webp( $html ) {
 	);
 }
 
+/**
+ * Bảng ánh xạ 11 ảnh PNG Trang chủ (Hero 6 slide, 3 thẻ độ tuổi, 2 banner dưới)
+ * sang 17 ảnh WebP đã resize & kiểm chứng HTTP 200 (ID=14502..14518).
+ * Khớp theo basename chuẩn hóa (không phụ thuộc -scaled, -WxH hay http/https),
+ * nên nếu chủ shop tải ảnh mới khác 11 file cũ lên Customizer thì tự giữ nguyên ảnh mới.
+ *
+ * @return array<string, array{desktop: string, mobile: string, width: int, height: int, mobile_width: int, mobile_height: int, alt: string}>
+ */
+function nexxi_perf_home_webp_map() {
+	static $map = null;
+	if ( null !== $map ) {
+		return $map;
+	}
+	$base    = home_url( '/wp-content/uploads/2026/12/' );
+	$entries = array(
+		'bia-noel-website-1'     => array(
+			'desktop'       => $base . 'nexxi-hero-bst-noel-desktop.webp',
+			'mobile'        => $base . 'nexxi-hero-bst-noel-mobile.webp',
+			'width'         => 1440,
+			'height'        => 533,
+			'mobile_width'  => 780,
+			'mobile_height' => 289,
+			'alt'           => 'Bộ sưu tập thời trang Noel cho bé gái phong cách Hàn Quốc NEXXI Kids',
+			'aliases'       => array( 'nexxi-hero-bst-noel-desktop' ),
+		),
+		'be-good_top-1'          => array(
+			'desktop'       => $base . 'nexxi-hero-set-be-good-be-gai-desktop.webp',
+			'mobile'        => $base . 'nexxi-hero-set-be-good-be-gai-mobile.webp',
+			'width'         => 1440,
+			'height'        => 540,
+			'mobile_width'  => 780,
+			'mobile_height' => 292,
+			'alt'           => 'Set váy polo Be Good bé gái 3 màu hồng, vàng, xanh than NEXXI Kids',
+			'aliases'       => array( 'nexxi-hero-set-be-good-be-gai-desktop' ),
+		),
+		'lech-vai_top-2'         => array(
+			'desktop'       => $base . 'nexxi-hero-set-lech-vai-be-gai-desktop.webp',
+			'mobile'        => $base . 'nexxi-hero-set-lech-vai-be-gai-mobile.webp',
+			'width'         => 1440,
+			'height'        => 540,
+			'mobile_width'  => 780,
+			'mobile_height' => 292,
+			'alt'           => 'Set áo thun lệch vai phối chân váy caro bé gái phong cách Hàn NEXXI Kids',
+			'aliases'       => array( 'nexxi-hero-set-lech-vai-be-gai-desktop' ),
+		),
+		'cun-waggle-top-3'       => array(
+			'desktop'       => $base . 'nexxi-hero-polo-cun-waggle-be-trai-desktop.webp',
+			'mobile'        => $base . 'nexxi-hero-polo-cun-waggle-be-trai-mobile.webp',
+			'width'         => 1440,
+			'height'        => 540,
+			'mobile_width'  => 780,
+			'mobile_height' => 292,
+			'alt'           => 'Áo thun polo bé trai họa tiết Cún Waggle vải cotton cá sấu NEXXI Kids',
+			'aliases'       => array( 'nexxi-hero-polo-cun-waggle-be-trai-desktop' ),
+		),
+		'quan-jean-bgai-top4-1'  => array(
+			'desktop'       => $base . 'nexxi-hero-quan-jean-be-gai-desktop.webp',
+			'mobile'        => $base . 'nexxi-hero-quan-jean-be-gai-mobile.webp',
+			'width'         => 1440,
+			'height'        => 540,
+			'mobile_width'  => 780,
+			'mobile_height' => 292,
+			'alt'           => 'Quần jean ống suông đính nơ bé gái 2 màu xanh nhạt và xanh đậm NEXXI Kids',
+			'aliases'       => array( 'nexxi-hero-quan-jean-be-gai-desktop' ),
+		),
+		'spaky-top-5-2'          => array(
+			'desktop'       => $base . 'nexxi-hero-set-me-be-sparky-desktop.webp',
+			'mobile'        => $base . 'nexxi-hero-set-me-be-sparky-mobile.webp',
+			'width'         => 1440,
+			'height'        => 540,
+			'mobile_width'  => 780,
+			'mobile_height' => 292,
+			'alt'           => 'Set đồ thu đông dài tay Sparky cho mẹ và bé gái phong cách Hàn NEXXI Kids',
+			'aliases'       => array( 'nexxi-hero-set-me-be-sparky-desktop' ),
+		),
+		'bgai-lech-vai-1'        => array(
+			'desktop'       => $base . 'nexxi-card-do-tuoi-be-gai-4-6-tuoi-320.webp',
+			'mobile'        => '',
+			'width'         => 320,
+			'height'        => 320,
+			'mobile_width'  => 0,
+			'mobile_height' => 0,
+			'alt'           => 'Thời trang bé gái 4-6 tuổi (16-22kg) áo lệch vai chân váy caro NEXXI Kids',
+			'aliases'       => array( 'nexxi-card-do-tuoi-be-gai-4-6-tuoi-320' ),
+		),
+		'btrai-uagglw'           => array(
+			'desktop'       => $base . 'nexxi-card-do-tuoi-be-trai-6-9-tuoi-320.webp',
+			'mobile'        => '',
+			'width'         => 320,
+			'height'        => 320,
+			'mobile_width'  => 0,
+			'mobile_height' => 0,
+			'alt'           => 'Thời trang bé trai 6-9 tuổi (22-33kg) áo polo Cún Waggle đỏ NEXXI Kids',
+			'aliases'       => array( 'nexxi-card-do-tuoi-be-trai-6-9-tuoi-320' ),
+		),
+		'me-va-con-1'            => array(
+			'desktop'       => $base . 'nexxi-card-do-tuoi-be-lon-9-12-tuoi-320.webp',
+			'mobile'        => '',
+			'width'         => 320,
+			'height'        => 320,
+			'mobile_width'  => 0,
+			'mobile_height' => 0,
+			'alt'           => 'Thời trang bé lớn 9-12 tuổi (33-45kg) đồ đôi mẹ và bé NEXXI Kids',
+			'aliases'       => array( 'nexxi-card-do-tuoi-be-lon-9-12-tuoi-320' ),
+		),
+		'bia-duoi-bgai'          => array(
+			'desktop'       => $base . 'nexxi-banner-be-gai.webp',
+			'mobile'        => '',
+			'width'         => 960,
+			'height'        => 562,
+			'mobile_width'  => 0,
+			'mobile_height' => 0,
+			'alt'           => 'Bộ sưu tập đầm xinh và chân váy thiết kế phong cách Hàn cho bé gái NEXXI Kids',
+			'aliases'       => array( 'nexxi-banner-be-gai' ),
+		),
+		'bia-duoi-btrai'         => array(
+			'desktop'       => $base . 'nexxi-banner-be-trai.webp',
+			'mobile'        => '',
+			'width'         => 960,
+			'height'        => 562,
+			'mobile_width'  => 0,
+			'mobile_height' => 0,
+			'alt'           => 'Bộ sưu tập set phối và đồ bộ thun thể thao năng động cho bé trai NEXXI Kids',
+			'aliases'       => array( 'nexxi-banner-be-trai' ),
+		),
+	);
+
+	$map = array();
+	foreach ( $entries as $key => $info ) {
+		$aliases = isset( $info['aliases'] ) ? (array) $info['aliases'] : array();
+		unset( $info['aliases'] );
+		$map[ $key ] = $info;
+		foreach ( $aliases as $alias ) {
+			$map[ $alias ] = $info;
+		}
+	}
+	return $map;
+}
+
+/**
+ * Tra cứu ánh xạ WebP cho URL ảnh Trang chủ theo basename (bỏ qua -scaled / -WxH / protocol).
+ *
+ * @param string $url URL ảnh gốc từ Customizer / Studio.
+ * @return array{desktop: string, mobile: string, width: int, height: int, mobile_width: int, mobile_height: int, alt: string}|null
+ */
+function nexxi_perf_home_webp_lookup( $url ) {
+	$url = trim( (string) $url );
+	if ( '' === $url ) {
+		return null;
+	}
+	$path = (string) wp_parse_url( $url, PHP_URL_PATH );
+	if ( '' === $path ) {
+		return null;
+	}
+	$filename = strtolower( rawurldecode( pathinfo( $path, PATHINFO_FILENAME ) ) );
+	if ( '' === $filename ) {
+		return null;
+	}
+	$norm = (string) preg_replace( '~(?:-scaled|-\d+x\d+)+$~i', '', $filename );
+	$map  = nexxi_perf_home_webp_map();
+	if ( isset( $map[ $norm ] ) ) {
+		return $map[ $norm ];
+	}
+	if ( isset( $map[ $filename ] ) ) {
+		return $map[ $filename ];
+	}
+	return null;
+}
+
+/**
+ * Preload ảnh LCP Slide #1 đang active ngay trong <head> trên Trang chủ (mobile + desktop WebP).
+ */
+function nexxi_perf_preload_home_lcp() {
+	if ( ! is_front_page() || ( function_exists( 'is_customize_preview' ) && is_customize_preview() ) ) {
+		return;
+	}
+	if ( ! function_exists( 'nexxi_studio_hero_slide_order' ) || ! function_exists( 'nexxi_studio_hero_slide_url' ) ) {
+		return;
+	}
+	$first_url = '';
+	foreach ( nexxi_studio_hero_slide_order() as $slot ) {
+		$cand = nexxi_studio_hero_slide_url( $slot );
+		if ( '' !== $cand ) {
+			$first_url = $cand;
+			break;
+		}
+	}
+	if ( '' === $first_url ) {
+		return;
+	}
+	$mapped = nexxi_perf_home_webp_lookup( $first_url );
+	if ( is_array( $mapped ) && ! empty( $mapped['mobile'] ) && ! empty( $mapped['desktop'] ) ) {
+		echo '<link rel="preload" as="image" href="' . esc_url( $mapped['mobile'] ) . '" type="image/webp" media="(max-width: 767px)" fetchpriority="high" data-no-optimize="1">' . "\n";
+		echo '<link rel="preload" as="image" href="' . esc_url( $mapped['desktop'] ) . '" type="image/webp" media="(min-width: 768px)" fetchpriority="high" data-no-optimize="1">' . "\n";
+		return;
+	}
+	$preload_url = ( is_array( $mapped ) && ! empty( $mapped['desktop'] ) ) ? $mapped['desktop'] : $first_url;
+	echo '<link rel="preload" as="image" href="' . esc_url( $preload_url ) . '" fetchpriority="high" data-no-optimize="1">' . "\n";
+}
+add_action( 'wp_head', 'nexxi_perf_preload_home_lcp', 1 );
+
 /* ==========================================================================
  * 4. CACHE TRANG & TƯƠNG THÍCH ĐO LƯỜNG (LITESPEED / ATTRIBUTION)
  * ========================================================================== */
@@ -307,30 +508,55 @@ function nexxi_perf_page_cache_ttl() {
 
 /**
  * Bảo vệ tuyệt đối các script định danh nguồn đơn hàng (WooCommerce Order Attribution,
- * Sourcebuster) và Meta Pixel khỏi bị LiteSpeed Cache biến thành type="litespeed/javascript".
+ * Sourcebuster), Meta Pixel và WooCommerce Analytics (tránh LiteSpeed rewrite đường dẫn làm gãy Webpack chunk ./591.js).
  */
 add_filter(
 	'script_loader_tag',
 	static function ( $tag, $handle, $src ) {
-		$protected_handles = array( 'wc-order-attribution', 'sourcebuster-js', 'sourcebuster' );
+		if ( ! is_string( $tag ) || '' === $tag ) {
+			return $tag;
+		}
+		$handle_str        = (string) $handle;
 		$src_str           = (string) $src;
-		$is_protected      = in_array( (string) $handle, $protected_handles, true )
+		$protected_handles = array( 'wc-order-attribution', 'sourcebuster-js', 'sourcebuster' );
+		$is_tracking       = in_array( $handle_str, $protected_handles, true )
 			|| false !== stripos( $src_str, 'order-attribution' )
 			|| false !== stripos( $src_str, 'sourcebuster' )
 			|| false !== stripos( $src_str, 'fbevents.js' );
-		if ( ! $is_protected || ! is_string( $tag ) || '' === $tag ) {
-			return $tag;
+		if ( $is_tracking ) {
+			return preg_replace( '~<script\b(?![^>]*data-no-optimize)~i', '<script data-no-optimize="1" data-no-defer="1"', $tag );
 		}
-		return preg_replace( '~<script\b(?![^>]*data-no-optimize)~i', '<script data-no-optimize="1" data-no-defer="1"', $tag );
+		$analytics_handles = array( 'woocommerce-analytics', 'woocommerce-analytics-client', 'woocommerce-analytics-client-js', 'wc-analytics' );
+		$is_wc_analytics   = in_array( $handle_str, $analytics_handles, true )
+			|| false !== stripos( $src_str, 'woocommerce-analytics' )
+			|| false !== stripos( $src_str, 'wc-analytics' )
+			|| false !== stripos( $src_str, 'client/analytics' );
+		if ( $is_wc_analytics ) {
+			return preg_replace( '~<script\b(?![^>]*data-no-optimize)~i', '<script data-no-optimize="1"', $tag );
+		}
+		return $tag;
 	},
 	999,
 	3
 );
 
-/** Loại trừ script đo lường khỏi danh sách Defer / Delay của LiteSpeed Cache. */
+/** Loại trừ script đo lường & WooCommerce Analytics (chunk ./591.js) khỏi Minify / Combine / Defer / Delay của LiteSpeed Cache. */
 function nexxi_perf_append_tracking_js_excludes( $list ) {
-	$list = is_array( $list ) ? $list : array();
-	foreach ( array( 'order-attribution', 'wc-order-attribution', 'sourcebuster', 'fbevents.js', 'fbq(', '_nexxi_utm' ) as $needle ) {
+	$list    = is_array( $list ) ? $list : array();
+	$needles = array(
+		'order-attribution',
+		'wc-order-attribution',
+		'sourcebuster',
+		'fbevents.js',
+		'fbq(',
+		'_nexxi_utm',
+		'woocommerce-analytics',
+		'woocommerce-analytics-client',
+		'woocommerce-analytics-client-js',
+		'wc-analytics',
+		'client/analytics',
+	);
+	foreach ( $needles as $needle ) {
 		if ( ! in_array( $needle, $list, true ) ) {
 			$list[] = $needle;
 		}
@@ -339,6 +565,7 @@ function nexxi_perf_append_tracking_js_excludes( $list ) {
 }
 add_filter( 'litespeed_optm_js_defer_exc', 'nexxi_perf_append_tracking_js_excludes', 999 );
 add_filter( 'litespeed_optm_js_exc', 'nexxi_perf_append_tracking_js_excludes', 999 );
+add_filter( 'litespeed_optm_js_delay_exc', 'nexxi_perf_append_tracking_js_excludes', 999 );
 
 add_filter(
 	'litespeed_optm_js_delay_inc',
@@ -346,7 +573,17 @@ add_filter(
 		if ( ! is_array( $list ) || empty( $list ) ) {
 			return array();
 		}
-		$blocked = array( 'order-attribution', 'sourcebuster', 'fbevents.js', 'fbq(' );
+		$blocked = array(
+			'order-attribution',
+			'sourcebuster',
+			'fbevents.js',
+			'fbq(',
+			'woocommerce-analytics',
+			'woocommerce-analytics-client',
+			'woocommerce-analytics-client-js',
+			'wc-analytics',
+			'client/analytics',
+		);
 		return array_values(
 			array_filter(
 				$list,
@@ -363,6 +600,30 @@ add_filter(
 		);
 	},
 	9999
+);
+
+/**
+ * Xóa cache JS/CSS & Page của LiteSpeed tự động 1 lần duy nhất mỗi khi nâng phiên bản theme
+ * (dùng version option guard, không bao giờ chạy lặp định kỳ).
+ */
+add_action(
+	'init',
+	static function () {
+		if ( ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			return;
+		}
+		$target_ver = ( defined( 'NEXXI_KIDS_VERSION' ) ? NEXXI_KIDS_VERSION : '1.1.15' ) . '_js_css_v1';
+		if ( get_option( 'nexxi_perf_lscache_cssjs_purge_ver' ) === $target_ver ) {
+			return;
+		}
+		update_option( 'nexxi_perf_lscache_cssjs_purge_ver', $target_ver, false );
+		do_action( 'litespeed_purge_all_cssjs' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		do_action( 'litespeed_purge_all' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		if ( class_exists( '\LiteSpeed\Purge' ) && method_exists( '\LiteSpeed\Purge', 'purge_all' ) ) {
+			\LiteSpeed\Purge::purge_all( 'NEXXI version ' . $target_ver );
+		}
+	},
+	12
 );
 
 // Khóa tắt LiteSpeed Guest Mode / Guest Optimization ở runtime để không nạp guest.vary.php gây reload đúp PageView & đứt UTM.

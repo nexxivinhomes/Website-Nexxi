@@ -590,7 +590,7 @@ return array (
   array (
     'r' => 'home-bestsellers',
     't' => 'text',
-    'd' => 'Bán Chạy Nhất Tuần Này',
+    'd' => 'Mẫu Được Nhiều Mẹ Chọn Tuần Này',
     'l' => 'Nhãn',
     'g' => '',
   ),
@@ -854,7 +854,7 @@ return array (
   array (
     'r' => 'footer-newsletter',
     't' => 'text',
-    'd' => 'Ba mẹ đăng ký email để cập nhật các mẫu thiết kế mới nhất và chương trình ưu đãi từ NEXXI nhé!',
+    'd' => 'Ba mẹ đăng ký email để cập nhật các mẫu thiết kế mới và chương trình ưu đãi từ NEXXI nhé!',
     'l' => 'Đoạn mô tả',
     'g' => '',
   ),
@@ -1062,7 +1062,7 @@ return array (
   array (
     'r' => 'shop-trust',
     't' => 'text',
-    'd' => 'Cam kết hoàn tiền 100% nếu sản phẩm không giống với mô tả và hỗ trợ đổi hàng thuận tiện trong vòng 15 ngày.',
+    'd' => 'Hỗ trợ đổi trả linh hoạt trong vòng 15 ngày hoặc hoàn tiền theo quy định nếu sản phẩm có lỗi sản xuất hay chưa giống mô tả.',
     'l' => 'Đoạn mô tả',
     'g' => 'Feature 3',
   ),
@@ -1414,7 +1414,7 @@ return array (
   array (
     'r' => 'flash-vouchers',
     't' => 'text',
-    'd' => 'Ưu đãi tốt nhất',
+    'd' => 'Ưu đãi giảm 40%',
     'l' => 'Nhãn',
     'g' => 'Voucher 3',
   ),
@@ -1446,7 +1446,7 @@ return array (
   array (
     'r' => 'flash-terms',
     't' => 'text',
-    'd' => 'Hoàn Tiền 100%',
+    'd' => 'Đổi Trả 15 Ngày',
     'l' => 'Tiêu đề mục',
     'g' => 'Feature 1',
   ),
@@ -1454,7 +1454,7 @@ return array (
   array (
     'r' => 'flash-terms',
     't' => 'text',
-    'd' => 'Cam kết hoàn tiền 100% nếu sản phẩm không giống với mô tả. Từng trang phục đều được kiểm tra chỉn chu trước khi đóng gói.',
+    'd' => 'Hỗ trợ đổi trả linh hoạt trong vòng 15 ngày hoặc hoàn tiền theo quy định nếu sản phẩm có lỗi sản xuất hay chưa giống mô tả. Từng trang phục đều được kiểm tra chỉn chu trước khi đóng gói.',
     'l' => 'Đoạn mô tả',
     'g' => 'Feature 1',
   ),
@@ -1726,7 +1726,7 @@ return array (
   array (
     'r' => 'pdp-services',
     't' => 'text',
-    'd' => 'Hoàn Tiền 100%',
+    'd' => 'Đổi Trả 15 Ngày',
     'l' => 'Dòng chữ',
     'g' => '',
   ),
@@ -1734,7 +1734,7 @@ return array (
   array (
     'r' => 'pdp-services',
     't' => 'text',
-    'd' => 'Nếu sản phẩm không giống mô tả',
+    'd' => 'Hỗ trợ linh hoạt nếu lỗi sản xuất',
     'l' => 'Dòng chữ',
     'g' => '',
   ),
@@ -1870,7 +1870,7 @@ return array (
   array (
     'r' => 'login-story',
     't' => 'text',
-    'd' => 'Hoàn Tiền 100%',
+    'd' => 'Đổi Trả 15 Ngày',
     'l' => 'Dòng chữ',
     'g' => 'Perk 3',
   ),
@@ -1878,7 +1878,7 @@ return array (
   array (
     'r' => 'login-story',
     't' => 'text',
-    'd' => 'Nếu sản phẩm nhận được không giống với mô tả',
+    'd' => 'Hỗ trợ đổi trả linh hoạt trong vòng 15 ngày hoặc hoàn tiền theo quy định nếu sản phẩm có lỗi sản xuất hay chưa giống mô tả',
     'l' => 'Dòng chữ',
     'g' => 'Perk 3',
   ),

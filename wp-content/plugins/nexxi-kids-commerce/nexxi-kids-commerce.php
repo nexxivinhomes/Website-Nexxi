@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: NEXXI Kids Commerce
- * Description: Size recommendations, Pancake POS SKU & Variation Image Manager, Yoast SEO REST Bridge, Unlimited WC REST Variations Sync Bridge, and NEXXI Kids service details for WooCommerce.
- * Version: 1.6.3
+ * Description: Size recommendations, Pancake POS SKU & Variation Image Manager, Yoast SEO REST Bridge, Unlimited WC REST Variations Sync Bridge, Fast Well-Known 404 Guard, and NEXXI Kids service details for WooCommerce.
+ * Version: 1.6.4
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
@@ -10,8 +10,125 @@
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
+/**
+ * Layer B — Ultra-early PHP Fast 404 for non-existent /.well-known/* probes
+ * (e.g. /.well-known/ucp, /.well-known/oauth-authorization-server, /.well-known/mcp/*)
+ * before WooCommerce, Yoast SEO, Elementor, or Theme boot.
+ * Preserves /.well-known/acme-challenge/ (AutoSSL) and any real static file on disk.
+ */
+if ( ! function_exists( 'nexxi_commerce_fast_well_known_404' ) ) {
+	function nexxi_commerce_fast_well_known_404() {
+		if ( PHP_SAPI === 'cli' || empty( $_SERVER['REQUEST_URI'] ) ) {
+			return;
+		}
+		$raw_uri  = (string) $_SERVER['REQUEST_URI']; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$req_path = (string) parse_url( $raw_uri, PHP_URL_PATH );
+		if ( '' === $req_path ) {
+			return;
+		}
+		$decoded_path = rawurldecode( $req_path );
+		if ( ! preg_match( '#^/\.well-known(?:/(.*))?$#i', $decoded_path, $m ) ) {
+			return;
+		}
+		$sub = isset( $m[1] ) ? ltrim( (string) $m[1], '/' ) : '';
+		if ( preg_match( '#^acme-challenge(?:/|$)#i', $sub ) ) {
+			return;
+		}
+		if ( '' !== $sub && false === strpos( $sub, '..' ) && false === strpos( $sub, "\0" ) ) {
+			$disk_path = rtrim( ABSPATH, '/\\' ) . DIRECTORY_SEPARATOR . '.well-known' . DIRECTORY_SEPARATOR . str_replace( '/', DIRECTORY_SEPARATOR, $sub );
+			if ( is_file( $disk_path ) ) {
+				return;
+			}
+		}
+		if ( ! headers_sent() ) {
+			http_response_code( 404 );
+			header( 'Content-Type: text/plain; charset=utf-8' );
+			header( 'Cache-Control: public, max-age=86400' );
+			header( 'X-LiteSpeed-Cache-Control: public,max-age=86400' );
+		}
+		echo '404 Not Found';
+		exit;
+	}
+}
+add_action( 'plugins_loaded', 'nexxi_commerce_fast_well_known_404', 0 );
+
+/**
+ * Layer A — One-time .htaccess migration (nexxi_htaccess_well_known_v1) for static
+ * webserver-level Fast 404 on missing /.well-known/* paths (< 30ms, zero PHP) and
+ * UTF-8 charset enforcement on /llms.txt.
+ */
+if ( ! function_exists( 'nexxi_ensure_htaccess_well_known_rules' ) ) {
+	function nexxi_ensure_htaccess_well_known_rules() {
+		if ( '1' === (string) get_option( 'nexxi_htaccess_well_known_v1', '0' ) ) {
+			return;
+		}
+		if ( ! defined( 'ABSPATH' ) ) {
+			return;
+		}
+		$htaccess = ABSPATH . '.htaccess';
+		if ( ! is_file( $htaccess ) || ! is_readable( $htaccess ) || ! is_writable( $htaccess ) ) {
+			return;
+		}
+		$content = (string) @file_get_contents( $htaccess ); // phpcs:ignore WordPress.WP.AlternativeFunctions,WordPress.PHP.NoSilencedErrors.Discouraged
+		if ( '' === trim( $content ) ) {
+			return;
+		}
+		if ( false !== strpos( $content, '# BEGIN NEXXI-FAST-WELL-KNOWN' ) ) {
+			update_option( 'nexxi_htaccess_well_known_v1', '1', false );
+			return;
+		}
+		$block = implode(
+			"\n",
+			array(
+				'# BEGIN NEXXI-FAST-WELL-KNOWN',
+				'<IfModule mod_rewrite.c>',
+				'RewriteEngine On',
+				'RewriteCond %{REQUEST_URI} ^/\.well-known/ [NC]',
+				'RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/ [NC]',
+				'RewriteCond %{REQUEST_FILENAME} !-f',
+				'RewriteCond %{REQUEST_FILENAME} !-d',
+				'RewriteRule ^ - [R=404,L]',
+				'</IfModule>',
+				'<Files "llms.txt">',
+				'AddDefaultCharset UTF-8',
+				'</Files>',
+				'# END NEXXI-FAST-WELL-KNOWN',
+			)
+		);
+		$wp_marker = '# BEGIN WordPress';
+		$pos       = strpos( $content, $wp_marker );
+		if ( false !== $pos ) {
+			$updated = substr( $content, 0, $pos ) . $block . "\n\n" . substr( $content, $pos );
+		} else {
+			$updated = $block . "\n\n" . $content;
+		}
+		$written = @file_put_contents( $htaccess, $updated, LOCK_EX ); // phpcs:ignore WordPress.WP.AlternativeFunctions,WordPress.PHP.NoSilencedErrors.Discouraged
+		if ( false !== $written ) {
+			update_option( 'nexxi_htaccess_well_known_v1', '1', false );
+		}
+	}
+}
+add_action( 'init', 'nexxi_ensure_htaccess_well_known_rules', 2 );
+
+/**
+ * Guarantee UTF-8 Content-Type header if /llms.txt is ever served through WordPress PHP.
+ */
+add_action(
+	'send_headers',
+	static function () {
+		if ( headers_sent() || empty( $_SERVER['REQUEST_URI'] ) ) {
+			return;
+		}
+		$req_path = (string) parse_url( (string) $_SERVER['REQUEST_URI'], PHP_URL_PATH ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		if ( preg_match( '#^/llms\.txt$#i', $req_path ) ) {
+			header( 'Content-Type: text/plain; charset=utf-8' );
+		}
+	},
+	1
+);
+
 final class Nexxi_Kids_Commerce {
-	const VERSION = '1.6.3';
+	const VERSION = '1.6.4';
 
 	public function __construct() {
 		add_action( 'wp_enqueue_scripts', array( $this, 'assets' ) );

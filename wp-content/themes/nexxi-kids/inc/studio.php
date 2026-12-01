@@ -50,9 +50,9 @@ function nexxi_studio_regions() {
 		'home-flash'        => array( 'nxs_home', '3. Flash Sale (tiêu đề)', 'home', true, 'Sản phẩm trong khối này lấy tự động từ sản phẩm đang giảm giá.' ),
 		'home-bestsellers'  => array( 'nxs_home', '4. Bán chạy (tiêu đề)', 'home', true, 'Danh sách sản phẩm lấy tự động theo lượt bán.' ),
 		'home-commit'       => array( 'nxs_home', '5. Cam kết NEXXI', 'home', true, '4 cam kết với biểu tượng.' ),
-		'home-new'          => array( 'nxs_home', '6. Mẫu mới', 'home', true, 'Sản phẩm mới nhất lấy tự động.' ),
+		'home-new'          => array( 'nxs_home', '6. Mẫu mới', 'home', true, 'Sản phẩm mới lấy tự động.' ),
 		'home-size'         => array( 'nxs_home', '7. Bảng size', 'home', true, 'Bảng size 1–16 và trợ lý gợi ý size.' ),
-		'home-reviews'      => array( 'nxs_home', '8. Lời thương từ mẹ', 'home', true, 'Hiển thị đánh giá 4–5★ mới nhất của khách.' ),
+		'home-reviews'      => array( 'nxs_home', '8. Lời thương từ mẹ', 'home', true, 'Hiển thị đánh giá 4–5★ gần đây của khách.' ),
 		'home-lookbook'     => array( 'nxs_home', '9. Lookbook', 'home', true, '2 banner lớn giới thiệu chất liệu (dưới mục Lời thương từ mẹ).' ),
 		'shop-hero'         => array( 'nxs_shop', 'Banner đầu trang cửa hàng', 'shop', false, 'Ở trang danh mục, tiêu đề và mô tả lấy theo danh mục sản phẩm.' ),
 		'shop-trust'        => array( 'nxs_shop', 'Khối “Bảo chứng an toàn”', 'shop', true, 'Cuối trang cửa hàng.' ),
@@ -90,7 +90,7 @@ function nexxi_studio_page_url( $page ) {
 /** Hand-written fields (header + PHP-rendered home sections). */
 function nexxi_studio_manual_fields() {
 	$f = array(
-		'header-ticker__lines' => array( 'r' => 'header-ticker', 't' => 'lines', 'd' => "🔥 Giảm giá sản phẩm 25%-40%-50%\n🚚 Miễn phí ship toàn quốc\n🛍️ Mua 2 sản phẩm giảm thêm 5%\n🎁 Mua 3 sản phẩm giảm thêm 7%\n💎 Mua 4 sản phẩm giảm thêm 10%\n🛡️ Hoàn tiền 100% nếu sản phẩm không giống với mô tả.\n🔄 Hỗ trợ 15 ngày đổi hàng\n✨ Hàng ngàn ưu đãi hấp dẫn hàng tháng", 'l' => 'Các thông báo (mỗi dòng một thông báo)', 'g' => '' ),
+		'header-ticker__lines' => array( 'r' => 'header-ticker', 't' => 'lines', 'd' => "🔥 Ưu đãi giảm giá 40% toàn bộ sản phẩm\n🚚 Miễn phí ship toàn quốc cho mọi đơn hàng\n🛍️ Mua 2 sản phẩm giảm thêm 5%\n🎁 Mua 3 sản phẩm giảm thêm 7%\n💎 Mua 4 sản phẩm giảm thêm 10%\n🔄 Hỗ trợ đổi trả linh hoạt trong vòng 15 ngày\n✨ Thiết kế cảm hứng Hàn Quốc cho bé 12–45kg", 'l' => 'Các thông báo (mỗi dòng một thông báo)', 'g' => '' ),
 		'header-brand__logo'   => array( 'r' => 'header-brand', 't' => 'image', 'd' => '{{STITCH_ASSET}}/images/logo-transparent.png', 'l' => 'Logo (dùng cho header và footer)', 'g' => '' ),
 		'header-brand__label'  => array( 'r' => 'header-brand', 't' => 'text', 'd' => 'Kids FASHION', 'l' => 'Nhãn nhỏ cạnh logo', 'g' => '' ),
 		'header-search__p'     => array( 'r' => 'header-search', 't' => 'placeholder', 'd' => 'Mẹ muốn tìm đồ xinh cho bé...', 'l' => 'Chữ gợi ý trong ô tìm kiếm', 'g' => '' ),
@@ -120,7 +120,7 @@ function nexxi_studio_manual_fields() {
 		array( 'directions_run', 'Chất Liệu Mềm Mại', 'Thoải mái vận động và vui chơi mỗi ngày.' ),
 		array( 'autorenew', 'Hỗ Trợ 15 Ngày Đổi Hàng', 'Đổi size và mẫu thuận tiện trong 15 ngày.' ),
 		array( 'local_shipping', 'Miễn Phí Ship Toàn Quốc', 'Giao hàng bán lẻ và bán sỉ toàn quốc.' ),
-		array( 'verified', 'Hoàn Tiền 100%', 'Nếu sản phẩm không giống với mô tả.' ),
+		array( 'verified', 'Đổi Trả 15 Ngày', 'Hỗ trợ đổi trả linh hoạt trong vòng 15 ngày hoặc hoàn tiền theo quy định nếu sản phẩm có lỗi sản xuất hay chưa giống mô tả.' ),
 	);
 	foreach ( $items as $n => $item ) {
 		$g = 'Cam kết ' . ( $n + 1 );
@@ -187,11 +187,69 @@ function nexxi_studio_default( $key ) {
 	return isset( $fields[ $key ] ) ? nexxi_studio_asset( $fields[ $key ]['d'] ) : '';
 }
 
+/**
+ * Chuẩn hóa tự động các cụm từ vi phạm Luật Quảng cáo VN nếu còn lưu trong theme_mod `nexxi_studio` (wp_options).
+ */
+function nexxi_studio_sanitize_legal_text( $value ) {
+	$text = (string) $value;
+	if ( '' === $text ) {
+		return $text;
+	}
+	if ( 'Nếu sản phẩm không giống với mô tả.' === $text ) {
+		return 'Hỗ trợ đổi trả linh hoạt trong vòng 15 ngày hoặc hoàn tiền theo quy định nếu sản phẩm có lỗi sản xuất hay chưa giống mô tả.';
+	}
+	$rules = array(
+		'/^Hoàn\s+tiền\s+100%$/iu' => 'Đổi Trả 15 Ngày',
+		'/🛡️\s*Hoàn\s+tiền\s+100%\s+nếu\s+sản\s+phẩm\s+không\s+giống\s+với\s+mô\s+tả\.?/iu' => '🔄 Hỗ trợ đổi trả linh hoạt trong vòng 15 ngày',
+		'/Cam\s+kết\s+hoàn\s+tiền\s+100%\s+nếu\s+sản\s+phẩm\s+không\s+giống\s+với\s+mô\s+tả(?:\s+và\s+hỗ\s+trợ\s+đổi\s+hàng\s+thuận\s+tiện\s+trong\s+vòng\s+15\s+ngày)?\.?/iu' => 'Hỗ trợ đổi trả linh hoạt trong vòng 15 ngày hoặc hoàn tiền theo quy định nếu sản phẩm có lỗi sản xuất hay chưa giống mô tả.',
+		'/Hoàn\s+tiền\s+100%/iu' => 'Đổi Trả 15 Ngày',
+		'/Bán\s+chạy\s+nhất\s+tuần\s+này/iu' => 'Mẫu Được Nhiều Mẹ Chọn Tuần Này',
+		'/Bán\s+chạy\s+nhất/iu' => 'Được nhiều mẹ chọn',
+		'/Ưu\s+đãi\s+tốt\s+nhất/iu' => 'Ưu đãi giảm 40%',
+		'/các\s+mẫu\s+thiết\s+kế\s+mới\s+nhất/iu' => 'các mẫu thiết kế mới',
+		'/mẫu\s+thiết\s+kế\s+mới\s+nhất/iu' => 'mẫu thiết kế mới',
+	);
+	return (string) preg_replace( array_keys( $rules ), array_values( $rules ), $text );
+}
+
+/** One-time option migration: sanitize legacy prohibited phrases persisted inside theme_mod `nexxi_studio`. */
+add_action(
+	'init',
+	static function () {
+		if ( '1' === (string) get_option( 'nexxi_studio_legal_sanitized_v1', '0' ) ) {
+			return;
+		}
+		$saved = get_theme_mod( 'nexxi_studio', array() );
+		if ( is_array( $saved ) && ! empty( $saved ) ) {
+			$dirty = false;
+			foreach ( $saved as $k => $v ) {
+				if ( ! is_scalar( $v ) || preg_match( '~(^home-hero__(?:bg\d+|order)$|^custom_font_\d+_file$|_extra_links$|_hide_\d+$|__i\d+$|__l\d+$)~', (string) $k ) ) {
+					continue;
+				}
+				$orig  = (string) $v;
+				$clean = nexxi_studio_sanitize_legal_text( $orig );
+				if ( $clean !== $orig ) {
+					$saved[ $k ] = $clean;
+					$dirty       = true;
+				}
+			}
+			if ( $dirty ) {
+				set_theme_mod( 'nexxi_studio', $saved );
+			}
+		}
+		update_option( 'nexxi_studio_legal_sanitized_v1', '1', false );
+	},
+	4
+);
+
 /** Saved value if it differs from the default, otherwise null. */
 function nexxi_studio_changed( $key ) {
 	$saved = nexxi_studio_saved();
 	if ( ! isset( $saved[ $key ] ) || ! is_scalar( $saved[ $key ] ) ) { return null; }
 	$value = trim( (string) $saved[ $key ] );
+	if ( ! preg_match( '~(^home-hero__(?:bg\d+|order)$|^custom_font_\d+_file$|_extra_links$|_hide_\d+$|__i\d+$|__l\d+$)~', (string) $key ) ) {
+		$value = nexxi_studio_sanitize_legal_text( $value );
+	}
 	if ( 'footer-col-2__t6' === $key && 'Hotline: 1900 8888' === $value ) { return null; }
 	if ( 'header-brand__logo' === $key && false !== strpos( $value, '/assets/stitch/images/logo.jpg' ) ) { return null; }
 	if ( 'footer-brand__t2' === $key && 'Thương hiệu thời trang cao cấp mang phong cách dễ thương, ngọt ngào và năng động cho bé yêu. Từng sợi vải organic đều được chọn lọc để nâng niu nụ cười của bé mỗi ngày.' === $value ) { return null; }
@@ -283,7 +341,7 @@ function nexxi_studio_value( $key ) {
 
 /** Escaped text plus the live-preview hook for PHP-rendered elements. */
 function nexxi_studio_t( $key ) {
-	return esc_html( nexxi_studio_value( $key ) );
+	return esc_html( nexxi_studio_sanitize_legal_text( nexxi_studio_value( $key ) ) );
 }
 function nexxi_studio_attr( $key ) {
 	return ' data-nxe="' . esc_attr( $key ) . '"';

@@ -975,17 +975,63 @@
     const intervalMs = Number(slider.getAttribute('data-interval')) || 5000;
     const slidesContainer = $('.nexxi-hero-bg__slides', slider) || slider;
     const inCustomizer = Boolean(window.wp && window.wp.customize);
+    const bootTs = Date.now();
     let activeSlides = [];
     let currentIndex = 0;
     let timer = null;
+    let bootDelayTimer = null;
     let preloadTimer = null;
     let isHovered = false;
+    let firstSlideReady = false;
+    let bgHydrateScheduled = false;
 
-    const warmSlideImg = slide => {
-      const img = slide ? $('img', slide) : null;
-      if (img && img.getAttribute('loading') === 'lazy') {
-        img.setAttribute('loading', 'eager');
+    const hydrateSlide = slideEl => {
+      const img = slideEl ? $('img', slideEl) : null;
+      if (!img) return;
+      const desktopSrc = (img.getAttribute('data-hero-src') || '').trim();
+      const mobileSrc = (img.getAttribute('data-hero-mobile-src') || '').trim();
+      if (!desktopSrc && !mobileSrc) {
+        if (img.getAttribute('loading') === 'lazy') {
+          img.setAttribute('loading', 'eager');
+        }
+        return;
       }
+      const chosenSrc = (window.innerWidth < 768 && mobileSrc) ? mobileSrc : (desktopSrc || mobileSrc);
+      if (chosenSrc) {
+        img.removeAttribute('srcset');
+        img.setAttribute('src', chosenSrc);
+        img.removeAttribute('data-hero-src');
+        img.removeAttribute('data-hero-mobile-src');
+        img.removeAttribute('loading');
+      }
+    };
+
+    const scheduleBackgroundHydration = () => {
+      if (bgHydrateScheduled || inCustomizer || activeSlides.length <= 1) return;
+      bgHydrateScheduled = true;
+      const runQueue = () => {
+        const queue = activeSlides.slice(1);
+        let qIdx = 0;
+        const step = () => {
+          if (qIdx >= queue.length) return;
+          hydrateSlide(queue[qIdx++]);
+          if (qIdx < queue.length) {
+            if (typeof window.requestIdleCallback === 'function') {
+              window.requestIdleCallback(() => setTimeout(step, 350), { timeout: 1500 });
+            } else {
+              setTimeout(step, 450);
+            }
+          }
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(step, { timeout: 2000 });
+        } else {
+          step();
+        }
+      };
+      const triggerAfterLoad = () => setTimeout(runQueue, 2500);
+      if (document.readyState === 'complete') triggerAfterLoad();
+      else window.addEventListener('load', triggerAfterLoad, { once: true });
     };
 
     const applySlideOrder = () => {
@@ -1015,35 +1061,81 @@
     const getValidSlides = () => applySlideOrder().filter(slide => {
       const img = $('img', slide);
       const src = (img?.getAttribute('src') || '').trim();
-      const valid = src !== '' && !src.endsWith('/');
+      const lazySrc = (img?.getAttribute('data-hero-src') || img?.getAttribute('data-hero-mobile-src') || '').trim();
+      const hasRealSrc = src !== '' && !src.endsWith('/') && !src.startsWith('data:');
+      const valid = hasRealSrc || (lazySrc !== '' && !lazySrc.endsWith('/'));
       slide.classList.toggle('is-empty', !valid);
       if (!valid) slide.classList.remove('is-active');
       return valid;
     });
 
     const stopTimer = () => {
+      if (bootDelayTimer) {
+        clearTimeout(bootDelayTimer);
+        bootDelayTimer = null;
+      }
       if (timer) {
         clearInterval(timer);
         timer = null;
       }
     };
 
-    const startTimer = () => {
+    const launchInterval = () => {
       stopTimer();
       if (activeSlides.length <= 1 || isHovered || document.hidden) return;
       timer = setInterval(() => {
-        goTo(currentIndex + 1, false);
+        const nextIdx = (currentIndex + 1) % activeSlides.length;
+        hydrateSlide(activeSlides[nextIdx]);
+        goTo(nextIdx, false);
       }, intervalMs);
     };
 
-    const goTo = (index, restartTimer = true) => {
+    const startTimer = () => {
+      stopTimer();
+      if (activeSlides.length <= 1 || isHovered || document.hidden) return;
+      if (firstSlideReady) {
+        launchInterval();
+        return;
+      }
+      // Lock LCP onto Slide #1: wait until Slide #1 finishes loading AND at least 5000ms after DOMContentLoaded.
+      const firstImg = activeSlides[0] ? $('img', activeSlides[0]) : null;
+      const armWhenReady = () => {
+        if (firstSlideReady) return;
+        firstSlideReady = true;
+        const remainingMinMs = Math.max(0, 5000 - (Date.now() - bootTs));
+        if (remainingMinMs > 0) {
+          bootDelayTimer = setTimeout(() => {
+            bootDelayTimer = null;
+            if (activeSlides.length <= 1 || isHovered || document.hidden) return;
+            const nextIdx = (currentIndex + 1) % activeSlides.length;
+            hydrateSlide(activeSlides[nextIdx]);
+            goTo(nextIdx, true);
+          }, remainingMinMs);
+        } else {
+          launchInterval();
+        }
+      };
+      if (!firstImg || (firstImg.complete && firstImg.naturalWidth > 0)) {
+        armWhenReady();
+      } else {
+        firstImg.addEventListener('load', armWhenReady, { once: true });
+        firstImg.addEventListener('error', armWhenReady, { once: true });
+        bootDelayTimer = setTimeout(armWhenReady, 5000);
+      }
+    };
+
+    const goTo = (index, restartTimer = true, isInitialBoot = false) => {
       if (!activeSlides.length) return;
       currentIndex = ((index % activeSlides.length) + activeSlides.length) % activeSlides.length;
-      warmSlideImg(activeSlides[currentIndex]);
+      hydrateSlide(activeSlides[currentIndex]);
       if (preloadTimer) clearTimeout(preloadTimer);
-      if (activeSlides.length > 1) {
+      if (activeSlides.length > 1 && !isInitialBoot) {
         const nextSlide = activeSlides[(currentIndex + 1) % activeSlides.length];
-        preloadTimer = setTimeout(() => warmSlideImg(nextSlide), 1400);
+        hydrateSlide(nextSlide);
+        const afterNextSlide = activeSlides[(currentIndex + 2) % activeSlides.length];
+        if (afterNextSlide && afterNextSlide !== nextSlide) {
+          preloadTimer = setTimeout(() => hydrateSlide(afterNextSlide), 1400);
+        }
       }
       activeSlides.forEach((slide, idx) => {
         slide.classList.toggle('is-active', idx === currentIndex);
@@ -1062,7 +1154,7 @@
       if (restartTimer) startTimer();
     };
 
-    const rebuild = (focusKey = null) => {
+    const rebuild = (focusKey = null, isInitialBoot = false) => {
       activeSlides = getValidSlides();
       if (section) {
         if (activeSlides.length === 0 && !inCustomizer) {
@@ -1084,6 +1176,7 @@
             btn.setAttribute('aria-label', `Ảnh banner ${idx + 1}`);
             btn.addEventListener('click', e => {
               e.preventDefault();
+              firstSlideReady = true;
               goTo(idx, true);
             });
             dotsWrap.appendChild(btn);
@@ -1102,16 +1195,23 @@
         const foundIdx = activeSlides.findIndex(s => $('img', s)?.getAttribute('data-nxi') === focusKey);
         if (foundIdx !== -1) targetIdx = foundIdx;
       }
-      goTo(targetIdx, true);
+      goTo(targetIdx, true, isInitialBoot);
+      scheduleBackgroundHydration();
     };
 
     prevBtn.addEventListener('click', e => {
       e.preventDefault();
-      if (activeSlides.length > 1) goTo(currentIndex - 1, true);
+      if (activeSlides.length > 1) {
+        firstSlideReady = true;
+        goTo(currentIndex - 1, true);
+      }
     });
     nextBtn.addEventListener('click', e => {
       e.preventDefault();
-      if (activeSlides.length > 1) goTo(currentIndex + 1, true);
+      if (activeSlides.length > 1) {
+        firstSlideReady = true;
+        goTo(currentIndex + 1, true);
+      }
     });
 
     // Touch swipe left/right on phones & tablets (passive so vertical page scroll is never blocked)
@@ -1127,6 +1227,7 @@
       const dx = e.changedTouches[0].clientX - touchStartX;
       const dy = e.changedTouches[0].clientY - touchStartY;
       if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        firstSlideReady = true;
         goTo(dx < 0 ? currentIndex + 1 : currentIndex - 1, true);
       }
     }, { passive: true });
@@ -1148,9 +1249,9 @@
       else if (activeSlides.length > 1) goTo(currentIndex, true);
     });
 
-    rebuild();
+    rebuild(null, true);
     document.addEventListener('nexxi:hero-slider-refresh', e => {
-      rebuild(e.detail?.key || null);
+      rebuild(e.detail?.key || null, false);
     });
   };
 

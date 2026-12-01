@@ -210,8 +210,37 @@ function nexxi_kids_schema_collect_product_images( WC_Product $product ) {
 		}
 	}
 
+	$raw_gallery = (string) get_post_meta( $product_id, '_product_image_gallery', true );
+	if ( '' !== $raw_gallery ) {
+		foreach ( explode( ',', $raw_gallery ) as $raw_gid ) {
+			$gid = absint( trim( $raw_gid ) );
+			if ( $gid > 0 ) {
+				$att_ids[] = $gid;
+			}
+		}
+	}
+
 	if ( $product->is_type( 'variable' ) ) {
 		$children = array_values( array_filter( array_map( 'absint', (array) $product->get_children() ) ) );
+		if ( empty( $children ) ) {
+			$children = array_values(
+				array_filter(
+					array_map(
+						'absint',
+						(array) get_posts(
+							array(
+								'post_type'      => 'product_variation',
+								'post_parent'    => $product_id,
+								'post_status'    => 'publish',
+								'fields'         => 'ids',
+								'posts_per_page' => 100,
+								'no_found_rows'  => true,
+							)
+						)
+					)
+				)
+			);
+		}
 		if ( ! empty( $children ) && function_exists( 'update_meta_cache' ) ) {
 			update_meta_cache( 'post', $children );
 		}
@@ -232,6 +261,9 @@ function nexxi_kids_schema_collect_product_images( WC_Product $product ) {
 			$mapped_url = '';
 			if ( ! empty( $cinfo['att_id'] ) && (int) $cinfo['att_id'] > 0 ) {
 				$mapped_url = wp_get_attachment_image_url( (int) $cinfo['att_id'], 'full' );
+				if ( ! $mapped_url ) {
+					$mapped_url = wp_get_attachment_url( (int) $cinfo['att_id'] );
+				}
 			}
 			if ( ! $mapped_url && ! empty( $cinfo['url'] ) && is_string( $cinfo['url'] ) ) {
 				$mapped_url = $cinfo['url'];
@@ -245,7 +277,10 @@ function nexxi_kids_schema_collect_product_images( WC_Product $product ) {
 	$images = array();
 	foreach ( array_unique( $att_ids ) as $att_id ) {
 		$full_url = wp_get_attachment_image_url( $att_id, 'full' );
-		$abs_url  = nexxi_kids_schema_ensure_absolute_url( $full_url );
+		if ( ! $full_url ) {
+			$full_url = wp_get_attachment_url( $att_id );
+		}
+		$abs_url = nexxi_kids_schema_ensure_absolute_url( $full_url );
 		if ( '' !== $abs_url && ! nexxi_kids_schema_is_placeholder_image_url( $abs_url ) ) {
 			$images[] = $abs_url;
 		}
@@ -698,6 +733,46 @@ function nexxi_kids_schema_build_offer( WC_Product $product, $permalink ) {
 		}
 	}
 
+	// Out-of-stock variable product fallback: read minimum valid variation price directly from postmeta.
+	if ( $raw_price <= 0 && $product->is_type( 'variable' ) ) {
+		$var_ids = array_values( array_filter( array_map( 'absint', (array) $product->get_children() ) ) );
+		if ( empty( $var_ids ) ) {
+			$var_ids = array_values(
+				array_filter(
+					array_map(
+						'absint',
+						(array) get_posts(
+							array(
+								'post_type'      => 'product_variation',
+								'post_parent'    => (int) $product->get_id(),
+								'post_status'    => 'publish',
+								'fields'         => 'ids',
+								'posts_per_page' => 100,
+								'no_found_rows'  => true,
+							)
+						)
+					)
+				)
+			);
+		}
+		if ( ! empty( $var_ids ) ) {
+			if ( function_exists( 'update_meta_cache' ) ) {
+				update_meta_cache( 'post', $var_ids );
+			}
+			foreach ( $var_ids as $vid ) {
+				$v_reg = (float) get_post_meta( $vid, '_regular_price', true );
+				$v_pri = (float) get_post_meta( $vid, '_price', true );
+				$v_eff = $v_pri > 0 ? $v_pri : $v_reg;
+				if ( $v_eff > 0 && ( $raw_price <= 0 || $v_eff < $raw_price ) ) {
+					$raw_price = $v_eff;
+				}
+				if ( $v_reg > 0 && ( $regular_raw <= 0 || $v_reg < $regular_raw ) ) {
+					$regular_raw = $v_reg;
+				}
+			}
+		}
+	}
+
 	$price_valid_until = nexxi_kids_schema_resolve_price_valid_until( $product, $prog );
 
 	$stock_status = method_exists( $product, 'get_stock_status' ) ? (string) $product->get_stock_status() : '';
@@ -803,6 +878,25 @@ function nexxi_kids_schema_get_variation_attribute_defs( WC_Product $product ) {
  */
 function nexxi_kids_schema_build_variants( WC_Product $product, $permalink, $clean_name, $description, $parent_sku, array $images, $prog, $price_valid_until ) {
 	$children = array_values( array_filter( array_map( 'absint', (array) $product->get_children() ) ) );
+	if ( empty( $children ) && $product->is_type( 'variable' ) ) {
+		$children = array_values(
+			array_filter(
+				array_map(
+					'absint',
+					(array) get_posts(
+						array(
+							'post_type'      => 'product_variation',
+							'post_parent'    => (int) $product->get_id(),
+							'post_status'    => 'publish',
+							'fields'         => 'ids',
+							'posts_per_page' => 100,
+							'no_found_rows'  => true,
+						)
+					)
+				)
+			)
+		);
+	}
 	if ( empty( $children ) || empty( $images ) ) {
 		return array(
 			'variants'  => array(),
@@ -1168,9 +1262,14 @@ function nexxi_kids_schema_build_reviews_data( $product_id, $review_count, $avg_
  * @return array<string, mixed>|null
  */
 function nexxi_kids_build_product_schema( WC_Product $product ) {
+	static $cache = array();
+
 	$product_id = (int) $product->get_id();
 	if ( $product_id <= 0 ) {
 		return null;
+	}
+	if ( array_key_exists( $product_id, $cache ) ) {
+		return $cache[ $product_id ];
 	}
 
 	$permalink = get_permalink( $product_id );
@@ -1179,17 +1278,20 @@ function nexxi_kids_build_product_schema( WC_Product $product ) {
 	}
 	$permalink = nexxi_kids_schema_ensure_absolute_url( $permalink );
 	if ( '' === $permalink ) {
+		$cache[ $product_id ] = null;
 		return null;
 	}
 
 	$clean_name = nexxi_kids_schema_clean_pos_prefix( $product->get_name() );
 	if ( '' === $clean_name ) {
+		$cache[ $product_id ] = null;
 		return null;
 	}
 
 	$images = nexxi_kids_schema_collect_product_images( $product );
 	if ( empty( $images ) ) {
 		// Do not output Product/ProductGroup with fake placeholder images or missing required "image".
+		$cache[ $product_id ] = null;
 		return null;
 	}
 
@@ -1254,12 +1356,14 @@ function nexxi_kids_build_product_schema( WC_Product $product ) {
 			}
 			$group['hasVariant'] = $variant_bundle['variants'];
 
+			$cache[ $product_id ] = $group;
 			return $group;
 		}
 	}
 
 	$offer = nexxi_kids_schema_build_offer( $product, $permalink );
 	if ( null === $offer && ! $has_reviews ) {
+		$cache[ $product_id ] = null;
 		return null;
 	}
 
@@ -1296,6 +1400,7 @@ function nexxi_kids_build_product_schema( WC_Product $product ) {
 		$schema['review'] = $reviews_data['review'];
 	}
 
+	$cache[ $product_id ] = $schema;
 	return $schema;
 }
 
@@ -1483,17 +1588,29 @@ function nexxi_kids_filter_wpseo_schema_webpage( $data, $context = null ) {
 					$data = nexxi_kids_schema_replace_stale_urls( $data, $stale_bases, $permalink );
 				}
 
-				$data['url']        = $permalink;
-				$data['@id']        = $had_webpage_hash ? ( $permalink . '#webpage' ) : $permalink;
-				$data['mainEntity'] = array(
-					'@id' => $permalink . '#product',
-				);
+				$data['url'] = $permalink;
+				$data['@id'] = $had_webpage_hash ? ( $permalink . '#webpage' ) : $permalink;
+
+				// Only attach WebPage.mainEntity -> #product when Product/ProductGroup schema actually exists (zero dangling @id).
+				$wc_product   = function_exists( 'wc_get_product' ) ? wc_get_product( $post_id ) : null;
+				$built_schema = ( $wc_product instanceof WC_Product ) ? nexxi_kids_build_product_schema( $wc_product ) : null;
+				if ( is_array( $built_schema ) && ! empty( $built_schema ) ) {
+					$data['mainEntity'] = array(
+						'@id' => $permalink . '#product',
+					);
+				} else {
+					unset( $data['mainEntity'] );
+				}
 
 				if ( ! empty( $data['name'] ) && is_string( $data['name'] ) ) {
 					$data['name'] = nexxi_kids_schema_clean_pos_prefix( $data['name'] );
 				}
 			}
 		}
+	}
+
+	if ( function_exists( 'is_singular' ) && is_singular( 'post' ) && ! empty( $data['name'] ) && is_string( $data['name'] ) ) {
+		$data['name'] = html_entity_decode( $data['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	}
 
 	return $data;
@@ -1657,3 +1774,126 @@ function nexxi_kids_filter_wpseo_schema_organization( $data, $context = null ) {
 	return $data;
 }
 add_filter( 'wpseo_schema_organization', 'nexxi_kids_filter_wpseo_schema_organization', 99, 2 );
+
+/**
+ * Official editorial author brand name for NEXXI Kids blog posts (User #28 / antigravity).
+ *
+ * @return string
+ */
+function nexxi_kids_editorial_author_name() {
+	return 'Ban Biên Tập Thiết Kế NEXXI Kids';
+}
+
+/**
+ * Determine whether an author identity (name or user ID) belongs to the protected editorial account
+ * (User #28, "Agent AI", or "antigravity") and must be normalized to "Ban Biên Tập Thiết Kế NEXXI Kids".
+ *
+ * @param string $name    Raw display/meta author name.
+ * @param int    $user_id Optional WordPress user ID.
+ * @return bool
+ */
+function nexxi_kids_is_editorial_author_identity( $name = '', $user_id = 0 ) {
+	if ( 28 === (int) $user_id ) {
+		return true;
+	}
+	$norm = strtolower( trim( wp_strip_all_tags( (string) $name ) ) );
+	return in_array( $norm, array( 'agent ai', 'antigravity', 'agent-ai' ), true );
+}
+
+/**
+ * Normalize Yoast SEO Article schema on single blog posts:
+ * - Lock author to Organization "Ban Biên Tập Thiết Kế NEXXI Kids" linked to /#organization.
+ * - Decode HTML entities (such as &#038;) in Article.headline & Article.name.
+ *
+ * @param array<string, mixed> $data    Yoast Article schema piece.
+ * @param mixed                $context Yoast meta surface context.
+ * @return array<string, mixed>
+ */
+function nexxi_kids_filter_wpseo_schema_article( $data, $context = null ) {
+	if ( ! is_array( $data ) ) {
+		return $data;
+	}
+
+	if ( function_exists( 'is_singular' ) && is_singular( 'post' ) ) {
+		$data['author'] = array(
+			'@type'              => 'Organization',
+			'@id'                => home_url( '/#editorial-team' ),
+			'name'               => nexxi_kids_editorial_author_name(),
+			'url'                => home_url( '/gioi-thieu/' ),
+			'parentOrganization' => array( '@id' => home_url( '/#organization' ) ),
+		);
+	}
+
+	if ( ! empty( $data['headline'] ) && is_string( $data['headline'] ) ) {
+		$data['headline'] = html_entity_decode( $data['headline'], ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+	}
+	if ( ! empty( $data['name'] ) && is_string( $data['name'] ) ) {
+		$data['name'] = html_entity_decode( $data['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+	}
+
+	return $data;
+}
+add_filter( 'wpseo_schema_article', 'nexxi_kids_filter_wpseo_schema_article', 99, 2 );
+
+/**
+ * Sanitize Yoast SEO Person schema piece without breaking any @id reference in @graph.
+ *
+ * @param array<string, mixed> $data    Yoast Person schema piece.
+ * @param mixed                $context Yoast meta surface context.
+ * @return array<string, mixed>
+ */
+function nexxi_kids_filter_wpseo_schema_person( $data, $context = null ) {
+	if ( ! is_array( $data ) ) {
+		return $data;
+	}
+
+	$raw_name  = isset( $data['name'] ) && is_string( $data['name'] ) ? $data['name'] : '';
+	$raw_url   = isset( $data['url'] ) && is_string( $data['url'] ) ? $data['url'] : '';
+	$raw_id    = isset( $data['@id'] ) && is_string( $data['@id'] ) ? $data['@id'] : '';
+	$author_id = 0;
+	if ( is_object( $context ) && ! empty( $context->post ) && isset( $context->post->post_author ) ) {
+		$author_id = (int) $context->post->post_author;
+	} elseif ( function_exists( 'is_singular' ) && is_singular( 'post' ) ) {
+		$author_id = (int) get_post_field( 'post_author', (int) get_queried_object_id() );
+	}
+
+	$should_replace = nexxi_kids_is_editorial_author_identity( $raw_name, $author_id )
+		|| false !== stripos( $raw_url, '/author/antigravity' )
+		|| false !== stripos( $raw_id, 'antigravity' );
+
+	if ( $should_replace ) {
+		$editorial_name   = nexxi_kids_editorial_author_name();
+		$data['name']     = $editorial_name;
+		$data['url']      = home_url( '/gioi-thieu/' );
+		$data['worksFor'] = array( '@id' => home_url( '/#organization' ) );
+		if ( isset( $data['image'] ) && is_array( $data['image'] ) && ! empty( $data['image']['caption'] ) && is_string( $data['image']['caption'] ) ) {
+			if ( nexxi_kids_is_editorial_author_identity( $data['image']['caption'], $author_id ) ) {
+				$data['image']['caption'] = $editorial_name;
+			}
+		}
+	}
+
+	return $data;
+}
+add_filter( 'wpseo_schema_person', 'nexxi_kids_filter_wpseo_schema_person', 99, 2 );
+
+/**
+ * Lock Yoast <meta name="author"> to "Ban Biên Tập Thiết Kế NEXXI Kids" for User #28 / Agent AI / antigravity.
+ *
+ * @param string $author_name  Author name string.
+ * @param mixed  $presentation Yoast presentation object (optional).
+ * @return string
+ */
+function nexxi_kids_filter_wpseo_meta_author( $author_name, $presentation = null ) {
+	$author_id = 0;
+	if ( is_object( $presentation ) && isset( $presentation->source ) && is_object( $presentation->source ) && isset( $presentation->source->post_author ) ) {
+		$author_id = (int) $presentation->source->post_author;
+	} elseif ( function_exists( 'is_singular' ) && is_singular( 'post' ) ) {
+		$author_id = (int) get_post_field( 'post_author', (int) get_queried_object_id() );
+	}
+	if ( nexxi_kids_is_editorial_author_identity( (string) $author_name, $author_id ) ) {
+		return nexxi_kids_editorial_author_name();
+	}
+	return $author_name;
+}
+add_filter( 'wpseo_meta_author', 'nexxi_kids_filter_wpseo_meta_author', 99, 2 );

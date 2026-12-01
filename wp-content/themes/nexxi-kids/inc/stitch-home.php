@@ -26,15 +26,21 @@ function nexxi_kids_stitch_home( $html ) {
 		9  => 'Xu hướng thời trang trẻ em mùa mới tại NEXXI Kids Boutique',
 		10 => 'Chương trình ưu đãi đặc biệt dành cho mẹ và bé NEXXI Kids',
 	);
+	$blank_gif     = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 	foreach ( $hero_order as $slot ) {
-		$url = nexxi_studio_hero_slide_url( $slot );
+		$raw_url = nexxi_studio_hero_slide_url( $slot );
 		// On live storefront, strictly skip empty slots so ONLY configured banners are output in HTML.
-		if ( '' === $url && ! $in_customizer ) {
+		if ( '' === $raw_url && ! $in_customizer ) {
 			continue;
 		}
+		$mapped          = ( '' !== $raw_url && function_exists( 'nexxi_perf_home_webp_lookup' ) ) ? nexxi_perf_home_webp_lookup( $raw_url ) : null;
+		$desktop_url     = ( is_array( $mapped ) && ! empty( $mapped['desktop'] ) ) ? $mapped['desktop'] : $raw_url;
+		$mobile_url      = ( is_array( $mapped ) && ! empty( $mapped['mobile'] ) ) ? $mapped['mobile'] : '';
+		$img_w           = ( is_array( $mapped ) && ! empty( $mapped['width'] ) ) ? (int) $mapped['width'] : 1440;
+		$img_h           = ( is_array( $mapped ) && ! empty( $mapped['height'] ) ) ? (int) $mapped['height'] : 540;
 		$cls             = 'nexxi-hero-bg__slide';
 		$is_first_active = false;
-		if ( '' === $url ) {
+		if ( '' === $raw_url ) {
 			$cls .= ' is-empty';
 		} else {
 			$valid_count++;
@@ -44,11 +50,31 @@ function nexxi_kids_stitch_home( $html ) {
 				$is_first_active = true;
 			}
 		}
-		$loading = $is_first_active ? ' loading="eager" fetchpriority="high" decoding="async" data-no-lazy="1"' : ' loading="lazy" decoding="async"';
-		$srcset  = ( '' !== $url && function_exists( 'nexxi_perf_srcset_attr_for_url' ) ) ? nexxi_perf_srcset_attr_for_url( $url, '100vw' ) : '';
-		$alt_txt = isset( $hero_alts[ (int) $slot ] ) ? $hero_alts[ (int) $slot ] : ( 'Banner NEXXI Kids ' . (int) $slot );
+		$alt_txt = ( is_array( $mapped ) && ! empty( $mapped['alt'] ) )
+			? $mapped['alt']
+			: ( isset( $hero_alts[ (int) $slot ] ) ? $hero_alts[ (int) $slot ] : ( 'Banner NEXXI Kids ' . (int) $slot ) );
+
+		if ( $is_first_active && ! $in_customizer ) {
+			if ( '' !== $mobile_url ) {
+				$media_html = '<picture class="nexxi-hero-bg__picture block w-full h-full">'
+					. '<source media="(max-width: 767px)" srcset="' . esc_url( $mobile_url ) . '" type="image/webp">'
+					. '<img data-nxi="home-hero__bg' . (int) $slot . '" class="nexxi-hero-bg__img" src="' . esc_url( $desktop_url ) . '" width="' . (int) $img_w . '" height="' . (int) $img_h . '" alt="' . esc_attr( $alt_txt ) . '" loading="eager" fetchpriority="high" decoding="async" data-no-lazy="1">'
+					. '</picture>';
+			} else {
+				$srcset     = ( '' !== $desktop_url && function_exists( 'nexxi_perf_srcset_attr_for_url' ) ) ? nexxi_perf_srcset_attr_for_url( $desktop_url, '100vw' ) : '';
+				$media_html = '<img data-nxi="home-hero__bg' . (int) $slot . '" class="nexxi-hero-bg__img" src="' . esc_url( $desktop_url ) . '"' . $srcset . ' width="' . (int) $img_w . '" height="' . (int) $img_h . '" alt="' . esc_attr( $alt_txt ) . '" loading="eager" fetchpriority="high" decoding="async" data-no-lazy="1">';
+			}
+		} elseif ( ! $is_first_active && ! $in_customizer && '' !== $desktop_url ) {
+			// Secondary slides: 0 network prefetch in initial HTML; JS hydrates on slide switch or after window.load + 2500ms.
+			$mobile_attr = '' !== $mobile_url ? ' data-hero-mobile-src="' . esc_url( $mobile_url ) . '"' : '';
+			$media_html  = '<img data-nxi="home-hero__bg' . (int) $slot . '" class="nexxi-hero-bg__img" src="' . $blank_gif . '" data-hero-src="' . esc_url( $desktop_url ) . '"' . $mobile_attr . ' width="' . (int) $img_w . '" height="' . (int) $img_h . '" alt="' . esc_attr( $alt_txt ) . '" decoding="async" data-no-lazy="1">';
+		} else {
+			$loading    = $is_first_active ? ' loading="eager" fetchpriority="high" decoding="async" data-no-lazy="1"' : ' loading="lazy" decoding="async"';
+			$media_html = '<img data-nxi="home-hero__bg' . (int) $slot . '" class="nexxi-hero-bg__img" src="' . esc_url( $desktop_url ) . '" width="' . (int) $img_w . '" height="' . (int) $img_h . '" alt="' . esc_attr( $alt_txt ) . '"' . $loading . '>';
+		}
+
 		$slides_html .= '<div class="' . esc_attr( $cls ) . '" data-hero-slide="' . (int) $render_idx . '" data-hero-slot="' . (int) $slot . '">'
-			. '<img data-nxi="home-hero__bg' . (int) $slot . '" class="nexxi-hero-bg__img" src="' . esc_url( $url ) . '"' . $srcset . ' alt="' . esc_attr( $alt_txt ) . '"' . $loading . '>'
+			. $media_html
 			. '</div>';
 		$render_idx++;
 	}
@@ -57,6 +83,39 @@ function nexxi_kids_stitch_home( $html ) {
 	}
 	$html = nexxi_dom_set_attr( $html, 'data-nexxi-hero-slider', 'data-order', implode( ',', $hero_order ) );
 	$html = nexxi_dom_set_inner( $html, '<div class="nexxi-hero-bg__slides">', $slides_html );
+
+	// Map 3 age cards (320x320 WebP) & 2 lower banners (960x562 WebP) with explicit dimensions + lazy loading.
+	if ( ! $in_customizer && function_exists( 'nexxi_perf_home_webp_lookup' ) ) {
+		foreach ( array( 'home-categories__i2', 'home-categories__i3', 'home-categories__i4', 'home-lookbook__i1', 'home-lookbook__i2' ) as $home_img_key ) {
+			$html = nexxi_dom_each(
+				$html,
+				'data-nxi="' . $home_img_key . '"',
+				static function ( $outer ) {
+					if ( ! preg_match( '~\bsrc="([^"]+)"~i', $outer, $sm ) ) {
+						return $outer;
+					}
+					$mapped = nexxi_perf_home_webp_lookup( html_entity_decode( $sm[1], ENT_QUOTES, 'UTF-8' ) );
+					if ( ! is_array( $mapped ) || empty( $mapped['desktop'] ) ) {
+						return $outer;
+					}
+					$outer = (string) preg_replace( '~\s(?:srcset|sizes)="[^"]*"~i', '', $outer );
+					$outer = nexxi_dom_tag_with_attr( $outer, 'src', $mapped['desktop'] );
+					if ( ! empty( $mapped['width'] ) ) {
+						$outer = nexxi_dom_tag_with_attr( $outer, 'width', (string) (int) $mapped['width'] );
+					}
+					if ( ! empty( $mapped['height'] ) ) {
+						$outer = nexxi_dom_tag_with_attr( $outer, 'height', (string) (int) $mapped['height'] );
+					}
+					$outer = nexxi_dom_tag_with_attr( $outer, 'loading', 'lazy' );
+					$outer = nexxi_dom_tag_with_attr( $outer, 'decoding', 'async' );
+					if ( ! empty( $mapped['alt'] ) ) {
+						$outer = nexxi_dom_tag_with_attr( $outer, 'alt', $mapped['alt'] );
+					}
+					return $outer;
+				}
+			);
+		}
+	}
 	// Hero CTAs, category cards and lookbook buttons.
 	$html = nexxi_dom_set_attr( $html, 'nx:home-cta-shop', 'href', nexxi_kids_shop_url() );
 	$html = nexxi_dom_set_attr( $html, 'nx:home-cta-account', 'href', wc_get_page_permalink( 'myaccount' ) );
