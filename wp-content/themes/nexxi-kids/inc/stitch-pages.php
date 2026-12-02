@@ -294,8 +294,8 @@ function nexxi_kids_about_main( $post = null ) {
 		</div>
 	</section>
 
-	<!-- SECTION 4: ĐỒNG HÀNH CÙNG KHÁCH HÀNG VÀ ĐỐI TÁC -->
-	<section class="bg-surface-container-lowest rounded-3xl p-space-lg md:p-space-xl shadow-[0_8px_24px_-4px_rgba(27,42,89,0.05)]">
+	<!-- SECTION 4: ĐỒNG HÀNH CÙNG KHÁCH HÀNG VÀ ĐỐI TÁC (NEXXI CLUB) -->
+	<section id="nexxi-club" class="bg-surface-container-lowest rounded-3xl p-space-lg md:p-space-xl shadow-[0_8px_24px_-4px_rgba(27,42,89,0.05)] scroll-mt-28">
 		<div class="max-w-3xl mb-space-lg">
 			<span class="font-label-sm text-label-sm text-secondary bg-secondary-fixed px-space-md py-1 rounded-full uppercase font-bold">Bán lẻ &amp; Bán sỉ toàn quốc</span>
 			<h2 class="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-primary mt-space-xs">Đồng hành cùng khách hàng và đối tác</h2>

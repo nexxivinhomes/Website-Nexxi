@@ -392,6 +392,8 @@ function nexxi_kids_stitch_shop( $html ) {
 		} elseif ( $term instanceof WP_Term ) {
 			$html = nexxi_dom_set_inner( $html, 'nx:shop-intro', esc_html( nexxi_kids_shop_term_intro( $term ) ) );
 		}
+	} else {
+		$html = nexxi_dom_set_inner( $html, 'nx:shop-title', 'Cửa Hàng Quần Áo Trẻ Em Thiết Kế NEXXI Kids' );
 	}
 
 	$html = nexxi_dom_set_inner( $html, 'nx:shop-quickfilters', nexxi_kids_shop_quickfilters() );
@@ -399,7 +401,9 @@ function nexxi_kids_stitch_shop( $html ) {
 	$html = nexxi_dom_set_inner( $html, 'nx:shop-status', nexxi_kids_shop_status( count( $products ), $total ) );
 
 	$cards = '';
-	foreach ( $products as $product ) { $cards .= nexxi_kids_card_shop( $product ); }
+	foreach ( array_values( $products ) as $idx => $product ) {
+		$cards .= nexxi_kids_card_shop( $product, $idx < 2 );
+	}
 	$html = nexxi_dom_set_inner( $html, 'nx:shop-grid', $cards ? $cards : nexxi_kids_empty_state( 'Chưa có mẫu phù hợp', 'Mẹ thử bỏ bớt bộ lọc hoặc chọn danh mục khác nhé.', 'Xem tất cả sản phẩm', nexxi_kids_shop_url() ) );
 	$html = nexxi_dom_set_outer( $html, 'nx:shop-pagination', nexxi_kids_pagination() );
 	return nexxi_dom_remove( $html, 'nx:shop-script' );
@@ -592,7 +596,7 @@ function nexxi_kids_filter_categories_tree() {
 
 	$all_url = nexxi_kids_shop_link( array( 'cat_group' => null, 'product_cat' => null ), nexxi_kids_shop_url() );
 	$out     = '<div class="nexxi-cat-tree space-y-space-sm pt-space-xs" data-nexxi-filter-group="product_cat">'
-		. '<h3 class="font-headline-sm text-headline-sm text-primary flex items-center justify-between">Danh Mục Sản Phẩm<span class="material-symbols-outlined text-[18px] text-outline">category</span></h3>'
+		. '<p class="font-headline-sm text-headline-sm text-primary flex items-center justify-between">Danh Mục Sản Phẩm<span class="material-symbols-outlined text-[18px] text-outline">category</span></p>'
 		. '<div class="space-y-1.5 pt-1">'
 		. '<a class="nexxi-cat-all-link' . ( 0 === $current_id && '' === $active_cg ? ' is-active' : '' ) . '" href="' . esc_url( $all_url ) . '"' . nexxi_kids_rel_nofollow_if_query( $all_url ) . '><span>✨ Tất cả sản phẩm</span></a>';
 
@@ -661,7 +665,7 @@ function nexxi_kids_filter_checks( $slug, $title, $icon ) {
 	$terms = nexxi_kids_attribute_terms( $slug );
 	if ( ! $terms ) { return ''; }
 	$chosen = nexxi_kids_chosen( $slug );
-	$out = '<div class="space-y-space-sm pt-space-xs" data-nexxi-filter-group="' . esc_attr( $slug ) . '"><h3 class="font-headline-sm text-headline-sm text-primary flex items-center justify-between">' . esc_html( $title ) . '<span class="material-symbols-outlined text-[18px] text-outline">' . esc_html( $icon ) . '</span></h3><div class="space-y-space-xs pt-1">';
+	$out = '<div class="space-y-space-sm pt-space-xs" data-nexxi-filter-group="' . esc_attr( $slug ) . '"><p class="font-headline-sm text-headline-sm text-primary flex items-center justify-between">' . esc_html( $title ) . '<span class="material-symbols-outlined text-[18px] text-outline">' . esc_html( $icon ) . '</span></p><div class="space-y-space-xs pt-1">';
 	foreach ( $terms as $index => $t ) {
 		$on = in_array( $t->slug, $chosen, true );
 		$extra = $index >= 6 && ! $on ? ' hidden" data-nexxi-more="' . esc_attr( $slug ) : '';
@@ -686,7 +690,7 @@ function nexxi_kids_shop_sidebar() {
 	$colors = nexxi_kids_attribute_terms( 'mau-sac' );
 	if ( $colors ) {
 		$chosen = nexxi_kids_chosen( 'mau-sac' );
-		$out .= '<div class="space-y-space-sm pt-space-xs"><h3 class="font-headline-sm text-headline-sm text-primary flex items-center justify-between">Màu Sắc Kẹo Ngọt<span class="material-symbols-outlined text-[18px] text-outline">palette</span></h3><div class="grid grid-cols-2 gap-space-xs pt-1">';
+		$out .= '<div class="space-y-space-sm pt-space-xs"><p class="font-headline-sm text-headline-sm text-primary flex items-center justify-between">Màu Sắc Kẹo Ngọt<span class="material-symbols-outlined text-[18px] text-outline">palette</span></p><div class="grid grid-cols-2 gap-space-xs pt-1">';
 		foreach ( $colors as $t ) {
 			$on = in_array( $t->slug, $chosen, true );
 			$out .= '<a class="flex items-center gap-2 p-1.5 rounded-full ' . ( $on ? 'bg-secondary-fixed text-on-secondary-fixed font-bold' : 'bg-surface-container-low hover:bg-surface-container' ) . ' text-left transition-all" href="' . esc_url( nexxi_kids_toggle_link( 'mau-sac', $t->slug ) ) . '" rel="nofollow" aria-pressed="' . ( $on ? 'true' : 'false' ) . '"><span class="w-4 h-4 rounded-full shadow-sm shrink-0" style="background:' . esc_attr( Nexxi_Kids_Catalog::color_hex( $t ) ) . '"></span><span class="font-body-sm text-body-sm ' . ( $on ? '' : 'text-on-surface' ) . ' truncate">' . esc_html( $t->name ) . '</span></a>';
@@ -696,7 +700,7 @@ function nexxi_kids_shop_sidebar() {
 
 	list( $lo, $hi ) = nexxi_kids_price_bounds();
 	$max = isset( $state['max_price'] ) ? min( $hi, max( $lo, (int) $state['max_price'] ) ) : $hi;
-	$out .= '<div class="space-y-space-sm pt-space-xs"><div class="flex items-center justify-between"><h3 class="font-headline-sm text-headline-sm text-primary">Khoảng Giá</h3><span class="font-label-sm text-label-sm text-secondary font-bold" data-nexxi-price-label>' . esc_html( nexxi_kids_short_money( $lo ) . ' - ' . nexxi_kids_short_money( $max ) ) . ' đ</span></div><div class="space-y-2"><input class="w-full h-2 bg-surface-container rounded-lg appearance-none cursor-pointer accent-secondary-container" data-nexxi-price data-min="' . (int) $lo . '" max="' . (int) $hi . '" min="' . (int) $lo . '" step="10000" type="range" value="' . (int) $max . '" aria-label="Giá tối đa"><div class="flex items-center justify-between font-label-sm text-label-sm text-outline"><span>' . esc_html( number_format( $lo, 0, ',', '.' ) ) . 'đ</span><span>' . esc_html( number_format( $hi, 0, ',', '.' ) ) . 'đ</span></div></div></div></div></div>';
+	$out .= '<div class="space-y-space-sm pt-space-xs"><div class="flex items-center justify-between"><p class="font-headline-sm text-headline-sm text-primary">Khoảng Giá</p><span class="font-label-sm text-label-sm text-secondary font-bold" data-nexxi-price-label>' . esc_html( nexxi_kids_short_money( $lo ) . ' - ' . nexxi_kids_short_money( $max ) ) . ' đ</span></div><div class="space-y-2"><input class="w-full h-2 bg-surface-container rounded-lg appearance-none cursor-pointer accent-secondary-container" data-nexxi-price data-min="' . (int) $lo . '" max="' . (int) $hi . '" min="' . (int) $lo . '" step="10000" type="range" value="' . (int) $max . '" aria-label="Giá tối đa"><div class="flex items-center justify-between font-label-sm text-label-sm text-outline"><span>' . esc_html( number_format( $lo, 0, ',', '.' ) ) . 'đ</span><span>' . esc_html( number_format( $hi, 0, ',', '.' ) ) . 'đ</span></div></div></div></div></div>';
 
 	$hotline = nexxi_kids_setting( 'nexxi_kids_hotline' );
 	$hours   = nexxi_kids_setting( 'nexxi_kids_hours' );
@@ -704,7 +708,7 @@ function nexxi_kids_shop_sidebar() {
 	$chat    = $chat ? $chat : nexxi_kids_page_url( 'lien-he' );
 	$badge_text = $hours ? 'Hỗ trợ ' . $hours : 'Tư vấn chọn size';
 	$hotline_html = $hotline ? '<a class="mt-1 inline-flex items-center justify-center gap-1 w-full font-label-sm text-label-sm text-primary hover:text-secondary font-bold transition-colors" href="' . esc_url( nexxi_kids_tel( $hotline ) ) . '"><span class="material-symbols-outlined text-[15px] text-secondary">call</span>Hotline: ' . esc_html( $hotline ) . '</a>' : '';
-	$out .= '<div class="relative bg-gradient-to-br from-secondary-fixed to-surface-container-lowest rounded-lg p-space-lg shadow-[0_8px_20px_rgba(253,106,73,0.12)] overflow-hidden"><div class="relative z-10 space-y-space-xs"><span class="inline-block bg-secondary text-on-secondary font-label-sm text-label-sm px-space-xs py-0.5 rounded-full">' . esc_html( $badge_text ) . '</span><h4 class="font-title-md text-title-md text-primary font-bold">Cần Tư Vấn Size Nhanh?</h4><p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">Mẹ lăn tăn bé trộm vía bụ bẫm hoặc chiều cao chuẩn? Nhắn Zalo cho NEXXI để được tư vấn ngay!</p><a class="mt-space-sm w-full bg-secondary-container hover:bg-secondary text-on-secondary font-label-md text-label-md py-space-xs rounded-full flex items-center justify-center gap-space-xs shadow-md transition-all hover:scale-[1.02] active:scale-[0.98]" href="' . esc_url( $chat ) . '" target="_blank" rel="noopener"><span class="material-symbols-outlined text-[18px]">forum</span> Nhắn Tin Zalo Tư Vấn</a>' . $hotline_html . '</div><div class="absolute -bottom-6 -right-6 w-24 h-24 rounded-full bg-surface-container-lowest/60 blur-xl"></div></div>';
+	$out .= '<div class="relative bg-gradient-to-br from-secondary-fixed to-surface-container-lowest rounded-lg p-space-lg shadow-[0_8px_20px_rgba(253,106,73,0.12)] overflow-hidden"><div class="relative z-10 space-y-space-xs"><span class="inline-block bg-secondary text-on-secondary font-label-sm text-label-sm px-space-xs py-0.5 rounded-full">' . esc_html( $badge_text ) . '</span><p class="font-title-md text-title-md text-primary font-bold">Cần Tư Vấn Size Nhanh?</p><p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">Mẹ lăn tăn bé trộm vía bụ bẫm hoặc chiều cao chuẩn? Nhắn Zalo cho NEXXI để được tư vấn ngay!</p><a class="mt-space-sm w-full bg-secondary-container hover:bg-secondary text-on-secondary font-label-md text-label-md py-space-xs rounded-full flex items-center justify-center gap-space-xs shadow-md transition-all hover:scale-[1.02] active:scale-[0.98]" href="' . esc_url( $chat ) . '" target="_blank" rel="noopener"><span class="material-symbols-outlined text-[18px]">forum</span> Nhắn Tin Zalo Tư Vấn</a>' . $hotline_html . '</div><div class="absolute -bottom-6 -right-6 w-24 h-24 rounded-full bg-surface-container-lowest/60 blur-xl"></div></div>';
 	return $out;
 }
 

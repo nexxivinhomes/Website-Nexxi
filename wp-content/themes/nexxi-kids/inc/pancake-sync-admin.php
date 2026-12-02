@@ -19,13 +19,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 if ( defined( 'NEXXI_PANCAKE_SYNC_BOOTED_VER' ) ) {
 	return;
 }
-define( 'NEXXI_PANCAKE_SYNC_BOOTED_VER', '1.5.10' );
+define( 'NEXXI_PANCAKE_SYNC_BOOTED_VER', '1.5.11' );
 
 if ( ! class_exists( 'Nexxi_Pancake_Sync_Manager_V7', false ) ) :
 
 final class Nexxi_Pancake_Sync_Manager_V7 {
 
-	const VERSION                      = '1.5.10';
+	const VERSION                      = '1.5.11';
 	const MENU_SLUG                    = 'nexxi-pancake-sync';
 	const CACHE_OPTION                 = 'nexxi_pancake_catalog_cache_v4';
 	const CACHE_TIME_OPT               = 'nexxi_pancake_catalog_cache_time';
@@ -3551,6 +3551,12 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 			'messages'           => array(),
 		);
 
+		// Snapshot original post_modified & stock_status so pure stock-qty updates never pollute sitemap <lastmod>.
+		$orig_post_row     = get_post( $pid );
+		$orig_modified     = $orig_post_row ? (string) $orig_post_row->post_modified : '';
+		$orig_modified_gmt = $orig_post_row ? (string) $orig_post_row->post_modified_gmt : '';
+		$orig_stock_status = (string) get_post_meta( $pid, '_stock_status', true );
+
 		// Save persistent link to Pancake product ID & SKU
 		update_post_meta( $pid, '_nexxi_pancake_product_id', $pancake_item['id'] );
 		if ( ! empty( $pancake_item['sku'] ) ) {
@@ -3931,6 +3937,29 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 		$result['pancake_img_count'] = count( $valid_product_urls );
 		$result['reused_urls']       = max( 0, count( $url_to_att_id ) - (int) $result['downloaded_urls'] );
 		update_post_meta( $pid, '_nexxi_pancake_last_sync', time() );
+
+		$new_stock_status        = (string) get_post_meta( $pid, '_stock_status', true );
+		$had_content_or_status   = (bool) (
+			$result['thumb_set']
+			|| $result['thumb_updated']
+			|| $result['downloaded_urls'] > 0
+			|| $result['variations_img_set'] > 0
+			|| $result['prices_updated'] > 0
+			|| $orig_stock_status !== $new_stock_status
+		);
+		if ( ! $had_content_or_status && '' !== $orig_modified && '' !== $orig_modified_gmt ) {
+			global $wpdb;
+			$wpdb->update(
+				$wpdb->posts,
+				array(
+					'post_modified'     => $orig_modified,
+					'post_modified_gmt' => $orig_modified_gmt,
+				),
+				array( 'ID' => (int) $pid ),
+				array( '%s', '%s' ),
+				array( '%d' )
+			); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
 
 		if ( $result['thumb_set'] || $result['downloaded_urls'] > 0 || $result['variations_img_set'] > 0 || $result['sku_updated'] || $result['var_sku_updated'] > 0 || $result['stock_updated'] > 0 || $result['prices_updated'] > 0 ) {
 			clean_post_cache( $pid );
@@ -5502,8 +5531,16 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 		}
 		$should_be_variable = ( count( $p_vars ) > 1 || $has_var_attrs );
 
+		$has_meaningful_change = false;
+		$orig_post_date        = '';
+		$orig_post_date_gmt    = '';
+		$orig_post_mod         = '';
+		$orig_post_mod_gmt     = '';
+		$orig_parent_status    = '';
+
 		if ( ! $existing_prod ) {
-			$created_new = true;
+			$created_new           = true;
+			$has_meaningful_change = true;
 			if ( $should_be_variable && class_exists( 'WC_Product_Variable' ) ) {
 				$product = new WC_Product_Variable();
 			} else {
@@ -5521,11 +5558,21 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 			}
 			$wc_id = $product->save();
 		} else {
-			$wc_id = $existing_prod->get_id();
+			$wc_id               = $existing_prod->get_id();
+			$orig_row            = get_post( $wc_id );
+			$orig_post_date      = $orig_row ? (string) $orig_row->post_date : '';
+			$orig_post_date_gmt  = $orig_row ? (string) $orig_row->post_date_gmt : '';
+			$orig_post_mod       = $orig_row ? (string) $orig_row->post_modified : '';
+			$orig_post_mod_gmt   = $orig_row ? (string) $orig_row->post_modified_gmt : '';
+			$orig_parent_status  = (string) get_post_meta( $wc_id, '_stock_status', true );
+			$needs_parent_save   = false;
+
 			// If existing product is simple but Pancake has variations, convert post_type product_type term to variable
 			if ( $should_be_variable && ! $existing_prod->is_type( 'variable' ) && class_exists( 'WC_Product_Variable' ) ) {
 				wp_set_object_terms( $wc_id, 'variable', 'product_type' );
-				$product = new WC_Product_Variable( $wc_id );
+				$product               = new WC_Product_Variable( $wc_id );
+				$needs_parent_save     = true;
+				$has_meaningful_change = true;
 			} else {
 				$product = $existing_prod;
 			}
@@ -5533,16 +5580,21 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 			if ( ! $existing_needs_title ) {
 				$prod_name = $existing_cur_title;
 			}
-			$product->set_name( $prod_name );
-			$product->set_date_created( time() );
-			$product->set_menu_order( 0 );
-			if ( '' !== $parent_sku ) {
+			if ( $prod_name !== $existing_cur_title ) {
+				$product->set_name( $prod_name );
+				$needs_parent_save     = true;
+				$has_meaningful_change = true;
+			}
+			if ( '' !== $parent_sku && $parent_sku !== trim( (string) $product->get_sku() ) ) {
 				$owner = wc_get_product_id_by_sku( $parent_sku );
 				if ( ! $owner || (int) $owner === (int) $wc_id ) {
 					$product->set_sku( $parent_sku );
+					$needs_parent_save = true;
 				}
 			}
-			$product->save();
+			if ( $needs_parent_save ) {
+				$product->save();
+			}
 		}
 
 		update_post_meta( $wc_id, '_nexxi_pancake_product_id', $pancake_id );
@@ -5649,8 +5701,25 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 				}
 			}
 			if ( ! empty( $new_wc_attrs ) ) {
-				$product->set_attributes( $new_wc_attrs );
-				$product->save();
+				$attrs_changed = $created_new;
+				if ( ! $attrs_changed ) {
+					$old_sig = array();
+					if ( is_array( $existing_attrs ) ) {
+						foreach ( $existing_attrs as $ak => $ao ) {
+							$old_sig[ sanitize_title( (string) $ak ) ] = is_object( $ao ) && method_exists( $ao, 'get_options' ) ? array_values( array_map( 'strval', (array) $ao->get_options() ) ) : array();
+						}
+					}
+					$new_sig = array();
+					foreach ( $new_wc_attrs as $ak => $ao ) {
+						$new_sig[ sanitize_title( (string) $ak ) ] = is_object( $ao ) && method_exists( $ao, 'get_options' ) ? array_values( array_map( 'strval', (array) $ao->get_options() ) ) : array();
+					}
+					$attrs_changed = ( $old_sig !== $new_sig );
+				}
+				if ( $attrs_changed ) {
+					$product->set_attributes( $new_wc_attrs );
+					$product->save();
+					$has_meaningful_change = true;
+				}
 			}
 
 			// Map existing child variations by SKU and by (color_key, size)
@@ -5696,8 +5765,10 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 					$var_obj = $existing_children_by_cs[ $cs_lookup ];
 				}
 
+				$is_new_var = false;
 				if ( ! $var_obj ) {
-					$var_obj = new WC_Product_Variation();
+					$is_new_var = true;
+					$var_obj    = new WC_Product_Variation();
 					$var_obj->set_parent_id( $wc_id );
 					$var_obj->set_status( 'publish' );
 				}
@@ -5709,12 +5780,18 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 				if ( ! empty( $size_options ) && '' !== $s_val ) {
 					$var_attrs[ $s_attr_key ] = $s_val;
 				}
-				$var_obj->set_attributes( $var_attrs );
 
-				if ( '' !== $vsku ) {
+				$var_needs_full_save = $is_new_var;
+				if ( ! $var_needs_full_save ) {
+					$cur_v_attrs = $var_obj->get_attributes();
+					if ( $cur_v_attrs !== $var_attrs ) {
+						$var_needs_full_save = true;
+					}
+				}
+				if ( '' !== $vsku && strtoupper( trim( (string) $var_obj->get_sku() ) ) !== $vsku_up ) {
 					$v_owner = wc_get_product_id_by_sku( $vsku );
 					if ( ! $v_owner || (int) $v_owner === (int) $var_obj->get_id() ) {
-						$var_obj->set_sku( $vsku );
+						$var_needs_full_save = true;
 					}
 				}
 
@@ -5724,27 +5801,61 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 				}
 				if ( $opts['sync_price'] && $eff_v_price > 0 ) {
 					$price_str = (string) round( $eff_v_price );
-					$var_obj->set_regular_price( $price_str );
-					$cur_vs = (float) $var_obj->get_sale_price();
-					if ( $cur_vs > 0 && $cur_vs < $eff_v_price ) {
-						$var_obj->set_price( (string) round( $cur_vs ) );
-					} else {
-						if ( '' !== (string) $var_obj->get_sale_price() ) {
-							$var_obj->set_sale_price( '' );
-						}
-						$var_obj->set_price( $price_str );
+					if ( (string) round( (float) $var_obj->get_regular_price() ) !== $price_str ) {
+						$var_needs_full_save = true;
 					}
 				}
 
+				$new_v_qty    = $opts['sync_stock'] ? max( 0, (int) ( $pv['stock'] ?? 0 ) ) : null;
+				$new_v_status = null !== $new_v_qty ? ( $new_v_qty > 0 ? 'instock' : 'outofstock' ) : '';
 				if ( $opts['sync_stock'] ) {
-					$qty              = max( 0, (int) ( $pv['stock'] ?? 0 ) );
-					$total_var_stock += $qty;
-					$var_obj->set_manage_stock( true );
-					$var_obj->set_stock_quantity( $qty );
-					$var_obj->set_stock_status( $qty > 0 ? 'instock' : 'outofstock' );
+					$total_var_stock += $new_v_qty;
+					if ( ! $is_new_var && (string) $var_obj->get_stock_status() !== $new_v_status ) {
+						$has_meaningful_change = true;
+						$var_needs_full_save   = true;
+					}
 				}
 
-				$saved_vid            = $var_obj->save();
+				if ( $var_needs_full_save ) {
+					$var_obj->set_attributes( $var_attrs );
+					if ( '' !== $vsku ) {
+						$v_owner = wc_get_product_id_by_sku( $vsku );
+						if ( ! $v_owner || (int) $v_owner === (int) $var_obj->get_id() ) {
+							$var_obj->set_sku( $vsku );
+						}
+					}
+					if ( $opts['sync_price'] && $eff_v_price > 0 ) {
+						$price_str = (string) round( $eff_v_price );
+						$var_obj->set_regular_price( $price_str );
+						$cur_vs = (float) $var_obj->get_sale_price();
+						if ( $cur_vs > 0 && $cur_vs < $eff_v_price ) {
+							$var_obj->set_price( (string) round( $cur_vs ) );
+						} else {
+							if ( '' !== (string) $var_obj->get_sale_price() ) {
+								$var_obj->set_sale_price( '' );
+							}
+							$var_obj->set_price( $price_str );
+						}
+					}
+					if ( $opts['sync_stock'] ) {
+						$var_obj->set_manage_stock( true );
+						$var_obj->set_stock_quantity( $new_v_qty );
+						$var_obj->set_stock_status( $new_v_status );
+					}
+					$saved_vid             = $var_obj->save();
+					$has_meaningful_change = true;
+				} else {
+					// Lightweight stock-quantity-only update: keep post_modified untouched.
+					$saved_vid = (int) $var_obj->get_id();
+					if ( $opts['sync_stock'] && $saved_vid > 0 ) {
+						if ( 'yes' !== (string) get_post_meta( $saved_vid, '_manage_stock', true ) ) {
+							update_post_meta( $saved_vid, '_manage_stock', 'yes' );
+						}
+						if ( (int) get_post_meta( $saved_vid, '_stock', true ) !== $new_v_qty ) {
+							wc_update_product_stock( $saved_vid, $new_v_qty, 'set' );
+						}
+					}
+				}
 				$matched_wc_var_ids[] = (int) $saved_vid;
 				$variations_synced++;
 			}
@@ -5817,28 +5928,49 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 				}
 			}
 		} else {
-			// Simple product price & stock sync
+			// Simple product price & stock sync (lightweight when only stock qty changes)
+			$simple_needs_save = $created_new;
 			if ( $opts['sync_price'] && (float) ( $pancake_item['min_price'] ?? 0 ) > 0 ) {
 				$eff_s_price = (float) round( (float) $pancake_item['min_price'] );
 				$price_str   = (string) round( $eff_s_price );
-				$product->set_regular_price( $price_str );
-				$cur_ss = (float) $product->get_sale_price();
-				if ( $cur_ss > 0 && $cur_ss < $eff_s_price ) {
-					$product->set_price( (string) round( $cur_ss ) );
-				} else {
-					if ( '' !== (string) $product->get_sale_price() ) {
-						$product->set_sale_price( '' );
+				if ( (string) round( (float) $product->get_regular_price() ) !== $price_str ) {
+					$simple_needs_save     = true;
+					$has_meaningful_change = true;
+					$product->set_regular_price( $price_str );
+					$cur_ss = (float) $product->get_sale_price();
+					if ( $cur_ss > 0 && $cur_ss < $eff_s_price ) {
+						$product->set_price( (string) round( $cur_ss ) );
+					} else {
+						if ( '' !== (string) $product->get_sale_price() ) {
+							$product->set_sale_price( '' );
+						}
+						$product->set_price( $price_str );
 					}
-					$product->set_price( $price_str );
 				}
 			}
 			if ( $opts['sync_stock'] ) {
-				$qty = max( 0, (int) ( $pancake_item['total_stock'] ?? 0 ) );
-				$product->set_manage_stock( true );
-				$product->set_stock_quantity( $qty );
-				$product->set_stock_status( $qty > 0 ? 'instock' : 'outofstock' );
+				$qty        = max( 0, (int) ( $pancake_item['total_stock'] ?? 0 ) );
+				$new_status = $qty > 0 ? 'instock' : 'outofstock';
+				if ( ! $created_new && $orig_parent_status !== $new_status ) {
+					$simple_needs_save     = true;
+					$has_meaningful_change = true;
+				}
+				if ( $simple_needs_save ) {
+					$product->set_manage_stock( true );
+					$product->set_stock_quantity( $qty );
+					$product->set_stock_status( $new_status );
+				} else {
+					if ( 'yes' !== (string) get_post_meta( $wc_id, '_manage_stock', true ) ) {
+						update_post_meta( $wc_id, '_manage_stock', 'yes' );
+					}
+					if ( (int) get_post_meta( $wc_id, '_stock', true ) !== $qty ) {
+						wc_update_product_stock( $wc_id, $qty, 'set' );
+					}
+				}
 			}
-			$product->save();
+			if ( $simple_needs_save ) {
+				$product->save();
+			}
 			if ( function_exists( 'nexxi_kids_resync_product_sale_prices' ) && ( '1' === (string) get_post_meta( $wc_id, '_nexxi_has_prod_sale', true ) || '1' === (string) get_post_meta( $wc_id, '_nexxi_is_flash_sale', true ) ) ) {
 				nexxi_kids_resync_product_sale_prices( $wc_id );
 			}
@@ -5936,32 +6068,58 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 			}
 		}
 
-		// Bump post_date & post_modified so newly synced/updated Pancake products immediately sort first under 'Newest'
-		$now_local = current_time( 'mysql' );
-		$now_gmt   = current_time( 'mysql', 1 );
-		$wpdb->update(
-			$wpdb->posts,
-			array(
-				'post_date'         => $now_local,
-				'post_date_gmt'     => $now_gmt,
-				'post_modified'     => $now_local,
-				'post_modified_gmt' => $now_gmt,
-				'menu_order'        => 0,
-			),
-			array( 'ID' => (int) $wc_id ),
-			array( '%s', '%s', '%s', '%s', '%d' ),
-			array( '%d' )
-		); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		// Detect parent stock-status flip, new images, or new Shopee content before deciding <lastmod>.
+		$final_parent_status = (string) get_post_meta( $wc_id, '_stock_status', true );
+		if ( ! $created_new && '' !== $orig_parent_status && $orig_parent_status !== $final_parent_status ) {
+			$has_meaningful_change = true;
+		}
+		if ( ! empty( $img_res['downloaded_urls'] ) || ! empty( $img_res['variations_img_set'] ) || $should_write_shopee_content ) {
+			$has_meaningful_change = true;
+		}
+
+		// Only bump post_date/post_modified for genuinely NEW products; preserve original timestamps when POS only synced stock quantities.
+		if ( $created_new ) {
+			$now_local = current_time( 'mysql' );
+			$now_gmt   = current_time( 'mysql', 1 );
+			$wpdb->update(
+				$wpdb->posts,
+				array(
+					'post_date'         => $now_local,
+					'post_date_gmt'     => $now_gmt,
+					'post_modified'     => $now_local,
+					'post_modified_gmt' => $now_gmt,
+					'menu_order'        => 0,
+				),
+				array( 'ID' => (int) $wc_id ),
+				array( '%s', '%s', '%s', '%s', '%d' ),
+				array( '%d' )
+			); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		} elseif ( ! $has_meaningful_change && '' !== $orig_post_mod && '' !== $orig_post_mod_gmt ) {
+			$restore_cols = array(
+				'post_modified'     => $orig_post_mod,
+				'post_modified_gmt' => $orig_post_mod_gmt,
+			);
+			$restore_fmt  = array( '%s', '%s' );
+			if ( '' !== $orig_post_date && '' !== $orig_post_date_gmt ) {
+				$restore_cols['post_date']     = $orig_post_date;
+				$restore_cols['post_date_gmt'] = $orig_post_date_gmt;
+				$restore_fmt[]                 = '%s';
+				$restore_fmt[]                 = '%s';
+			}
+			$wpdb->update(
+				$wpdb->posts,
+				$restore_cols,
+				array( 'ID' => (int) $wc_id ),
+				$restore_fmt,
+				array( '%d' )
+			); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
 		clean_post_cache( $wc_id );
 
 		if ( function_exists( 'wc_delete_product_transients' ) ) {
 			wc_delete_product_transients( $wc_id );
 		}
-		if ( function_exists( 'wc_update_product_lookup_tables_column' ) ) {
-			wc_delete_product_transients( $wc_id );
-		}
 		do_action( 'litespeed_purge_post', $wc_id );
-		do_action( 'litespeed_purge_all' );
 
 		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 

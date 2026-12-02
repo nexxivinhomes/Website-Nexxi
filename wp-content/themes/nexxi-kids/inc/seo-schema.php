@@ -480,13 +480,14 @@ function nexxi_kids_schema_resolve_merchandising_meta( WC_Product $product, $cle
 		$suggested_gender = 'unisex';
 	}
 
-	$material = '';
+	$material  = '';
 	$mat_terms = get_the_terms( $product_id, 'pa_chat-lieu' );
 	if ( is_array( $mat_terms ) && ! is_wp_error( $mat_terms ) ) {
 		$mat_names = array();
 		foreach ( $mat_terms as $mt ) {
 			if ( is_object( $mt ) && ! empty( $mt->name ) ) {
-				$lbl = nexxi_kids_schema_format_label( (string) $mt->name );
+				$lbl = trim( (string) preg_replace( '/\b100\s*%\b/u', '', nexxi_kids_schema_format_label( (string) $mt->name ) ) );
+				$lbl = trim( (string) preg_replace( '/\s+/u', ' ', $lbl ) );
 				if ( '' !== $lbl ) {
 					$mat_names[] = $lbl;
 				}
@@ -494,6 +495,48 @@ function nexxi_kids_schema_resolve_merchandising_meta( WC_Product $product, $cle
 		}
 		if ( ! empty( $mat_names ) ) {
 			$material = implode( ', ', array_unique( $mat_names ) );
+		}
+	}
+	// Fallback: extract real verified fabric terms stated in title/description when pa_chat-lieu is empty (never invent).
+	if ( '' === $material ) {
+		$text_source = trim( $clean_name . ' ' . wp_strip_all_tags( (string) $product->get_short_description() ) . ' ' . wp_strip_all_tags( (string) $product->get_description() ) );
+		$text_slug   = '-' . nexxi_kids_schema_ascii_slug( $text_source ) . '-';
+		$fabric_map  = array(
+			'dui-linen'    => 'Vải Đũi Linen',
+			'xo-muslin'    => 'Vải Xô Muslin',
+			'ni-da-ca'     => 'Nỉ Da Cá',
+			'thun-ca-sau'  => 'Thun Cá Sấu',
+			'thun-gan'     => 'Thun Gân',
+			'thun-cotton'  => 'Thun Cotton',
+			'vai-kate'     => 'Vải Kate',
+			'kate'         => 'Vải Kate',
+			'lua-gam'      => 'Lụa Gấm',
+			'tuyet-mua'    => 'Tuyết Mưa',
+			'soi-tre'      => 'Sợi Tre Bamboo',
+			'bamboo'       => 'Sợi Tre Bamboo',
+			'linen'        => 'Vải Linen',
+			'dui'          => 'Vải Đũi',
+			'cotton'       => 'Vải Cotton',
+			'jean'         => 'Vải Jean',
+			'denim'        => 'Vải Denim',
+			'kaki'         => 'Vải Kaki',
+			'vai-tho'      => 'Vải Thô',
+			'voan'         => 'Vải Voan',
+			'nhung'        => 'Vải Nhung',
+			'lua'          => 'Vải Lụa',
+			'len'          => 'Vải Len',
+		);
+		$found_fabrics = array();
+		foreach ( $fabric_map as $token => $label_vi ) {
+			if ( false !== strpos( $text_slug, '-' . $token . '-' ) ) {
+				$found_fabrics[] = $label_vi;
+				if ( count( $found_fabrics ) >= 2 ) {
+					break;
+				}
+			}
+		}
+		if ( ! empty( $found_fabrics ) ) {
+			$material = implode( ', ', array_unique( $found_fabrics ) );
 		}
 	}
 
@@ -536,34 +579,32 @@ function nexxi_kids_get_merchant_return_policy_schema( $include_id = false ) {
 
 /**
  * Official NEXXI Club loyalty program Schema object nested under Organization.
+ * Uses public indexable /gioi-thieu/#nexxi-club URL (never /tai-khoan/ noindex) and clean integer point rate.
  *
  * @return array<string, mixed>
  */
 function nexxi_kids_get_member_program_schema() {
-	$account_url = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : home_url( '/tai-khoan/' );
-	$account_url = nexxi_kids_schema_ensure_absolute_url( $account_url );
-	if ( '' === $account_url ) {
-		$account_url = home_url( '/tai-khoan/' );
-	}
+	$club_url = home_url( '/gioi-thieu/#nexxi-club' );
 
 	return array(
 		'@type'       => 'MemberProgram',
-		'@id'         => home_url( '/tai-khoan/#nexxi-club' ),
+		'@id'         => $club_url,
 		'name'        => 'NEXXI Club',
-		'description' => 'Chương trình thành viên NEXXI Club tích điểm tự động trên mọi đơn hàng (10.000₫ = 1 điểm thành viên).',
-		'url'         => $account_url,
+		'description' => 'Chương trình thành viên NEXXI Club tích điểm tự động trên đơn hàng (1 điểm cho mỗi 10.000₫) cùng ưu đãi mua nhiều giảm thêm 5%–10%.',
+		'url'         => $club_url,
 		'hasTiers'    => array(
 			array(
 				'@type'                  => 'MemberProgramTier',
-				'@id'                    => home_url( '/tai-khoan/#nexxi-club-member' ),
+				'@id'                    => home_url( '/gioi-thieu/#nexxi-club-member' ),
 				'name'                   => 'Thành viên NEXXI Club',
-				'url'                    => $account_url,
+				'url'                    => $club_url,
 				'hasTierBenefit'         => array(
 					'https://schema.org/TierBenefitLoyaltyPoints',
 				),
 				'membershipPointsEarned' => array(
-					'@type' => 'QuantitativeValue',
-					'value' => 0.0001,
+					'@type'    => 'QuantitativeValue',
+					'value'    => 1,
+					'unitText' => 'điểm / 10.000₫',
 				),
 			),
 		),
@@ -573,10 +614,11 @@ function nexxi_kids_get_member_program_schema() {
 /**
  * Official NEXXI nationwide free shipping policy Schema object (VN).
  *
+ * @param bool $include_id Whether to attach canonical @id (declared once on Organization).
  * @return array<string, mixed>
  */
-function nexxi_kids_get_offer_shipping_details_schema() {
-	return array(
+function nexxi_kids_get_offer_shipping_details_schema( $include_id = false ) {
+	$shipping = array(
 		'@type'               => 'OfferShippingDetails',
 		'shippingRate'        => array(
 			'@type'    => 'MonetaryAmount',
@@ -603,6 +645,12 @@ function nexxi_kids_get_offer_shipping_details_schema() {
 			),
 		),
 	);
+
+	if ( $include_id ) {
+		$shipping = array( '@id' => home_url( '/van-chuyen/#shipping-vn' ) ) + $shipping;
+	}
+
+	return $shipping;
 }
 
 /**
@@ -657,36 +705,38 @@ function nexxi_kids_schema_build_offer_node( $offer_url, $sale_price, $regular_p
 		'priceValidUntil' => $price_valid_until,
 	);
 
+	$price_specs = array();
 	if ( $regular_int > $price_int ) {
-		$offer['priceSpecification'] = array(
+		$price_specs[] = array(
 			'@type'         => 'UnitPriceSpecification',
 			'priceType'     => 'https://schema.org/StrikethroughPrice',
 			'price'         => (string) $regular_int,
 			'priceCurrency' => 'VND',
 		);
-	} elseif ( function_exists( 'nexxi_kids_calculate_order_points' ) ) {
-		$pts = (int) nexxi_kids_calculate_order_points( $price_int );
-		if ( $pts > 0 ) {
-			$offer['priceSpecification'] = array(
-				'@type'                  => 'UnitPriceSpecification',
-				'membershipPointsEarned' => $pts,
-				'validForMemberTier'     => array(
-					'@type' => 'MemberProgramTier',
-					'@id'   => home_url( '/tai-khoan/#nexxi-club-member' ),
-				),
-			);
-		}
+	}
+	$pts = function_exists( 'nexxi_kids_calculate_order_points' )
+		? (int) nexxi_kids_calculate_order_points( $price_int )
+		: (int) floor( $price_int / 10000 );
+	if ( $pts > 0 ) {
+		$price_specs[] = array(
+			'@type'                  => 'UnitPriceSpecification',
+			'price'                  => (string) $price_int,
+			'priceCurrency'          => 'VND',
+			'membershipPointsEarned' => $pts,
+			'validForMemberTier'     => array(
+				'@id' => home_url( '/gioi-thieu/#nexxi-club-member' ),
+			),
+		);
+	}
+	if ( ! empty( $price_specs ) ) {
+		$offer['priceSpecification'] = ( 1 === count( $price_specs ) ) ? $price_specs[0] : $price_specs;
 	}
 
 	$offer['itemCondition']           = 'https://schema.org/NewCondition';
 	$offer['availability']            = $availability;
-	$offer['seller']                  = array(
-		'@type' => 'Organization',
-		'@id'   => home_url( '/#organization' ),
-		'name'  => 'NEXXI Kids Fashion',
-	);
-	$offer['shippingDetails']         = nexxi_kids_get_offer_shipping_details_schema();
-	$offer['hasMerchantReturnPolicy'] = nexxi_kids_get_merchant_return_policy_schema( false );
+	$offer['seller']                  = array( '@id' => home_url( '/#organization' ) );
+	$offer['shippingDetails']         = array( '@id' => home_url( '/van-chuyen/#shipping-vn' ) );
+	$offer['hasMerchantReturnPolicy'] = array( '@id' => home_url( '/doi-tra/#return-policy' ) );
 
 	return $offer;
 }
@@ -942,6 +992,33 @@ function nexxi_kids_schema_build_variants( WC_Product $product, $permalink, $cle
 	$prog_reg      = ( is_array( $prog ) && ! empty( $prog['regular'] ) ) ? (float) $prog['regular'] : 0.0;
 	$prog_on_sale  = ( is_array( $prog ) && ! empty( $prog['on_sale'] ) && function_exists( 'nexxi_kids_calc_combined_variation_price' ) );
 
+	// Pre-scan children to determine whether non-junk variations exist (never drop standalone lẻ products).
+	$has_non_junk_var = false;
+	foreach ( $children as $scan_cid ) {
+		$scan_sku = (string) get_post_meta( $scan_cid, '_sku', true );
+		$scan_col = '';
+		$scan_sz  = '';
+		foreach ( $defs as $def ) {
+			$dk = isset( $def['key'] ) ? (string) $def['key'] : '';
+			if ( '' === $dk ) {
+				continue;
+			}
+			$rv = trim( (string) get_post_meta( $scan_cid, 'attribute_' . $dk, true ) );
+			if ( '' === $rv && 0 !== strpos( $dk, 'pa_' ) ) {
+				$rv = trim( (string) get_post_meta( $scan_cid, 'attribute_pa_' . $dk, true ) );
+			}
+			if ( 'color' === ( $def['role'] ?? '' ) ) {
+				$scan_col = $rv;
+			} elseif ( 'size' === ( $def['role'] ?? '' ) ) {
+				$scan_sz = $rv;
+			}
+		}
+		if ( ! function_exists( 'nexxi_kids_is_junk_variation' ) || ! nexxi_kids_is_junk_variation( $scan_col, $scan_sz, $scan_sku, true ) ) {
+			$has_non_junk_var = true;
+			break;
+		}
+	}
+
 	foreach ( $children as $child_id ) {
 		$status = function_exists( 'get_post_status' ) ? get_post_status( $child_id ) : 'publish';
 		if ( false !== $status && 'publish' !== $status ) {
@@ -1064,7 +1141,13 @@ function nexxi_kids_schema_build_variants( WC_Product $product, $permalink, $cle
 		$used_urls[ $var_url ] = true;
 
 		$raw_child_sku = nexxi_kids_schema_normalize_sku( get_post_meta( $child_id, '_sku', true ) );
-		$var_sku       = $raw_child_sku;
+		if ( function_exists( 'nexxi_kids_is_junk_variation' ) && nexxi_kids_is_junk_variation( $color_label, $size_label, $raw_child_sku, $has_non_junk_var ) ) {
+			continue;
+		}
+		if ( '' !== $color_label && function_exists( 'nexxi_kids_normalize_color_vi' ) ) {
+			$color_label = nexxi_kids_normalize_color_vi( $color_label );
+		}
+		$var_sku = $raw_child_sku;
 		if ( '' === $var_sku || ( count( $children ) > 1 && $var_sku === $parent_sku ) || isset( $used_skus[ $var_sku ] ) ) {
 			$suffix  = implode( '-', array_filter( $sku_tokens ) );
 			$suffix  = trim( preg_replace( '/-+/', '-', $suffix ), '-' );
@@ -1122,15 +1205,15 @@ function nexxi_kids_schema_build_variants( WC_Product $product, $permalink, $cle
 			continue;
 		}
 
+		// Lean variant node: omit repeated description (inherited from parent ProductGroup, cutting JSON-LD size ~70%).
 		$variant_node = array(
-			'@type'       => 'Product',
-			'@id'         => $permalink . '#variant-' . $child_id,
-			'name'        => $var_name,
-			'description' => $description,
-			'sku'         => $var_sku,
-			'mpn'         => $var_sku,
-			'image'       => $var_image,
-			'url'         => $var_url,
+			'@type' => 'Product',
+			'@id'   => $permalink . '#variant-' . $child_id,
+			'name'  => $var_name,
+			'sku'   => $var_sku,
+			'mpn'   => $var_sku,
+			'image' => $var_image,
+			'url'   => $var_url,
 		);
 		if ( '' !== $size_label ) {
 			$variant_node['size'] = $size_label;
@@ -1567,6 +1650,34 @@ function nexxi_kids_filter_wpseo_schema_webpage( $data, $context = null ) {
 				$data['@type'] = ( 1 === count( $mapped ) ) ? $mapped[0] : ( ! empty( $mapped ) ? $mapped : 'WebPage' );
 			}
 		}
+		if ( defined( 'NEXXI_SEO_HOME_TITLE' ) ) {
+			$data['name'] = NEXXI_SEO_HOME_TITLE;
+		}
+		if ( defined( 'NEXXI_SEO_HOME_DESC' ) ) {
+			$data['description'] = NEXXI_SEO_HOME_DESC;
+		}
+	} elseif ( ( function_exists( 'is_shop' ) && is_shop() )
+		|| ( function_exists( 'is_product_category' ) && is_product_category() )
+		|| ( function_exists( 'is_product_tag' ) && is_product_tag() )
+	) {
+		$data['@type'] = 'CollectionPage';
+		if ( empty( $data['description'] ) && function_exists( 'nexxi_seo_resolve_metadesc' ) ) {
+			$resolved_desc = nexxi_seo_resolve_metadesc( '' );
+			if ( '' !== $resolved_desc ) {
+				$data['description'] = $resolved_desc;
+			}
+		}
+	} elseif ( function_exists( 'is_page' ) && is_page( 'gioi-thieu' ) ) {
+		$data['@type']      = 'AboutPage';
+		$data['mainEntity'] = array( '@id' => home_url( '/#organization' ) );
+		if ( empty( $data['description'] ) && function_exists( 'nexxi_seo_resolve_metadesc' ) ) {
+			$data['description'] = nexxi_seo_resolve_metadesc( '' );
+		}
+	} elseif ( function_exists( 'is_page' ) && is_page( 'lien-he' ) ) {
+		$data['@type'] = 'ContactPage';
+		if ( empty( $data['description'] ) && function_exists( 'nexxi_seo_resolve_metadesc' ) ) {
+			$data['description'] = nexxi_seo_resolve_metadesc( '' );
+		}
 	}
 
 	if ( function_exists( 'is_singular' ) && is_singular( 'product' ) ) {
@@ -1625,7 +1736,22 @@ add_filter( 'wpseo_schema_webpage', 'nexxi_kids_filter_wpseo_schema_webpage', 99
  * @return array<string, mixed>
  */
 function nexxi_kids_filter_wpseo_schema_breadcrumb( $data, $context = null ) {
-	if ( ! is_array( $data ) || ! function_exists( 'is_singular' ) || ! is_singular( 'product' ) ) {
+	if ( ! is_array( $data ) ) {
+		return $data;
+	}
+
+	// Normalize ALL-CAPS term labels ("BỘ THUN" -> "Bộ Thun") across all BreadcrumbList items.
+	if ( ! empty( $data['itemListElement'] ) && is_array( $data['itemListElement'] ) ) {
+		foreach ( $data['itemListElement'] as $idx => $item ) {
+			if ( is_array( $item ) && ! empty( $item['name'] ) && is_string( $item['name'] ) ) {
+				$data['itemListElement'][ $idx ]['name'] = function_exists( 'nexxi_seo_format_term_name' )
+					? nexxi_seo_format_term_name( $item['name'] )
+					: nexxi_kids_schema_clean_pos_prefix( $item['name'] );
+			}
+		}
+	}
+
+	if ( ! function_exists( 'is_singular' ) || ! is_singular( 'product' ) ) {
 		return $data;
 	}
 
@@ -1731,6 +1857,9 @@ function nexxi_kids_filter_wpseo_schema_organization( $data, $context = null ) {
 	$required_same_as = array(
 		'https://www.facebook.com/NexxiKidsFashion',
 		'https://www.tiktok.com/@nexxikidsfashion',
+		'https://zalo.me/0942958091',
+		'https://shopee.vn/shop/71134111',
+		'https://shopee.vn/shop/1072289234',
 		'https://online.gov.vn/nen-tang/7e10ce7d-19e7-47bc-a785-5cf68d3a1247',
 	);
 
@@ -1767,9 +1896,8 @@ function nexxi_kids_filter_wpseo_schema_organization( $data, $context = null ) {
 
 	$data['sameAs']                  = array_values( $merged_same_as );
 	$data['hasMerchantReturnPolicy'] = nexxi_kids_get_merchant_return_policy_schema( true );
-	if ( function_exists( 'nexxi_kids_calculate_order_points' ) ) {
-		$data['hasMemberProgram'] = nexxi_kids_get_member_program_schema();
-	}
+	$data['hasShippingService']      = nexxi_kids_get_offer_shipping_details_schema( true );
+	$data['hasMemberProgram']        = nexxi_kids_get_member_program_schema();
 
 	return $data;
 }

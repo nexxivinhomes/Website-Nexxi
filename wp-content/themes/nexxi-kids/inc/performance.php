@@ -61,7 +61,7 @@ function nexxi_perf_optimize_fonts( $html ) {
 		return $html; // Customizer: giữ font đầy đủ để xem trước icon mới nhập.
 	}
 	$icons = nexxi_perf_icon_list( $html );
-	$url   = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&icon_names=' . implode( ',', $icons ) . '&display=block';
+	$url   = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&icon_names=' . implode( ',', $icons ) . '&display=swap';
 
 	// Gỡ toàn bộ thẻ <link> Material Symbols cũ (mỗi trang đang tải 2 bản: 3.9 MB + 1.1 MB).
 	$html = preg_replace( '~<link\b[^>]*Material\+Symbols\+Outlined[^>]*>\s*~i', '', $html );
@@ -75,7 +75,10 @@ function nexxi_perf_optimize_fonts( $html ) {
 	if ( false === stripos( $html, 'rel="preconnect" href="https://fonts.googleapis.com"' ) && false === stripos( $html, 'href="https://fonts.googleapis.com" rel="preconnect"' ) ) {
 		$inject .= '<link data-no-optimize="1" rel="preconnect" href="https://fonts.googleapis.com">';
 	}
-	$inject .= '<link data-no-optimize="1" id="nexxi-material-symbols" rel="stylesheet" href="' . esc_url( $url ) . '">';
+	// Load Material Symbols non-render-blocking (display=swap + print-onload swap + noscript fallback).
+	$esc_url = esc_url( $url );
+	$inject .= '<link data-no-optimize="1" id="nexxi-material-symbols" rel="stylesheet" href="' . $esc_url . '" media="print" onload="this.media=\'all\'">'
+		. '<noscript><link data-no-optimize="1" rel="stylesheet" href="' . $esc_url . '"></noscript>';
 
 	$pos = stripos( $html, '<meta charset' );
 	if ( false !== $pos ) {
@@ -98,6 +101,51 @@ function nexxi_perf_is_lean_screen() {
 	return in_array( $screen, array( 'index', 'shop', 'product', 'flash-sale' ), true );
 }
 
+function nexxi_perf_dequeue_redundant_styles() {
+	if ( is_admin() || ( function_exists( 'is_customize_preview' ) && is_customize_preview() ) ) {
+		return;
+	}
+	if ( empty( $GLOBALS['nexxi_stitch_screen'] ) ) {
+		return;
+	}
+	// Stitch renders its own Header cart icon & never embeds Jetpack podcast/paypal/forms on storefront templates.
+	$always_unused = array(
+		'photoswipe',
+		'photoswipe-default-skin',
+		'woocommerce_prettyPhoto_css',
+		'jetpack-block-podcast-episode',
+		'jetpack-forms-layout',
+		'jetpack-block-paypal-payment-buttons',
+		'wpmenucart-icons',
+		'wpmenucart',
+	);
+	foreach ( $always_unused as $h ) {
+		wp_dequeue_style( $h );
+		wp_deregister_style( $h );
+	}
+	if ( ! nexxi_perf_is_lean_screen() ) {
+		return;
+	}
+	$lean_unused = array(
+		'wp-block-library',
+		'wp-block-library-theme',
+		'classic-theme-styles',
+		'global-styles',
+		'wc-blocks-style',
+		'wc-blocks-vendors-style',
+		'woocommerce-layout',
+		'woocommerce-smallscreen',
+		'woocommerce-general',
+		'woocommerce-inline',
+		'mediaelement',
+		'wp-mediaelement',
+	);
+	foreach ( $lean_unused as $h ) {
+		wp_dequeue_style( $h );
+		wp_deregister_style( $h );
+	}
+}
+
 add_action(
 	'wp_enqueue_scripts',
 	static function () {
@@ -108,18 +156,34 @@ add_action(
 		foreach ( array( 'zoom', 'wc-zoom', 'flexslider', 'wc-flexslider', 'photoswipe', 'wc-photoswipe', 'photoswipe-ui-default', 'wc-photoswipe-ui-default', 'wc-single-product' ) as $h ) {
 			wp_dequeue_script( $h );
 		}
-		foreach ( array( 'photoswipe', 'photoswipe-default-skin', 'woocommerce_prettyPhoto_css' ) as $h ) {
-			wp_dequeue_style( $h );
+		nexxi_perf_dequeue_redundant_styles();
+		if ( nexxi_perf_is_lean_screen() ) {
+			wp_dequeue_script( 'wc-add-to-cart-variation' );
 		}
-		if ( ! nexxi_perf_is_lean_screen() ) {
-			return;
-		}
-		foreach ( array( 'wp-block-library', 'wp-block-library-theme', 'classic-theme-styles', 'global-styles', 'wc-blocks-style', 'wc-blocks-vendors-style', 'woocommerce-layout', 'woocommerce-smallscreen', 'woocommerce-general', 'woocommerce-inline' ) as $h ) {
-			wp_dequeue_style( $h );
-		}
-		wp_dequeue_script( 'wc-add-to-cart-variation' );
 	},
 	999
+);
+add_action( 'wp_print_styles', 'nexxi_perf_dequeue_redundant_styles', 999 );
+
+// Preload LCP main product image on Single Product Pages (PDP).
+add_action(
+	'wp_head',
+	static function () {
+		if ( is_admin() || ! function_exists( 'is_product' ) || ! is_product() ) {
+			return;
+		}
+		$pid     = (int) get_queried_object_id();
+		$img_id  = $pid > 0 ? (int) get_post_thumbnail_id( $pid ) : 0;
+		$img_url = $img_id > 0 ? (string) wp_get_attachment_image_url( $img_id, 'woocommerce_single' ) : '';
+		if ( '' === $img_url ) {
+			return;
+		}
+		$srcset = (string) wp_get_attachment_image_srcset( $img_id, 'woocommerce_single' );
+		echo '<link data-no-optimize="1" rel="preload" as="image" href="' . esc_url( $img_url ) . '"'
+			. ( '' !== $srcset ? ' imagesrcset="' . esc_attr( $srcset ) . '" imagesizes="(max-width: 1024px) 100vw, 48vw"' : '' )
+			. ' fetchpriority="high">' . "\n";
+	},
+	2
 );
 
 // Script emoji của WordPress (~20 KB JS + CSS inline) — trình duyệt hiện đại tự hiển thị emoji.
@@ -236,20 +300,46 @@ add_action(
 			update_option( 'nexxi_perf_regen_state', 'done', false );
 			return;
 		}
-		$start = microtime( true );
-		$done  = 0;
+		$start         = microtime( true );
+		$done          = 0;
+		$processed_ids = array();
 		foreach ( $ids as $aid ) {
 			$aid = (int) $aid;
 			if ( $aid > 0 && nexxi_perf_regenerate_sizes( $aid ) ) {
 				$done++;
+				$processed_ids[] = $aid;
 			}
 			update_option( 'nexxi_perf_regen_cursor', $aid, false );
 			if ( $done >= 12 || microtime( true ) - $start > 40 ) {
 				break;
 			}
 		}
-		if ( $done > 0 ) {
-			do_action( 'litespeed_purge_all' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		// Selective cache purge ONLY for affected products/attachments (never purge_all from a 5-min cron!).
+		if ( ! empty( $processed_ids ) ) {
+			$in_sql       = implode( ',', array_map( 'absint', $processed_ids ) );
+			$affected_ids = $wpdb->get_col(
+				"SELECT DISTINCT p.ID FROM {$wpdb->posts} p
+				 INNER JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id
+				 WHERE pm.meta_key = '_thumbnail_id' AND CAST(pm.meta_value AS UNSIGNED) IN ({$in_sql})"
+			); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$purge_targets = array();
+			foreach ( (array) $affected_ids as $pid ) {
+				$pid = (int) $pid;
+				if ( $pid <= 0 ) {
+					continue;
+				}
+				$parent_id = (int) wp_get_post_parent_id( $pid );
+				$purge_targets[ $parent_id > 0 ? $parent_id : $pid ] = true;
+			}
+			foreach ( $processed_ids as $aid ) {
+				$parent_id = (int) wp_get_post_parent_id( $aid );
+				if ( $parent_id > 0 ) {
+					$purge_targets[ $parent_id ] = true;
+				}
+			}
+			foreach ( array_keys( $purge_targets ) as $target_pid ) {
+				do_action( 'litespeed_purge_post', (int) $target_pid ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+			}
 		}
 	}
 );

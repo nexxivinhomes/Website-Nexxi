@@ -1360,7 +1360,7 @@ function nexxi_meta_pixel_print_head() {
 <?php echo $init_call . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 fbq('track', 'PageView', {}, { eventID: 'nexxi_pv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10) });
 </script>
-<noscript><img height="1" width="1" style="display:none"
+<noscript><img height="1" width="1" style="display:none" aria-hidden="true" role="presentation"
 src="https://www.facebook.com/tr?id=<?php echo esc_attr( rawurlencode( $raw_pixel_id ) ); ?>&amp;ev=PageView&amp;noscript=1" alt=""
 /></noscript>
 <!-- End Meta Pixel Code -->

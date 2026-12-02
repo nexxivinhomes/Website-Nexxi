@@ -1321,8 +1321,10 @@ body.nexxi-mob-drawer-open {
     display: none !important;
   }
   .product-card [data-nexxi-size] {
-    width: 1.45rem !important;
-    height: 1.45rem !important;
+    min-width: 24px !important;
+    min-height: 24px !important;
+    width: 1.6rem !important;
+    height: 1.6rem !important;
     font-size: 10px !important;
   }
   .product-card [data-nexxi-add] {
@@ -1701,24 +1703,41 @@ body.nexxi-mob-drawer-open {
   pointer-events: auto;
 }
 .nexxi-hero-bg__dot {
-  width: 10px;
-  height: 10px;
+  min-width: 24px;
+  min-height: 24px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(3, 20, 68, 0.25);
+  background: transparent;
+  border: 0;
   padding: 0;
   cursor: pointer;
   position: relative;
-  overflow: hidden;
-  transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1), background 0.25s ease, border-color 0.25s ease, transform 0.2s ease;
-  box-shadow: 0 2px 8px rgba(3, 20, 68, 0.18);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1), transform 0.2s ease;
 }
-.nexxi-hero-bg__dot:hover {
+.nexxi-hero-bg__dot::before {
+  content: "";
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(3, 20, 68, 0.25);
+  box-shadow: 0 2px 8px rgba(3, 20, 68, 0.18);
+  transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1), background 0.25s ease, border-color 0.25s ease;
+}
+.nexxi-hero-bg__dot:hover::before {
   transform: scale(1.12);
   background: #ffffff;
 }
 .nexxi-hero-bg__dot.is-active {
+  width: 36px;
+}
+.nexxi-hero-bg__dot.is-active::before {
   width: 36px;
   background: rgba(255, 255, 255, 0.95);
   border-color: rgba(174, 49, 21, 0.5);
@@ -1726,10 +1745,11 @@ body.nexxi-mob-drawer-open {
 .nexxi-hero-bg__dot.is-active::after {
   content: "";
   position: absolute;
-  top: 0;
+  top: 50%;
   left: 0;
-  bottom: 0;
   width: 100%;
+  height: 10px;
+  margin-top: -5px;
   background: linear-gradient(90deg, #ae3115, #fd6a49);
   border-radius: 999px;
   transform-origin: left center;
@@ -1757,17 +1777,45 @@ body.nexxi-mob-drawer-open {
     font-size: 19px;
   }
   .nexxi-hero-bg__nav {
-    bottom: 10px;
-    gap: 6px;
+    bottom: 6px;
+    gap: 4px;
     padding: 0 12px;
   }
   .nexxi-hero-bg__dot {
+    min-width: 24px;
+    min-height: 24px;
+    width: 24px;
+    height: 24px;
+  }
+  .nexxi-hero-bg__dot::before {
     width: 8px;
     height: 8px;
   }
   .nexxi-hero-bg__dot.is-active {
-    width: 26px;
+    width: 28px;
   }
+  .nexxi-hero-bg__dot.is-active::before {
+    width: 28px;
+  }
+  .nexxi-hero-bg__dot.is-active::after {
+    height: 8px;
+    margin-top: -4px;
+  }
+}
+/* Phase 2 A11y / Agentic Utilities & >= 24px Touch Targets */
+header search { display: contents; }
+@media (min-width: 768px) { .md\:block { display: block; } }
+.min-w-\[24px\] { min-width: 24px; }
+.min-h-\[24px\] { min-height: 24px; }
+.min-h-\[28px\] { min-height: 28px; }
+.min-w-\[32px\] { min-width: 32px; }
+.min-h-\[32px\] { min-height: 32px; }
+.min-h-\[34px\] { min-height: 34px; }
+.min-h-\[40px\] { min-height: 40px; }
+.scroll-mt-28 { scroll-margin-top: 7rem; }
+.color-btn, [data-nexxi-size-table-open], [data-advisor-apply], [data-nexxi-search-btn] {
+  min-width: 24px;
+  min-height: 28px;
 }
 @keyframes nexxiHeroDotProgress {
   0% { transform: scaleX(0); }
