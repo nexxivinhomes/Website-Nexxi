@@ -17,12 +17,22 @@ function nexxi_kids_star_icon( $size = 16, $class = '' ) {
 
 /** Quick size buttons (max 4, then "+N"). */
 function nexxi_kids_card_sizes( array $card, $button_class, $limit = 4 ) {
-	$out = '';
-	foreach ( array_slice( $card['sizes'], 0, $limit ) as $size ) {
-		$out .= '<button class="' . esc_attr( $button_class ) . '" type="button" data-nexxi-size="' . esc_attr( $size['slug'] ) . '" aria-pressed="false" title="' . esc_attr( $size['name'] ) . '">' . esc_html( $size['label'] ) . '</button>';
+	$valid = array();
+	foreach ( $card['sizes'] as $size ) {
+		$lbl = isset( $size['label'] ) ? trim( (string) $size['label'] ) : '';
+		if ( '' === $lbl || '0Y' === strtoupper( $lbl ) ) {
+			continue;
+		}
+		$valid[] = $size;
 	}
-	$more = count( $card['sizes'] ) - $limit;
-	if ( $more > 0 ) { $out .= '<a class="font-label-sm text-label-sm text-outline hover:text-secondary ml-0.5" href="' . esc_url( $card['url'] ) . '">+' . (int) $more . '</a>'; }
+	$out = '';
+	foreach ( array_slice( $valid, 0, $limit ) as $size ) {
+		$out .= '<button class="' . esc_attr( $button_class ) . '" type="button" data-nexxi-size="' . esc_attr( $size['slug'] ) . '" aria-pressed="false" title="' . esc_attr( $size['name'] ) . '" aria-label="' . esc_attr( 'Chọn size ' . $size['name'] ) . '">' . esc_html( $size['label'] ) . '</button>';
+	}
+	$more = count( $valid ) - $limit;
+	if ( $more > 0 ) {
+		$out .= '<a class="min-w-[24px] min-h-[24px] inline-flex items-center justify-center font-label-sm text-label-sm text-outline hover:text-secondary ml-0.5" href="' . esc_url( $card['url'] ) . '" aria-label="' . esc_attr( 'Xem thêm ' . (int) $more . ' size khác' ) . '">+' . (int) $more . '</a>';
+	}
 	return $out;
 }
 
@@ -31,7 +41,7 @@ function nexxi_kids_card_sizes( array $card, $button_class, $limit = 4 ) {
  * (Flash Sale, Best Sellers, New Arrivals), Shop/Category pages, Flash Sale page,
  * Wishlist page, and Product Detail related products.
  */
-function nexxi_kids_card_unified( WC_Product $product, $context = 'regular' ) {
+function nexxi_kids_card_unified( WC_Product $product, $context = 'regular', $eager = false ) {
 	$c          = nexxi_kids_card_data( $product, $context );
 	$sold_cnt   = (int) ( $c['sold'] ?? 0 );
 	$sold_pct   = (int) ( $c['soldPercent'] ?? 0 );
@@ -40,10 +50,14 @@ function nexxi_kids_card_unified( WC_Product $product, $context = 'regular' ) {
 		? ( 'flash' === $context && $sold_pct > 0 ? 'Đã bán ' . nexxi_kids_compact_number( $sold_cnt ) . ' (' . $sold_pct . '%)' : 'Đã bán ' . nexxi_kids_compact_number( $sold_cnt ) )
 		: ( 'flash' === $context ? 'Đã bán ' . $sold_pct . '%' : 'Mới lên kệ' );
 	$bar_width  = $sold_cnt > 0 ? max( $sold_pct, min( 88, 12 + ( $sold_cnt * 4 ) ) ) : $sold_pct;
+	$img_id     = ! empty( $c['imageId'] ) ? (int) $c['imageId'] : 0;
+	$srcset     = $img_id > 0 ? (string) wp_get_attachment_image_srcset( $img_id, 'woocommerce_thumbnail' ) : '';
+	$img_attrs  = $srcset ? ' srcset="' . esc_attr( $srcset ) . '" sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 240px"' : '';
+	$load_attrs = $eager ? 'loading="eager" fetchpriority="high" decoding="async"' : 'loading="lazy" decoding="async"';
 	ob_start(); ?>
 <article <?php echo nexxi_kids_card_attrs( $c ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> class="product-card bg-surface-container-lowest rounded-lg p-space-sm flex flex-col justify-between shadow-sm hover:shadow-lg transition-all group">
 <div class="nexxi-shop-card-thumb relative w-full aspect-square rounded-DEFAULT overflow-hidden bg-surface-container-low mb-space-sm">
-<a class="block w-full h-full" href="<?php echo esc_url( $c['url'] ); ?>"><img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="<?php echo esc_url( $c['image'] ); ?>" alt="<?php echo esc_attr( $c['name'] ); ?>" width="480" height="480" loading="lazy" decoding="async"></a>
+<a class="block w-full h-full" href="<?php echo esc_url( $c['url'] ); ?>"><img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="<?php echo esc_url( $c['image'] ); ?>"<?php echo $img_attrs; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> alt="<?php echo esc_attr( $c['name'] ); ?>" width="480" height="480" <?php echo $load_attrs; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>></a>
 <?php if ( $c['discount'] ) : ?><div class="absolute top-2 left-2 bg-secondary text-on-secondary font-label-sm text-label-sm font-bold px-2.5 py-1 rounded-full shadow-sm -rotate-3">-<?php echo (int) $c['discount']; ?>%</div><?php endif; ?>
 <div class="absolute top-2 right-2 flex flex-col gap-1"><button class="w-8 h-8 rounded-full bg-surface-container-lowest/90 hover:bg-surface-container-lowest text-secondary flex items-center justify-center shadow-sm transition-transform active:scale-90" <?php echo nexxi_kids_wishlist_attrs( $c['id'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>><span class="material-symbols-outlined text-[18px]">favorite</span></button></div>
 <?php if ( null !== $c['left'] ) : ?><div class="absolute bottom-2 left-2 bg-surface-container-lowest/90 backdrop-blur-sm px-2 py-0.5 rounded-full font-label-sm text-label-sm text-secondary font-bold flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">local_fire_department</span> Còn <?php echo (int) $c['left']; ?> chiếc</div><?php endif; ?>
@@ -61,7 +75,7 @@ function nexxi_kids_card_unified( WC_Product $product, $context = 'regular' ) {
 <?php if ( $c['saving'] ) : ?><div class="font-label-sm text-label-sm text-on-tertiary-container bg-tertiary-fixed px-2 py-0.5 rounded-md inline-block">Tiết kiệm: <?php echo esc_html( $c['saving'] ); ?></div><?php endif; ?>
 <div class="space-y-1 pt-1"><div class="flex justify-between font-label-sm text-label-sm text-on-surface-variant"><span><?php echo esc_html( $sold_label ); ?></span><span class="text-secondary font-bold"><?php echo esc_html( $status ); ?></span></div><div class="w-full bg-surface-container h-2 rounded-full overflow-hidden"><div class="bg-secondary-container h-full rounded-full" style="width: <?php echo (int) $bar_width; ?>%"></div></div></div>
 <div class="pt-2 flex items-center justify-between gap-1">
-<div class="flex items-center gap-1 text-[11px] font-bold text-on-surface"><?php echo nexxi_kids_card_sizes( $c, 'w-7 h-7 rounded-full bg-surface-container hover:bg-primary hover:text-on-primary transition-colors flex items-center justify-center', 3 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></div>
+<div class="flex items-center gap-1 text-[11px] font-bold text-on-surface"><?php echo nexxi_kids_card_sizes( $c, 'w-7 h-7 min-w-[24px] min-h-[24px] rounded-full bg-surface-container hover:bg-primary hover:text-on-primary transition-colors flex items-center justify-center', 3 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></div>
 <button class="bg-secondary-container hover:bg-secondary text-on-secondary px-space-sm py-1.5 rounded-full font-label-md text-label-md transition-all shadow-sm flex items-center gap-1 shrink-0" type="button" data-nexxi-add <?php disabled( ! $c['inStock'] ); ?>><span class="material-symbols-outlined text-[16px]">add_shopping_cart</span><span><?php echo esc_html( $c['inStock'] ? 'Mua' : 'Hết' ); ?></span></button>
 </div>
 </div>
@@ -72,8 +86,8 @@ function nexxi_kids_card_unified( WC_Product $product, $context = 'regular' ) {
 }
 
 /** Shop grid card (unified layout). */
-function nexxi_kids_card_shop( WC_Product $product ) {
-	return nexxi_kids_card_unified( $product, 'regular' );
+function nexxi_kids_card_shop( WC_Product $product, $eager = false ) {
+	return nexxi_kids_card_unified( $product, 'regular', $eager );
 }
 
 /** Home Flash Sale card (unified layout). */

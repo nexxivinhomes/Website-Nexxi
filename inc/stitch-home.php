@@ -73,7 +73,8 @@ function nexxi_kids_stitch_home( $html ) {
 			$media_html = '<img data-nxi="home-hero__bg' . (int) $slot . '" class="nexxi-hero-bg__img" src="' . esc_url( $desktop_url ) . '" width="' . (int) $img_w . '" height="' . (int) $img_h . '" alt="' . esc_attr( $alt_txt ) . '"' . $loading . '>';
 		}
 
-		$slides_html .= '<div class="' . esc_attr( $cls ) . '" data-hero-slide="' . (int) $render_idx . '" data-hero-slot="' . (int) $slot . '">'
+		$aria_hidden  = $is_first_active ? 'false' : 'true';
+		$slides_html .= '<div class="' . esc_attr( $cls ) . '" data-hero-slide="' . (int) $render_idx . '" data-hero-slot="' . (int) $slot . '" aria-hidden="' . $aria_hidden . '">'
 			. $media_html
 			. '</div>';
 		$render_idx++;
@@ -116,19 +117,22 @@ function nexxi_kids_stitch_home( $html ) {
 			);
 		}
 	}
-	// Hero CTAs, category cards and lookbook buttons.
+	// Hero CTAs, category cards and lookbook buttons — all pointing to clean live 200 OK category URLs (no ?cat_group=).
 	$html = nexxi_dom_set_attr( $html, 'nx:home-cta-shop', 'href', nexxi_kids_shop_url() );
 	$html = nexxi_dom_set_attr( $html, 'nx:home-cta-account', 'href', wc_get_page_permalink( 'myaccount' ) );
 	$html = nexxi_dom_set_attr( $html, 'nx:home-cta-account', 'rel', 'nofollow' );
-	foreach ( nexxi_kids_home_category_slugs() as $index => $slug ) {
-		$cat_sel = 'nx:home-cat-' . ( $index + 1 );
-		$html    = nexxi_dom_set_attr( $html, $cat_sel, 'href', add_query_arg( 'cat_group', $slug, nexxi_kids_shop_url() ) );
-		$html    = nexxi_dom_set_attr( $html, $cat_sel, 'rel', 'nofollow' );
+	$home_cat_urls = array(
+		1 => nexxi_kids_live_cat_url( array( 'quan-ao-em-be', 'bo-quan-ao', 'trang-phuc-be-gai' ) ),
+		2 => nexxi_kids_live_cat_url( array( 'vay-dam', 'trang-phuc-be-gai' ) ),
+		3 => nexxi_kids_live_cat_url( array( 'trang-phuc-be-trai', 'bo-quan-ao-trang-phuc-be-trai' ) ),
+		4 => nexxi_kids_live_cat_url( array( 'trang-phuc-be-gai', 'bo-quan-ao' ) ),
+	);
+	foreach ( $home_cat_urls as $card_num => $cat_url ) {
+		$cat_sel = 'nx:home-cat-' . (int) $card_num;
+		$html    = nexxi_dom_set_attr( $html, $cat_sel, 'href', $cat_url );
 	}
-	$html = nexxi_dom_set_attr( $html, 'nx:home-lookbook-1', 'href', add_query_arg( 'cat_group', 'dam-vay', nexxi_kids_shop_url() ) );
-	$html = nexxi_dom_set_attr( $html, 'nx:home-lookbook-1', 'rel', 'nofollow' );
-	$html = nexxi_dom_set_attr( $html, 'nx:home-lookbook-2', 'href', add_query_arg( 'cat_group', 'set-bo', nexxi_kids_shop_url() ) );
-	$html = nexxi_dom_set_attr( $html, 'nx:home-lookbook-2', 'rel', 'nofollow' );
+	$html = nexxi_dom_set_attr( $html, 'nx:home-lookbook-1', 'href', nexxi_kids_live_cat_url( array( 'vay-dam', 'trang-phuc-be-gai' ) ) );
+	$html = nexxi_dom_set_attr( $html, 'nx:home-lookbook-2', 'href', nexxi_kids_live_cat_url( array( 'bo-quan-ao', 'trang-phuc-be-gai' ) ) );
 
 	// Flash Sale rail: 5 products per row, max 2 rows, horizontal scroll with left/right arrows.
 	$sale  = nexxi_kids_sale_products( 20 );
@@ -182,8 +186,8 @@ function nexxi_kids_stitch_home( $html ) {
 }
 
 function nexxi_kids_home_tabs( array $products = array() ) {
-	$url = add_query_arg( 'orderby', 'popularity', nexxi_kids_shop_url() );
-	return '<a class="nexxi-btn-view-all group inline-flex items-center gap-2 px-space-lg py-2.5 rounded-full font-label-md text-label-md font-bold transition-all duration-300" href="' . esc_url( $url ) . '" rel="nofollow"><span class="material-symbols-outlined text-[18px] transition-transform duration-300 group-hover:scale-110">local_fire_department</span><span>Xem tất cả sản phẩm bán chạy →</span></a>';
+	$url = nexxi_kids_shop_url();
+	return '<a class="nexxi-btn-view-all group inline-flex items-center gap-2 px-space-lg py-2.5 rounded-full font-label-md text-label-md font-bold transition-all duration-300" href="' . esc_url( $url ) . '"><span class="material-symbols-outlined text-[18px] transition-transform duration-300 group-hover:scale-110">local_fire_department</span><span>Xem tất cả sản phẩm bán chạy →</span></a>';
 }
 
 function nexxi_kids_home_commitments() {
@@ -200,7 +204,7 @@ function nexxi_kids_home_new_arrivals() {
 	if ( ! $products ) { return ''; }
 	$cards = '';
 	foreach ( $products as $product ) { $cards .= nexxi_kids_card_new_arrival( $product ); }
-	return '<section class="w-full px-margin-mobile md:px-margin py-space-xl"' . nexxi_studio_region_attr( 'home-new' ) . '><div class="flex flex-wrap items-end justify-between gap-space-md mb-space-lg"><div><span class="inline-flex items-center gap-1 px-space-md py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm uppercase mb-1.5"' . nexxi_studio_attr( 'home-new__t1' ) . '>' . nexxi_studio_t( 'home-new__t1' ) . '</span><h2 class="font-headline-lg text-headline-lg text-primary"' . nexxi_studio_attr( 'home-new__t2' ) . '>' . nexxi_studio_t( 'home-new__t2' ) . '</h2></div><a class="nexxi-btn-view-all group inline-flex items-center gap-2 px-space-lg py-2.5 rounded-full font-label-md text-label-md font-bold transition-all duration-300" href="' . esc_url( add_query_arg( 'orderby', 'date', nexxi_kids_shop_url() ) ) . '" rel="nofollow"><span class="material-symbols-outlined text-[18px] transition-transform duration-300 group-hover:rotate-12">auto_awesome</span><span' . nexxi_studio_attr( 'home-new__t3' ) . '>' . nexxi_studio_t( 'home-new__t3' ) . '</span></a></div><div class="nexxi-home-new-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-space-md">' . $cards . '</div></section>';
+	return '<section class="w-full px-margin-mobile md:px-margin py-space-xl"' . nexxi_studio_region_attr( 'home-new' ) . '><div class="flex flex-wrap items-end justify-between gap-space-md mb-space-lg"><div><span class="inline-flex items-center gap-1 px-space-md py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm uppercase mb-1.5"' . nexxi_studio_attr( 'home-new__t1' ) . '>' . nexxi_studio_t( 'home-new__t1' ) . '</span><h2 class="font-headline-lg text-headline-lg text-primary"' . nexxi_studio_attr( 'home-new__t2' ) . '>' . nexxi_studio_t( 'home-new__t2' ) . '</h2></div><a class="nexxi-btn-view-all group inline-flex items-center gap-2 px-space-lg py-2.5 rounded-full font-label-md text-label-md font-bold transition-all duration-300" href="' . esc_url( nexxi_kids_shop_url() ) . '"><span class="material-symbols-outlined text-[18px] transition-transform duration-300 group-hover:rotate-12">auto_awesome</span><span' . nexxi_studio_attr( 'home-new__t3' ) . '>' . nexxi_studio_t( 'home-new__t3' ) . '</span></a></div><div class="nexxi-home-new-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-space-md">' . $cards . '</div></section>';
 }
 
 /** Latest approved 4–5★ product reviews; Stitch sample quotes when the shop has none yet. */
@@ -247,8 +251,8 @@ function nexxi_kids_size_guide_section() {
 <div class="lg:col-span-4 bg-secondary-fixed/40 rounded-xl p-space-md space-y-space-sm" data-nexxi-size-advisor>
 <div class="flex items-center justify-between"><div class="flex items-center gap-space-xs"><div class="w-8 h-8 rounded-full bg-secondary-container text-on-secondary flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">straighten</span></div><div><h3 class="font-label-lg text-label-lg text-primary">Bảng Quy Đổi Kích Cỡ Trang Phục</h3><p class="font-body-sm text-body-sm text-outline">Tham khảo nhanh cho phụ huynh (tính trên trình duyệt, không lưu dữ liệu)</p></div></div><span class="material-symbols-outlined text-secondary text-[20px]">auto_awesome</span></div>
 <div class="grid grid-cols-2 gap-space-sm pt-space-xs">
-<label class="block"><span class="block font-label-sm text-label-sm text-on-surface-variant mb-1">Thông số cân nặng (kg):</span><span class="relative flex items-center"><input class="w-full bg-surface-container-lowest px-space-md py-2 rounded-lg font-title-md text-title-md text-primary outline-none focus:ring-2 focus:ring-secondary-container" data-advisor-weight max="55" min="8" step="0.5" type="number" value="13" inputmode="decimal" autocomplete="off" data-lpignore="true"><span class="absolute right-3 font-label-sm text-label-sm text-outline">kg</span></span></label>
-<label class="block"><span class="block font-label-sm text-label-sm text-on-surface-variant mb-1">Thông số chiều cao (cm):</span><span class="relative flex items-center"><input class="w-full bg-surface-container-lowest px-space-md py-2 rounded-lg font-title-md text-title-md text-primary outline-none focus:ring-2 focus:ring-secondary-container" data-advisor-height max="170" min="75" step="1" type="number" value="96" inputmode="numeric" autocomplete="off" data-lpignore="true"><span class="absolute right-3 font-label-sm text-label-sm text-outline">cm</span></span></label>
+<label for="nexxi-home-advisor-weight" class="block"><span class="block font-label-sm text-label-sm text-on-surface-variant mb-1">Thông số cân nặng (kg)</span><span class="relative flex items-center"><input id="nexxi-home-advisor-weight" name="advisor_weight" class="w-full bg-surface-container-lowest px-space-md py-2 rounded-lg font-title-md text-title-md text-primary outline-none focus:ring-2 focus:ring-secondary-container" data-advisor-weight max="55" min="8" step="0.5" type="number" value="13" inputmode="decimal" autocomplete="off" data-lpignore="true"><span class="absolute right-3 font-label-sm text-label-sm text-outline" aria-hidden="true">kg</span></span></label>
+<label for="nexxi-home-advisor-height" class="block"><span class="block font-label-sm text-label-sm text-on-surface-variant mb-1">Thông số chiều cao (cm)</span><span class="relative flex items-center"><input id="nexxi-home-advisor-height" name="advisor_height" class="w-full bg-surface-container-lowest px-space-md py-2 rounded-lg font-title-md text-title-md text-primary outline-none focus:ring-2 focus:ring-secondary-container" data-advisor-height max="170" min="75" step="1" type="number" value="96" inputmode="numeric" autocomplete="off" data-lpignore="true"><span class="absolute right-3 font-label-sm text-label-sm text-outline" aria-hidden="true">cm</span></span></label>
 </div>
 <div class="bg-surface-container-lowest rounded-lg p-space-sm flex items-center gap-space-xs"><span class="material-symbols-outlined text-secondary text-[22px]">thumb_up</span><div><p class="font-label-md text-label-md text-primary" data-advisor-title>Khuyên dùng: <strong class="text-secondary font-bold">Size 3</strong></p><p class="font-body-sm text-body-sm text-on-surface-variant" data-advisor-desc>Mẹ có thể chọn size lớn hơn nếu bé nằm giữa hai size.</p></div></div>
 <a class="w-full inline-flex items-center justify-center gap-1 px-space-md py-2.5 rounded-full bg-secondary text-on-secondary font-label-md text-label-md hover:bg-secondary-container transition-all" data-advisor-link href="<?php echo esc_url( nexxi_kids_shop_url() ); ?>" rel="nofollow"><span class="material-symbols-outlined text-[18px]">checkroom</span> Xem đồ vừa size của bé</a>

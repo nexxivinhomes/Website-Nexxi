@@ -2,6 +2,327 @@
 /** Store settings, URLs and product view-models shared by every Stitch screen. */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
+if ( ! function_exists( 'nexxi_kids_is_junk_size_label' ) ) {
+	/** Return true if a raw size value is empty or punctuation junk (e.g. ".", "-", "_"). */
+	function nexxi_kids_is_junk_size_label( $size_raw ) {
+		$s = trim( (string) $size_raw );
+		if ( '' === $s ) {
+			return true;
+		}
+		$low = strtolower( $s );
+		if ( in_array( $low, array( '.', '..', '-', '--', '_', '/', 'none', 'null', 'n/a', 'na' ), true ) ) {
+			return true;
+		}
+		return (bool) preg_match( '/^[\.\-_\/,\s]+$/u', $s );
+	}
+}
+
+if ( ! function_exists( 'nexxi_kids_is_junk_variation' ) ) {
+	/**
+	 * Detect POS leftover junk variations ("ALE", "QLE", "AO LE", "QUAN LE", "VAY LE", size ".")
+	 * so they do not pollute PDP selectors, card prices, or JSON-LD ProductGroup.hasVariant.
+	 * Pass $has_non_junk = false when a product genuinely ONLY has standalone "lẻ" items.
+	 */
+	function nexxi_kids_is_junk_variation( $color_raw = '', $size_raw = '', $sku = '', $has_non_junk = true ) {
+		$size_trim = trim( (string) $size_raw );
+		if ( '' !== $size_trim && nexxi_kids_is_junk_size_label( $size_trim ) ) {
+			return true;
+		}
+		if ( ! $has_non_junk ) {
+			return false;
+		}
+		$c_clean = strtoupper( trim( (string) preg_replace( '/\s+/', ' ', remove_accents( (string) $color_raw ) ) ) );
+		if ( '' !== $c_clean ) {
+			$junk_codes = array( 'ALE', 'QLE', 'VLE', 'AO LE', 'QUAN LE', 'VAY LE', 'A LE', 'Q LE', 'CHAN VAY LE', 'LE AO', 'LE QUAN' );
+			if ( in_array( $c_clean, $junk_codes, true ) ) {
+				return true;
+			}
+			if ( preg_match( '/^(?:ALE|QLE|VLE)\b/i', $c_clean ) ) {
+				return true;
+			}
+		}
+		$sku_up = strtoupper( trim( (string) $sku ) );
+		if ( '' !== $sku_up && preg_match( '/-(?:ALE|QLE|VLE)(?:-|$)/', $sku_up ) ) {
+			return true;
+		}
+		return false;
+	}
+}
+
+if ( ! function_exists( 'nexxi_kids_format_quick_size_label' ) ) {
+	/**
+	 * Format compact quick-size button text for product cards.
+	 * Fixes non-numeric sizes (S/M/L/XL) previously coerced to "0Y" and drops junk sizes (".").
+	 */
+	function nexxi_kids_format_quick_size_label( $raw_name, $slug = '' ) {
+		$raw = trim( (string) $raw_name );
+		if ( nexxi_kids_is_junk_size_label( $raw ) ) {
+			return '';
+		}
+		$raw_ascii = strtoupper( trim( (string) preg_replace( '/\s+/', ' ', remove_accents( $raw ) ) ) );
+		if ( in_array( $raw_ascii, array( 'ALE', 'QLE', 'VLE', 'AO LE', 'QUAN LE', 'VAY LE' ), true ) ) {
+			return '';
+		}
+		if ( preg_match( '~(\d+)~', $raw, $m ) && (int) $m[1] > 0 ) {
+			return (int) $m[1] . 'Y';
+		}
+		if ( '' !== $slug && preg_match( '~(\d+)~', (string) $slug, $m ) && (int) $m[1] > 0 ) {
+			return (int) $m[1] . 'Y';
+		}
+		$clean = trim( (string) preg_replace( '/^size\s*[:\-]?\s*/iu', '', $raw ) );
+		if ( '' === $clean || nexxi_kids_is_junk_size_label( $clean ) ) {
+			return '';
+		}
+		if ( preg_match( '/^(?:free\s*size|freesize|fs)$/i', remove_accents( $clean ) ) ) {
+			return 'FS';
+		}
+		if ( preg_match( '/^(?:XXS|XS|S|M|L|XL|XXL|2XL|3XL)$/i', $clean ) ) {
+			return strtoupper( $clean );
+		}
+		if ( function_exists( 'mb_strlen' ) ? mb_strlen( $clean, 'UTF-8' ) <= 4 : strlen( $clean ) <= 4 ) {
+			return function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $clean, 'UTF-8' ) : strtoupper( $clean );
+		}
+		return '';
+	}
+}
+
+if ( ! function_exists( 'nexxi_kids_normalize_color_vi' ) ) {
+	/** Normalize raw POS color names (e.g. "do", "hong", "Xden", "HONG LOVE") to accented Vietnamese Title Case. */
+	function nexxi_kids_normalize_color_vi( $raw ) {
+		$orig = trim( (string) preg_replace( '/\s+/u', ' ', (string) $raw ) );
+		if ( '' === $orig ) {
+			return '';
+		}
+		$key = strtolower( trim( (string) preg_replace( '/[\-_]+/', ' ', remove_accents( $orig ) ) ) );
+		$key = trim( (string) preg_replace( '/\s+/', ' ', $key ) );
+
+		$exact = array(
+			'do'             => 'Đỏ',
+			'do do'          => 'Đỏ Đô',
+			'dodo'           => 'Đỏ Đô',
+			'do tuoi'        => 'Đỏ Tươi',
+			'do dam'         => 'Đỏ Đậm',
+			'hong'           => 'Hồng',
+			'hong phan'      => 'Hồng Phấn',
+			'hong cina'      => 'Hồng Phấn',
+			'hong dao'       => 'Hồng Đào',
+			'hong sen'       => 'Hồng Sen',
+			'hong dam'       => 'Hồng Đậm',
+			'hong nhat'      => 'Hồng Nhạt',
+			'hong dat'       => 'Hồng Đất',
+			'hong pastel'    => 'Hồng Pastel',
+			'hong love'      => 'Hồng Love',
+			'hong dau'       => 'Hồng Dâu',
+			'hong do'        => 'Hồng Đỏ',
+			'hong kem'       => 'Hồng Kem',
+			'trang'          => 'Trắng',
+			'trang kem'      => 'Trắng Kem',
+			'trang sua'      => 'Trắng Sữa',
+			'trang nga'      => 'Trắng Ngà',
+			'trang den'      => 'Trắng Đen',
+			'vang'           => 'Vàng',
+			'vang kem'       => 'Vàng Kem',
+			'vang bo'        => 'Vàng Bơ',
+			'vang nhat'      => 'Vàng Nhạt',
+			'vang dam'       => 'Vàng Đậm',
+			'vang mo'        => 'Vàng Mơ',
+			'vang chanh'     => 'Vàng Chanh',
+			'den'            => 'Đen',
+			'xden'           => 'Xanh Đen',
+			'xanh den'       => 'Xanh Đen',
+			'xduong'         => 'Xanh Dương',
+			'xanh duong'     => 'Xanh Dương',
+			'xanh'           => 'Xanh',
+			'xanh la'        => 'Xanh Lá',
+			'xanh bo'        => 'Xanh Bơ',
+			'xanh reu'       => 'Xanh Rêu',
+			'reu'            => 'Xanh Rêu',
+			'xanh ngoc'      => 'Xanh Ngọc',
+			'ngoc'           => 'Xanh Ngọc',
+			'xanh mint'      => 'Xanh Mint',
+			'mint'           => 'Xanh Mint',
+			'xanh than'      => 'Xanh Than',
+			'than'           => 'Xanh Than',
+			'xanh navy'      => 'Xanh Navy',
+			'navy'           => 'Xanh Navy',
+			'xanh nhat'      => 'Xanh Nhạt',
+			'xanh dam'       => 'Xanh Đậm',
+			'xanh coban'     => 'Xanh Coban',
+			'coban'          => 'Xanh Coban',
+			'xanh pastel'    => 'Xanh Pastel',
+			'xanh bien'      => 'Xanh Biển',
+			'xanh troi'      => 'Xanh Trời',
+			'xanh jean'      => 'Xanh Jean',
+			'xanh da troi'   => 'Xanh Da Trời',
+			'tim'            => 'Tím',
+			'tim than'       => 'Tím Than',
+			'tim mon'        => 'Tím Môn',
+			'tim nhat'       => 'Tím Nhạt',
+			'tim pastel'     => 'Tím Pastel',
+			'kem'            => 'Kem',
+			'be'             => 'Be',
+			'be kem'         => 'Be Kem',
+			'be nau'         => 'Be Nâu',
+			'nau'            => 'Nâu',
+			'nau tay'        => 'Nâu Tây',
+			'nau dat'        => 'Nâu Đất',
+			'nau nhat'       => 'Nâu Nhạt',
+			'nau dam'        => 'Nâu Đậm',
+			'cam'            => 'Cam',
+			'cam dat'        => 'Cam Đất',
+			'cam dao'        => 'Cam Đào',
+			'cam sua'        => 'Cam Sữa',
+			'xam'            => 'Xám',
+			'xam tieu'       => 'Xám Tiêu',
+			'xam dam'        => 'Xám Đậm',
+			'xam nhat'       => 'Xám Nhạt',
+			'ghi'            => 'Ghi',
+			'ghi xam'        => 'Ghi Xám',
+			'ke'             => 'Kẻ',
+			'ke soc'         => 'Kẻ Sọc',
+			'ke caro'        => 'Kẻ Caro',
+			'caro'           => 'Kẻ Caro',
+			'ke do'          => 'Kẻ Đỏ',
+			'ke xanh'        => 'Kẻ Xanh',
+			'ke hong'        => 'Kẻ Hồng',
+			'ke den'         => 'Kẻ Đen',
+			'hoa'            => 'Hoa',
+			'hoa nhi'        => 'Hoa Nhí',
+			'cham bi'        => 'Chấm Bi',
+		);
+		if ( isset( $exact[ $key ] ) ) {
+			return $exact[ $key ];
+		}
+
+		// Replace third-party IP word if ever present inside a compound color name.
+		if ( false !== stripos( $key, 'cina' ) ) {
+			$orig = trim( (string) preg_replace( '/\bcina\b/iu', 'Phấn', $orig ) );
+		}
+
+		// If original already has Vietnamese diacritics, normalize ALL-CAPS -> Title Case and return.
+		$has_accents = ( remove_accents( $orig ) !== $orig );
+		if ( $has_accents ) {
+			if ( function_exists( 'mb_strtoupper' ) && function_exists( 'mb_convert_case' ) && $orig === mb_strtoupper( $orig, 'UTF-8' ) ) {
+				return mb_convert_case( mb_strtolower( $orig, 'UTF-8' ), MB_CASE_TITLE, 'UTF-8' );
+			}
+			return $orig;
+		}
+
+		// Token-by-token Vietnamese accent mapping for unaccented POS labels (e.g. "HONG LOVE", "XDEN KE").
+		$word_map = array(
+			'do'     => 'Đỏ',
+			'hong'   => 'Hồng',
+			'trang'  => 'Trắng',
+			'vang'   => 'Vàng',
+			'den'    => 'Đen',
+			'xden'   => 'Xanh Đen',
+			'xduong' => 'Xanh Dương',
+			'xanh'   => 'Xanh',
+			'tim'    => 'Tím',
+			'nau'    => 'Nâu',
+			'xam'    => 'Xám',
+			'reu'    => 'Rêu',
+			'ngoc'   => 'Ngọc',
+			'nhi'    => 'Nhí',
+			'soc'    => 'Sọc',
+			'ke'     => 'Kẻ',
+			'dam'    => 'Đậm',
+			'nhat'   => 'Nhạt',
+			'tuoi'   => 'Tươi',
+			'dat'    => 'Đất',
+			'bo'     => 'Bơ',
+			'phan'   => 'Phấn',
+			'dao'    => 'Đào',
+			'sua'    => 'Sữa',
+			'bien'   => 'Biển',
+			'troi'   => 'Trời',
+			'tieu'   => 'Tiêu',
+			'mon'    => 'Môn',
+			'tay'    => 'Tây',
+			'la'     => 'Lá',
+			'dau'    => 'Dâu',
+			'cham'   => 'Chấm',
+			'quan'   => 'Quần',
+			'ao'     => 'Áo',
+			'vay'    => 'Váy',
+			'cina'   => 'Phấn',
+		);
+		$parts = preg_split( '/\s+/', $key, -1, PREG_SPLIT_NO_EMPTY );
+		if ( ! is_array( $parts ) || empty( $parts ) ) {
+			return $orig;
+		}
+		$out = array();
+		foreach ( $parts as $w ) {
+			if ( isset( $word_map[ $w ] ) ) {
+				$out[] = $word_map[ $w ];
+			} else {
+				$out[] = ucfirst( $w );
+			}
+		}
+		return implode( ' ', $out );
+	}
+}
+
+if ( ! function_exists( 'nexxi_kids_live_cat_url' ) ) {
+	/** Resolve the first live (non-empty) product_cat URL from preferred slugs, falling back cleanly to /cua-hang/. */
+	function nexxi_kids_live_cat_url( array $preferred_slugs, $fallback_url = '' ) {
+		static $memo = array();
+		$mkey        = implode( '|', $preferred_slugs );
+		if ( isset( $memo[ $mkey ] ) ) {
+			return $memo[ $mkey ];
+		}
+		$first_existing = '';
+		foreach ( $preferred_slugs as $slug ) {
+			$slug = sanitize_title( (string) $slug );
+			if ( '' === $slug ) {
+				continue;
+			}
+			$term = get_term_by( 'slug', $slug, 'product_cat' );
+			if ( $term instanceof WP_Term && ! is_wp_error( $term ) ) {
+				$link = get_term_link( $term );
+				if ( is_string( $link ) && '' !== $link ) {
+					if ( (int) $term->count > 0 ) {
+						$memo[ $mkey ] = $link;
+						return $link;
+					}
+					// Also treat a parent category with non-empty children as live.
+					$child_terms = get_terms( array(
+						'taxonomy'   => 'product_cat',
+						'child_of'   => (int) $term->term_id,
+						'hide_empty' => true,
+						'fields'     => 'ids',
+						'number'     => 1,
+					) );
+					if ( is_array( $child_terms ) && ! empty( $child_terms ) ) {
+						$memo[ $mkey ] = $link;
+						return $link;
+					}
+					if ( '' === $first_existing ) {
+						$first_existing = $link;
+					}
+				}
+			}
+		}
+		$fallback = '' !== $fallback_url ? $fallback_url : ( '' !== $first_existing ? $first_existing : nexxi_kids_shop_url() );
+		$memo[ $mkey ] = $fallback;
+		return $fallback;
+	}
+}
+
+if ( ! function_exists( 'nexxi_kids_blog_guide_url' ) ) {
+	/** Clean URL for Cẩm Nang Chọn Đồ Cho Bé blog archive. */
+	function nexxi_kids_blog_guide_url() {
+		$term = get_category_by_slug( 'cam-nang-chon-do-cho-be' );
+		if ( $term instanceof WP_Term ) {
+			$link = get_category_link( (int) $term->term_id );
+			if ( is_string( $link ) && '' !== $link ) {
+				return $link;
+			}
+		}
+		return home_url( '/category/cam-nang-chon-do-cho-be/' );
+	}
+}
+
 /** Store contact settings (Customizer → NEXXI – Thông tin cửa hàng). */
 function nexxi_kids_setting( $key ) {
 	$defaults = array(
@@ -1047,18 +1368,21 @@ function nexxi_kids_fast_card_variations( WC_Product $product ) {
 	}
 
 	if ( ! $product->is_type( 'variable' ) ) {
-		$left = $product->managing_stock() ? (int) $product->get_stock_quantity() : null;
+		$left  = $product->managing_stock() ? (int) $product->get_stock_quantity() : null;
 		$sizes = array();
 		$terms = get_the_terms( $pid, 'pa_size' );
 		if ( is_array( $terms ) ) {
 			usort( $terms, static function ( $a, $b ) {
-				$na = preg_match( '~(\d+)~', (string) $a->slug, $ma ) ? (int) $ma[1] : 0;
-				$nb = preg_match( '~(\d+)~', (string) $b->slug, $mb ) ? (int) $mb[1] : 0;
+				$na = preg_match( '~(\d+)~', (string) $a->slug, $ma ) ? (int) $ma[1] : 999;
+				$nb = preg_match( '~(\d+)~', (string) $b->slug, $mb ) ? (int) $mb[1] : 999;
 				return $na <=> $nb;
 			} );
 			foreach ( $terms as $t ) {
-				$num = preg_match( '~(\d+)~', (string) $t->slug, $m ) ? (int) $m[1] : 0;
-				$sizes[] = array( 'slug' => $t->slug, 'label' => $num . 'Y', 'name' => $t->name );
+				$lbl = nexxi_kids_format_quick_size_label( (string) $t->name, (string) $t->slug );
+				if ( '' === $lbl ) {
+					continue;
+				}
+				$sizes[] = array( 'slug' => $t->slug, 'label' => $lbl, 'name' => $t->name );
 			}
 		}
 		$cache[ $pid ] = array( 'variations' => array(), 'stock_left' => $left, 'sizes' => $sizes );
@@ -1107,15 +1431,23 @@ function nexxi_kids_fast_card_variations( WC_Product $product ) {
 				$terms = get_the_terms( $pid, $name );
 				if ( is_array( $terms ) ) {
 					foreach ( $terms as $t ) {
-						$num     = preg_match( '~(\d+)~', (string) $t->slug, $m ) ? (int) $m[1] : 0;
-						$sizes[] = array( 'slug' => $t->slug, 'label' => $num . 'Y', 'name' => $t->name, '_n' => $num );
+						$lbl = nexxi_kids_format_quick_size_label( (string) $t->name, (string) $t->slug );
+						if ( '' === $lbl ) {
+							continue;
+						}
+						$num     = preg_match( '~(\d+)~', (string) $t->slug, $m ) ? (int) $m[1] : 999;
+						$sizes[] = array( 'slug' => $t->slug, 'label' => $lbl, 'name' => $t->name, '_n' => $num );
 					}
 				}
 			} else {
 				foreach ( $attribute->get_options() as $opt ) {
-					$slug    = sanitize_title( (string) $opt );
-					$num     = preg_match( '~(\d+)~', (string) $opt, $m ) ? (int) $m[1] : 0;
-					$sizes[] = array( 'slug' => $slug, 'label' => $num . 'Y', 'name' => (string) $opt, '_n' => $num );
+					$slug = sanitize_title( (string) $opt );
+					$lbl  = nexxi_kids_format_quick_size_label( (string) $opt, $slug );
+					if ( '' === $lbl ) {
+						continue;
+					}
+					$num     = preg_match( '~(\d+)~', (string) $opt, $m ) ? (int) $m[1] : 999;
+					$sizes[] = array( 'slug' => $slug, 'label' => $lbl, 'name' => (string) $opt, '_n' => $num );
 				}
 			}
 			if ( ! empty( $sizes ) ) {
@@ -1128,8 +1460,8 @@ function nexxi_kids_fast_card_variations( WC_Product $product ) {
 		}
 	}
 
-	$variations = array();
-	$total_left = null;
+	$raw_rows     = array();
+	$has_non_junk = false;
 
 	foreach ( $children as $child_id ) {
 		$price   = (float) get_post_meta( $child_id, '_price', true );
@@ -1140,8 +1472,9 @@ function nexxi_kids_fast_card_variations( WC_Product $product ) {
 		if ( $price <= 0 ) {
 			continue;
 		}
-		$roles = array( 'size' => '', 'color' => '' );
-		$any   = false;
+		$roles     = array( 'size' => '', 'color' => '' );
+		$raw_roles = array( 'size' => '', 'color' => '' );
+		$any       = false;
 		foreach ( $defs as $def ) {
 			$meta_key = 'attribute_' . $def['key'];
 			$raw      = (string) get_post_meta( $child_id, $meta_key, true );
@@ -1153,8 +1486,14 @@ function nexxi_kids_fast_card_variations( WC_Product $product ) {
 				$any = true;
 			}
 			if ( $def['role'] ) {
-				$roles[ $def['role'] ] = $value;
+				$roles[ $def['role'] ]     = $value;
+				$raw_roles[ $def['role'] ] = $raw;
 			}
+		}
+
+		$v_sku = (string) get_post_meta( $child_id, '_sku', true );
+		if ( ! nexxi_kids_is_junk_variation( $raw_roles['color'], $raw_roles['size'], $v_sku, true ) ) {
+			$has_non_junk = true;
 		}
 
 		$manage_stock = 'yes' === (string) get_post_meta( $child_id, '_manage_stock', true );
@@ -1162,18 +1501,38 @@ function nexxi_kids_fast_card_variations( WC_Product $product ) {
 		$stock_status = (string) get_post_meta( $child_id, '_stock_status', true );
 		$in_stock     = $manage_stock ? ( $stock_qty > 0 || 'notify' === get_post_meta( $child_id, '_backorders', true ) || 'yes' === get_post_meta( $child_id, '_backorders', true ) ) : ( 'outofstock' !== $stock_status );
 
-		if ( null !== $stock_qty ) {
-			$total_left = (int) $total_left + max( 0, $stock_qty );
-		}
+		$raw_rows[] = array(
+			'id'         => $child_id,
+			'size'       => $roles['size'],
+			'color'      => $roles['color'],
+			'raw_size'   => $raw_roles['size'],
+			'raw_color'  => $raw_roles['color'],
+			'sku'        => $v_sku,
+			'price'      => $price,
+			'regular'    => $regular > 0 ? $regular : $price,
+			'inStock'    => $in_stock,
+			'stock_qty'  => $stock_qty,
+			'any'        => $any,
+		);
+	}
 
+	$variations = array();
+	$total_left = null;
+	foreach ( $raw_rows as $r ) {
+		if ( nexxi_kids_is_junk_variation( $r['raw_color'], $r['raw_size'], $r['sku'], $has_non_junk ) ) {
+			continue;
+		}
+		if ( null !== $r['stock_qty'] ) {
+			$total_left = (int) $total_left + max( 0, $r['stock_qty'] );
+		}
 		$variations[] = array(
-			'id'      => $child_id,
-			'size'    => $roles['size'],
-			'color'   => $roles['color'],
-			'price'   => $price,
-			'regular' => $regular > 0 ? $regular : $price,
-			'inStock' => $in_stock,
-			'any'     => $any,
+			'id'      => $r['id'],
+			'size'    => $r['size'],
+			'color'   => $r['color'],
+			'price'   => $r['price'],
+			'regular' => $r['regular'],
+			'inStock' => $r['inStock'],
+			'any'     => $r['any'],
 		);
 	}
 
@@ -1219,6 +1578,7 @@ function nexxi_kids_card_data( WC_Product $product, $context = 'regular' ) {
 		'type'         => $product->get_type(),
 		'name'         => $product->get_name(),
 		'url'          => $url,
+		'imageId'      => (int) $product->get_image_id(),
 		'image'        => $image ? $image : wc_placeholder_img_src( 'large' ),
 		'category'     => $category ? $category->name : 'NEXXI Kids',
 		'categorySlug' => $category ? $category->slug : '',

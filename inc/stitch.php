@@ -42,7 +42,7 @@ add_action( 'init', static function () {
 	if ( ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 		return;
 	}
-	$purge_ver = '20261201_perf_legal_webp_v63';
+	$purge_ver = '20261202_phase2_perf_seo_v64';
 	if ( get_option( 'nexxi_lscache_purge_ver' ) !== $purge_ver ) {
 		update_option( 'nexxi_lscache_purge_ver', $purge_ver, true );
 		delete_transient( 'nexxi_zalo_scan_running_lock' );
@@ -387,7 +387,7 @@ add_action( 'init', static function () {
 	}
 }, 20 );
 
-/** Pre-compiled static Tailwind CSS tag inlined into <head> for zero-FOUC rendering. */
+/** Pre-compiled static Tailwind CSS served as external browser-cacheable <link> (exempted from LiteSpeed CSS Optimizer). */
 function nexxi_kids_stitch_compiled_tailwind_tag() {
 	static $cached_tag = null;
 	if ( null !== $cached_tag ) {
@@ -398,14 +398,13 @@ function nexxi_kids_stitch_compiled_tailwind_tag() {
 		$cached_tag = '';
 		return $cached_tag;
 	}
-	$css = file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-	if ( function_exists( 'nexxi_studio_color_map' ) ) {
-		$map = nexxi_studio_color_map();
-		if ( $map ) {
-			$css = str_ireplace( array_keys( $map ), array_values( $map ), $css );
-		}
+	$ver = (int) @filemtime( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+	$url = get_template_directory_uri() . '/assets/stitch/stitch-tailwind.css?ver=' . $ver;
+	if ( function_exists( 'nexxi_studio_external_css_tag' ) ) {
+		$cached_tag = nexxi_studio_external_css_tag( 'nexxi-stitch-tailwind-compiled', $url, $file );
+	} else {
+		$cached_tag = '<link data-no-optimize="1" id="nexxi-stitch-tailwind-compiled" rel="stylesheet" href="' . esc_url( $url ) . '">';
 	}
-	$cached_tag = '<style id="nexxi-stitch-tailwind-compiled" data-no-optimize="1">' . $css . '</style>';
 	return $cached_tag;
 }
 
@@ -438,6 +437,7 @@ function nexxi_kids_stitch_lock_header_labels( $html ) {
 		'Bé Yêu'      => 'Bé&nbsp;Yêu',
 		'Flash Sale'  => 'Flash&nbsp;Sale',
 		'Bảng Size'   => 'Bảng&nbsp;Size',
+		'Cẩm Nang'    => 'Cẩm&nbsp;Nang',
 		'Liên Hệ'     => 'Liên&nbsp;Hệ',
 	);
 	$el = nexxi_dom_locate( $html, '<header' );
@@ -463,7 +463,7 @@ function nexxi_kids_active_nav( $screen ) {
 		$kind = nexxi_kids_page_kind();
 		return 'about' === $kind ? 'gioi-thieu' : ( 'contact' === $kind ? 'lien-he' : '' );
 	}
-	$map = array( 'index' => 'trang-chu', 'shop' => 'san-pham', 'product' => 'san-pham', 'flash-sale' => 'flash-sale' );
+	$map = array( 'index' => 'trang-chu', 'shop' => 'san-pham', 'product' => 'san-pham', 'flash-sale' => 'flash-sale', 'blog' => 'cam-nang', 'single' => 'cam-nang' );
 	return isset( $map[ $screen ] ) ? $map[ $screen ] : '';
 }
 
@@ -484,6 +484,7 @@ function nexxi_kids_stitch_header( $html, $screen ) {
 		'san-pham'            => nexxi_kids_shop_url(),
 		'flash-sale'          => nexxi_kids_flash_url(),
 		'bang-size-cho-be'    => home_url( '/#size-guide' ),
+		'cam-nang'            => nexxi_kids_blog_guide_url(),
 		'lien-he'             => nexxi_kids_page_url( 'lien-he' ),
 		'danh-sach-yeu-thich' => nexxi_kids_page_url( 'yeu-thich' ),
 		'gio-hang'            => nexxi_kids_stitch_url( 'cart.html' ),
@@ -494,6 +495,9 @@ function nexxi_kids_stitch_header( $html, $screen ) {
 	$nav = nexxi_dom_locate( $header, '<nav' );
 	if ( $nav ) {
 		$nav_html = substr( $header, $nav['start'], $nav['end'] - $nav['start'] );
+		if ( false === stripos( $nav_html, 'aria-label=' ) ) {
+			$nav_html = preg_replace( '~^<nav\b~', '<nav aria-label="Điều hướng chính"', $nav_html, 1 );
+		}
 		$active = preg_match( '~data-active-classes="([^"]*)"~', $nav_html, $m ) ? preg_split( '~\s+~', trim( $m[1] ) ) : array();
 		$idle = array( 'text-on-surface-variant', 'hover:text-on-surface', 'hover:bg-surface-container-highest' );
 		$nav_html = preg_replace_callback( '~<a\b[^>]*\bdata-path="([^"]+)"[^>]*>~', static function ( $m ) use ( $routes, $active_path, $active, $idle ) {
@@ -525,7 +529,8 @@ function nexxi_kids_stitch_header( $html, $screen ) {
 				$label = 'gio-hang' === $path ? 'Giỏ hàng' : 'Danh sách yêu thích';
 				return nexxi_dom_tag_with_attr( nexxi_dom_tag_with_attr( nexxi_dom_tag_with_attr( $m[0], 'href', $routes[ $path ] ), 'aria-label', $label ), 'rel', 'nofollow' );
 			}, $outer, 1 );
-			return preg_replace( '~(<span\b[^>]*class="[^"]*rounded-full[^"]*")([^>]*>)\s*\d*\s*(</span>)~', '${1} ' . $badge[0] . '${2}' . (int) $badge[1] . '${3}', $outer, 1 );
+			$live_attr = 'gio-hang' === $path ? ' role="status" aria-live="polite"' : '';
+			return preg_replace( '~(<span\b[^>]*class="[^"]*rounded-full[^"]*")([^>]*>)\s*\d*\s*(</span>)~', '${1} ' . $badge[0] . $live_attr . '${2}' . (int) $badge[1] . '${3}', $outer, 1 );
 		} );
 	}
 
@@ -538,25 +543,47 @@ function nexxi_kids_stitch_header( $html, $screen ) {
 		$header = substr( $header, 0, $avatar['start'] ) . $open . $inner . '</a>' . substr( $header, $avatar['end'] );
 	}
 
-	// Logo → home.
+	// Logo → home (with explicit intrinsic dimensions to prevent CLS).
 	$logo = nexxi_dom_locate( $header, '<img' );
 	if ( $logo ) {
 		$img = substr( $header, $logo['start'], $logo['end'] - $logo['start'] );
 		$img = nexxi_dom_tag_with_attr( $img, 'alt', 'NEXXI Kids' );
+		$img = nexxi_dom_tag_with_attr( $img, 'width', '512' );
+		$img = nexxi_dom_tag_with_attr( $img, 'height', '112' );
 		$header = substr( $header, 0, $logo['start'] ) . '<a class="shrink-0" href="' . esc_url( home_url( '/' ) ) . '" aria-label="NEXXI Kids – Trang chủ">' . $img . '</a>' . substr( $header, $logo['end'] );
 	}
 
-	// Search box.
+	// Search box (<search><form role="search"> + accessible label + s/post_type).
+	$header = preg_replace_callback(
+		'~<form\b[^>]*role="search"[^>]*>~i',
+		static function ( $m ) {
+			return nexxi_dom_tag_with_attr( $m[0], 'action', home_url( '/' ) );
+		},
+		$header,
+		1
+	);
 	$header = nexxi_dom_each( $header, '<input', static function ( $outer ) {
+		if ( false !== stripos( $outer, 'type="hidden"' ) ) {
+			return $outer;
+		}
 		$outer = nexxi_dom_tag_with_attr( $outer, 'type', 'search' );
+		$outer = nexxi_dom_tag_with_attr( $outer, 'id', 'nexxi-header-search' );
+		$outer = nexxi_dom_tag_with_attr( $outer, 'name', 's' );
 		$outer = nexxi_dom_tag_with_attr( $outer, 'value', get_search_query() );
-		$outer = nexxi_dom_tag_with_attr( $outer, 'aria-label', 'Tìm sản phẩm' );
-		return preg_replace( '~^<input\b~', '<input data-nexxi-search', $outer, 1 );
+		$outer = nexxi_dom_tag_with_attr( $outer, 'aria-label', 'Tìm kiếm sản phẩm NEXXI Kids' );
+		if ( false === strpos( $outer, 'data-nexxi-search' ) ) {
+			$outer = preg_replace( '~^<input\b~', '<input data-nexxi-search', $outer, 1 );
+		}
+		return $outer;
 	} );
 	$search = nexxi_dom_locate( $header, '<button' );
 	if ( $search ) {
 		$open = substr( $header, $search['start'], $search['open_end'] - $search['start'] );
-		$open = preg_replace( '~^<button\b~', '<button data-nexxi-search-btn aria-label="Tìm kiếm"', $open, 1 );
+		$open = nexxi_dom_tag_with_attr( $open, 'type', 'submit' );
+		$open = nexxi_dom_tag_with_attr( $open, 'aria-label', 'Tìm kiếm sản phẩm' );
+		if ( false === strpos( $open, 'data-nexxi-search-btn' ) ) {
+			$open = preg_replace( '~^<button\b~', '<button data-nexxi-search-btn', $open, 1 );
+		}
 		$header = substr( $header, 0, $search['start'] ) . $open . substr( $header, $search['open_end'] );
 	}
 
@@ -586,6 +613,7 @@ function nexxi_kids_mobile_shell_ui( $screen ) {
 	$flash_url   = nexxi_kids_flash_url();
 	$about_url   = nexxi_kids_page_url( 'gioi-thieu' );
 	$size_url    = home_url( '/#size-guide' );
+	$guide_url   = nexxi_kids_blog_guide_url();
 	$contact_url = nexxi_kids_page_url( 'lien-he' );
 	$wish_url    = nexxi_kids_page_url( 'yeu-thich' );
 	$cart_url    = nexxi_kids_stitch_url( 'cart.html' );
@@ -604,7 +632,7 @@ function nexxi_kids_mobile_shell_ui( $screen ) {
 		<div class="nexxi-mobile-drawer__panel" role="dialog" aria-label="Menu điều hướng NEXXI Kids">
 			<div class="nexxi-mobile-drawer__head">
 				<a href="<?php echo esc_url( $home_url ); ?>" class="flex items-center gap-2">
-					<img src="<?php echo esc_url( $logo_url ); ?>" alt="NEXXI Kids" style="height:28px;width:auto;object-fit:contain;">
+					<img src="<?php echo esc_url( $logo_url ); ?>" alt="NEXXI Kids" width="512" height="112" style="height:28px;width:auto;object-fit:contain;">
 					<span class="font-label-sm text-secondary bg-secondary-fixed px-2 py-0.5 rounded-full uppercase" style="font-size:10px;font-weight:700;">Kids FASHION</span>
 				</a>
 				<button type="button" class="nexxi-mobile-drawer__close" data-nexxi-mob-close aria-label="Đóng menu">
@@ -613,12 +641,16 @@ function nexxi_kids_mobile_shell_ui( $screen ) {
 			</div>
 
 			<div class="nexxi-mobile-drawer__search">
-				<div class="nexxi-mobile-drawer__search-box">
-					<input type="search" data-nexxi-search data-nexxi-mob-search-input value="<?php echo esc_attr( get_search_query() ); ?>" placeholder="Mẹ muốn tìm đồ xinh cho bé..." aria-label="Tìm sản phẩm">
-					<button type="button" data-nexxi-search-btn aria-label="Tìm kiếm">
-						<span class="material-symbols-outlined text-[18px]">search</span>
-					</button>
-				</div>
+				<search aria-label="Tìm kiếm sản phẩm trên di động">
+					<form role="search" action="<?php echo esc_url( $home_url ); ?>" method="get" class="nexxi-mobile-drawer__search-box">
+						<label for="nexxi-mobile-search" class="sr-only">Tìm kiếm sản phẩm NEXXI Kids</label>
+						<input id="nexxi-mobile-search" name="s" type="search" data-nexxi-search data-nexxi-mob-search-input value="<?php echo esc_attr( get_search_query() ); ?>" placeholder="Mẹ muốn tìm đồ xinh cho bé...">
+						<input type="hidden" name="post_type" value="product">
+						<button type="submit" data-nexxi-search-btn aria-label="Tìm kiếm sản phẩm">
+							<span class="material-symbols-outlined text-[18px]">search</span>
+						</button>
+					</form>
+				</search>
 			</div>
 
 			<nav class="nexxi-mobile-drawer__nav" aria-label="Menu di động">
@@ -644,6 +676,10 @@ function nexxi_kids_mobile_shell_ui( $screen ) {
 					<span class="material-symbols-outlined">straighten</span>
 					<span>Bảng Size Cho Bé (12–45kg)</span>
 				</a>
+				<a href="<?php echo esc_url( $guide_url ); ?>" class="nexxi-mobile-drawer__link <?php echo 'cam-nang' === $active_path ? 'is-active' : ''; ?>">
+					<span class="material-symbols-outlined">menu_book</span>
+					<span>Cẩm Nang Chọn Đồ</span>
+				</a>
 				<a href="<?php echo esc_url( $contact_url ); ?>" class="nexxi-mobile-drawer__link <?php echo 'lien-he' === $active_path ? 'is-active' : ''; ?>">
 					<span class="material-symbols-outlined">support_agent</span>
 					<span>Liên Hệ &amp; Hỗ Trợ</span>
@@ -657,7 +693,7 @@ function nexxi_kids_mobile_shell_ui( $screen ) {
 				<a href="<?php echo esc_url( $cart_url ); ?>" rel="nofollow" class="nexxi-mobile-drawer__link">
 					<span class="material-symbols-outlined">shopping_bag</span>
 					<span>Giỏ Hàng Của Mẹ</span>
-					<span class="nexxi-mobile-drawer__badge bg-primary text-on-primary" data-nexxi-cart-count><?php echo (int) $cart_cnt; ?></span>
+					<span class="nexxi-mobile-drawer__badge bg-primary text-on-primary" data-nexxi-cart-count role="status" aria-live="polite"><?php echo (int) $cart_cnt; ?></span>
 				</a>
 				<a href="<?php echo esc_url( $acct_url ); ?>" rel="nofollow" class="nexxi-mobile-drawer__link">
 					<span class="material-symbols-outlined">person</span>
@@ -695,12 +731,19 @@ function nexxi_kids_stitch_footer( $html ) {
 	$chat    = nexxi_kids_setting( 'nexxi_kids_chat_url' );
 	$orders = function_exists( 'wc_get_account_endpoint_url' ) ? wc_get_account_endpoint_url( 'orders' ) : nexxi_kids_stitch_url( 'account.html' );
 	$rules = array(
-		array( 'bé gái', add_query_arg( 'cat_group', 'dam-vay', nexxi_kids_shop_url() ) ),
-		array( 'bé trai', add_query_arg( 'cat_group', 'ao-thoi-trang', nexxi_kids_shop_url() ) ),
-		array( 'set phối', add_query_arg( 'cat_group', 'set-bo', nexxi_kids_shop_url() ) ),
-		array( 'sơ sinh', add_query_arg( 'cat_group', 'set-bo', nexxi_kids_shop_url() ) ),
+		array( 'váy đầm', nexxi_kids_live_cat_url( array( 'vay-dam', 'trang-phuc-be-gai' ) ) ),
+		array( 'đầm váy', nexxi_kids_live_cat_url( array( 'vay-dam', 'trang-phuc-be-gai' ) ) ),
+		array( 'đồ bộ bé trai', nexxi_kids_live_cat_url( array( 'bo-quan-ao-trang-phuc-be-trai', 'trang-phuc-be-trai' ) ) ),
+		array( 'áo polo', nexxi_kids_live_cat_url( array( 'ao-polo', 'trang-phuc-be-trai' ) ) ),
+		array( 'bé gái', nexxi_kids_live_cat_url( array( 'trang-phuc-be-gai' ) ) ),
+		array( 'bé trai', nexxi_kids_live_cat_url( array( 'trang-phuc-be-trai' ) ) ),
+		array( 'set phối', nexxi_kids_live_cat_url( array( 'bo-quan-ao', 'trang-phuc-be-gai' ) ) ),
+		array( 'đồ bộ', nexxi_kids_live_cat_url( array( 'bo-quan-ao', 'trang-phuc-be-gai' ) ) ),
+		array( 'sơ sinh', nexxi_kids_live_cat_url( array( 'quan-ao-em-be', 'trang-phuc-be-gai' ) ) ),
+		array( 'cẩm nang chọn đồ', nexxi_kids_blog_guide_url() ),
 		array( 'flash sale', nexxi_kids_flash_url() ),
 		array( 'size', home_url( '/#size-guide' ) ),
+		array( 'cẩm nang', nexxi_kids_blog_guide_url() ),
 		array( 'đổi trả', nexxi_kids_page_url( 'doi-tra' ) ),
 		array( 'đổi hàng', nexxi_kids_page_url( 'doi-tra' ) ),
 		array( 'bảo hành', nexxi_kids_page_url( 'doi-tra' ) . '#bao-hanh' ),
@@ -727,13 +770,30 @@ function nexxi_kids_stitch_footer( $html ) {
 			return $open . 'Nhắn tin Zalo: ' . esc_html( $hotline ) . $m[3];
 		}
 		foreach ( $rules as $rule ) {
-			if ( false !== strpos( $label, $rule[0] ) ) { $open = nexxi_dom_tag_with_attr( $m[1], 'href', $rule[1] ); if ( false !== strpos( (string) $rule[1], '?' ) || 'tra cứu' === $rule[0] ) { $open = nexxi_dom_tag_with_attr( $open, 'rel', 'nofollow' ); } return $open . $m[2] . $m[3]; }
+			if ( false !== strpos( $label, $rule[0] ) ) {
+				$open = nexxi_dom_tag_with_attr( $m[1], 'href', $rule[1] );
+				if ( false !== strpos( (string) $rule[1], '?' ) || 'tra cứu' === $rule[0] ) {
+					$open = nexxi_dom_tag_with_attr( $open, 'rel', 'nofollow' );
+				} else {
+					$open = preg_replace( '~\srel="nofollow"~i', '', $open );
+				}
+				return $open . $m[2] . $m[3];
+			}
 		}
 		return $m[0];
 	}, $footer );
 	if ( $hours ) {
 		$footer = preg_replace( '~(<li[^>]*data-nexxi-footer-hours[^>]*>).*?(</li>)~s', '$1Giờ mở cửa: ' . esc_html( $hours ) . '$2', $footer );
 	}
+	$footer = preg_replace_callback( '~<img\b[^>]*logo-transparent[^>]*>~i', static function ( $m ) {
+		$tag = nexxi_dom_tag_with_attr( $m[0], 'alt', 'NEXXI Kids' );
+		$tag = nexxi_dom_tag_with_attr( $tag, 'width', '512' );
+		return nexxi_dom_tag_with_attr( $tag, 'height', '112' );
+	}, $footer );
+	$footer = preg_replace_callback( '~<img\b[^>]*da-thong-bao-bct[^>]*>~i', static function ( $m ) {
+		$tag = nexxi_dom_tag_with_attr( $m[0], 'width', '230' );
+		return nexxi_dom_tag_with_attr( $tag, 'height', '86' );
+	}, $footer );
 	$footer = preg_replace( '~©\s*20\d\d~u', '© ' . wp_date( 'Y' ), $footer );
 	return substr( $html, 0, $el['start'] ) . $footer . substr( $html, $el['end'] );
 }
@@ -1089,11 +1149,7 @@ function nexxi_kids_render_stitch( $screen ) {
 			return '<script id="tailwind-config" data-no-optimize="1" data-no-defer="1">window.tailwind=window.tailwind||{};' . $body . $m[3];
 		}, $html, 1 );
 	}
-	$html = str_replace(
-		'family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap',
-		'family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block',
-		$html
-	);
+
 	$html = str_replace( array( '14 - 17kg', '14-17kg' ), array( '14 - 16kg', '14-16kg' ), $html );
 	// Remove overscroll-behavior:none and scrollbar hiding from Stitch base styles so vertical touch/mouse scrolling works smoothly everywhere.
 	$html = str_replace( array( 'body{overscroll-behavior:none;}', '::-webkit-scrollbar{display:none;}' ), '', $html );

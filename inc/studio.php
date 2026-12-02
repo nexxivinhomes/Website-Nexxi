@@ -798,7 +798,7 @@ function nexxi_studio_footer_social( $html ) {
 	$footer = nexxi_dom_locate( $html, '<footer' );
 	if ( ! $footer || false === strpos( substr( $html, $footer['start'], $footer['end'] - $footer['start'] ), $needle ) ) { return $html; }
 	$html = nexxi_dom_set_attr( $html, $needle, 'data-nxr', 'footer-social' );
-	$bct_badge = '<a href="https://online.gov.vn/nen-tang/7e10ce7d-19e7-47bc-a785-5cf68d3a1247" target="_blank" rel="noopener noreferrer" aria-label="Đã thông báo Bộ Công Thương" class="inline-block hover:opacity-90 transition-opacity"><img src="{{STITCH_ASSET}}/images/da-thong-bao-bct.png" alt="Đã thông báo Bộ Công Thương" class="h-12 w-auto object-contain" style="height:48px;width:auto;"></a>';
+	$bct_badge = '<a href="https://online.gov.vn/nen-tang/7e10ce7d-19e7-47bc-a785-5cf68d3a1247" target="_blank" rel="noopener noreferrer" aria-label="Đã thông báo Bộ Công Thương" class="inline-block hover:opacity-90 transition-opacity"><img src="{{STITCH_ASSET}}/images/da-thong-bao-bct.png" alt="Đã thông báo Bộ Công Thương" width="230" height="86" class="h-12 w-auto object-contain" style="height:48px;width:auto;"></a>';
 	$buttons = '';
 	foreach ( nexxi_studio_socials() as $key => $social ) {
 		$value = trim( nexxi_studio_opt( 'social_' . $key ) );
@@ -846,15 +846,54 @@ function nexxi_studio_apply_colors( $html ) {
 	return $html;
 }
 
-/** Stitch stylesheet tag; always inlined with data-no-optimize so LiteSpeed Cache never delays or breaks it. */
-function nexxi_studio_stylesheet_tag( $url, $file ) {
-	if ( ! is_readable( $file ) ) { return '<link data-no-optimize="1" rel="stylesheet" href="' . esc_url( $url ) . '">'; }
-	$css = file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-	$map = nexxi_studio_color_map();
+/**
+ * Serve compiled Stitch CSS as a browser-cacheable external <link data-no-optimize="1">.
+ * Falls back to a cached static file in wp-content/uploads/nexxi-cache/ if Customizer colors are customized,
+ * and only inlines inside Customizer live preview or when uploads cannot be written.
+ */
+function nexxi_studio_external_css_tag( $id, $url, $file ) {
+	if ( ! is_readable( $file ) ) {
+		return '<link data-no-optimize="1" id="' . esc_attr( $id ) . '" rel="stylesheet" href="' . esc_url( $url ) . '">';
+	}
+	$map        = nexxi_studio_color_map();
+	$in_preview = function_exists( 'is_customize_preview' ) && is_customize_preview();
+	if ( empty( $map ) && ! $in_preview ) {
+		return '<link data-no-optimize="1" id="' . esc_attr( $id ) . '" rel="stylesheet" href="' . esc_url( $url ) . '">';
+	}
+	if ( ! empty( $map ) && ! $in_preview ) {
+		$up = wp_upload_dir();
+		if ( ! empty( $up['basedir'] ) && ! empty( $up['baseurl'] ) ) {
+			$cache_dir = trailingslashit( $up['basedir'] ) . 'nexxi-cache';
+			$mtime     = (int) @filemtime( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			$hash      = substr( md5( $id . '|' . $mtime . '|' . wp_json_encode( $map ) ), 0, 12 );
+			$fname     = sanitize_file_name( $id . '-' . $hash . '.css' );
+			$dest_file = $cache_dir . '/' . $fname;
+			$dest_url  = trailingslashit( $up['baseurl'] ) . 'nexxi-cache/' . $fname;
+			if ( ! is_file( $dest_file ) ) {
+				if ( ! is_dir( $cache_dir ) ) {
+					wp_mkdir_p( $cache_dir );
+				}
+				if ( is_dir( $cache_dir ) && is_writable( $cache_dir ) ) {
+					$css = (string) @file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions,WordPress.PHP.NoSilencedErrors.Discouraged
+					$css = str_ireplace( array_keys( $map ), array_values( $map ), $css );
+					@file_put_contents( $dest_file, $css, LOCK_EX ); // phpcs:ignore WordPress.WP.AlternativeFunctions,WordPress.PHP.NoSilencedErrors.Discouraged
+				}
+			}
+			if ( is_file( $dest_file ) ) {
+				return '<link data-no-optimize="1" id="' . esc_attr( $id ) . '" rel="stylesheet" href="' . esc_url( $dest_url ) . '">';
+			}
+		}
+	}
+	$css = (string) @file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions,WordPress.PHP.NoSilencedErrors.Discouraged
 	if ( $map ) {
 		$css = str_ireplace( array_keys( $map ), array_values( $map ), $css );
 	}
-	return '<style id="nexxi-stitch-css" data-no-optimize="1">' . $css . '</style>';
+	return '<style id="' . esc_attr( $id ) . '" data-no-optimize="1">' . $css . '</style>';
+}
+
+/** Stitch stylesheet tag: external browser-cached <link> with LiteSpeed exclusion. */
+function nexxi_studio_stylesheet_tag( $url, $file ) {
+	return nexxi_studio_external_css_tag( 'nexxi-stitch-css', $url, $file );
 }
 
 /* ------------------------------------------------------------------ fonts & custom font uploads */
