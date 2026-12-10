@@ -519,7 +519,170 @@ function nexxi_perf_home_webp_map() {
 }
 
 /**
+ * Tự động chuyển đổi & cache cặp ảnh WebP (Desktop <= 1440px, Mobile <= 780px)
+ * cho các ảnh Hero local mới tải lên Customizer (.png/.jpg/.jpeg trong wp-content/uploads/)
+ * không nằm trong bảng 11 ảnh tĩnh, chấm dứt hồi quy PNG & phục hồi <picture> + preload WebP.
+ *
+ * @param string $url URL ảnh gốc.
+ * @return array{desktop: string, mobile: string, width: int, height: int, mobile_width: int, mobile_height: int, alt: string}|null
+ */
+function nexxi_perf_dynamic_hero_webp_resolve( $url ) {
+	static $memo   = array();
+	static $failed = array();
+
+	$url = trim( (string) $url );
+	if ( '' === $url ) {
+		return null;
+	}
+	if ( array_key_exists( $url, $memo ) ) {
+		return $memo[ $url ];
+	}
+	if ( isset( $failed[ $url ] ) ) {
+		return null;
+	}
+
+	$path = (string) wp_parse_url( $url, PHP_URL_PATH );
+	$ext  = strtolower( (string) pathinfo( $path, PATHINFO_EXTENSION ) );
+	if ( ! in_array( $ext, array( 'png', 'jpg', 'jpeg' ), true ) ) {
+		return null;
+	}
+	if ( false === stripos( $path, '/wp-content/uploads/' ) || false !== strpos( $path, '..' ) || false !== strpos( $path, "\0" ) ) {
+		return null;
+	}
+
+	$uploads = function_exists( 'wp_get_upload_dir' ) ? wp_get_upload_dir() : array();
+	if ( empty( $uploads['basedir'] ) || empty( $uploads['baseurl'] ) || ! empty( $uploads['error'] ) ) {
+		return null;
+	}
+	$baseurl_path = rtrim( (string) wp_parse_url( (string) $uploads['baseurl'], PHP_URL_PATH ), '/' );
+	$norm_path    = rawurldecode( $path );
+	if ( '' === $baseurl_path || 0 !== stripos( $norm_path, $baseurl_path . '/' ) ) {
+		return null;
+	}
+	$rel_path = ltrim( substr( $norm_path, strlen( $baseurl_path ) ), '/' );
+	if ( '' === $rel_path || false !== strpos( $rel_path, '..' ) ) {
+		return null;
+	}
+
+	$src_file = rtrim( str_replace( '\\', '/', (string) $uploads['basedir'] ), '/' ) . '/' . $rel_path;
+	if ( ! is_file( $src_file ) || ! is_readable( $src_file ) ) {
+		$failed[ $url ] = true;
+		return null;
+	}
+
+	$raw_base  = strtolower( pathinfo( $src_file, PATHINFO_FILENAME ) );
+	$norm_base = (string) preg_replace( '~(?:-scaled|-\d+x\d+)+$~i', '', $raw_base );
+	$norm_base = sanitize_file_name( $norm_base );
+	if ( '' === $norm_base ) {
+		$failed[ $url ] = true;
+		return null;
+	}
+
+	$src_mtime    = (int) @filemtime( $src_file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+	$dir_disk     = dirname( $src_file );
+	$rel_dir      = trim( str_replace( '\\', '/', dirname( $rel_path ) ), './' );
+	$base_dir_url = rtrim( (string) $uploads['baseurl'], '/' ) . ( '' !== $rel_dir ? '/' . $rel_dir : '' ) . '/';
+
+	$desk_name = $norm_base . '-nexxi-desktop.webp';
+	$mob_name  = $norm_base . '-nexxi-mobile.webp';
+	$desk_file = $dir_disk . '/' . $desk_name;
+	$mob_file  = $dir_disk . '/' . $mob_name;
+	$desk_url  = $base_dir_url . $desk_name;
+	$mob_url   = $base_dir_url . $mob_name;
+
+	$cache_key = $rel_dir . '/' . $norm_base;
+	$cache     = get_option( 'nexxi_perf_hero_auto_webp_v1', array() );
+	if ( ! is_array( $cache ) ) {
+		$cache = array();
+	}
+
+	$special_alts = array(
+		'bia-web-noel-2027' => 'Bộ sưu tập thời trang Giáng Sinh Noel cho bé thiết kế mới NEXXI Kids',
+	);
+	$default_alt  = isset( $special_alts[ $norm_base ] ) ? $special_alts[ $norm_base ] : '';
+
+	if ( isset( $cache[ $cache_key ] ) && is_array( $cache[ $cache_key ] )
+		&& (int) ( $cache[ $cache_key ]['src_mtime'] ?? 0 ) === $src_mtime
+		&& is_file( $desk_file ) && @filesize( $desk_file ) > 0 // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		&& is_file( $mob_file ) && @filesize( $mob_file ) > 0 // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+	) {
+		$entry = array(
+			'desktop'       => (string) ( $cache[ $cache_key ]['desktop'] ?? $desk_url ),
+			'mobile'        => (string) ( $cache[ $cache_key ]['mobile'] ?? $mob_url ),
+			'width'         => (int) ( $cache[ $cache_key ]['width'] ?? 1440 ),
+			'height'        => (int) ( $cache[ $cache_key ]['height'] ?? 540 ),
+			'mobile_width'  => (int) ( $cache[ $cache_key ]['mobile_width'] ?? 780 ),
+			'mobile_height' => (int) ( $cache[ $cache_key ]['mobile_height'] ?? 292 ),
+			'alt'           => '' !== $default_alt ? $default_alt : (string) ( $cache[ $cache_key ]['alt'] ?? '' ),
+		);
+		$memo[ $url ] = $entry;
+		return $entry;
+	}
+
+	$need_desk = ( ! is_file( $desk_file ) || (int) @filemtime( $desk_file ) < $src_mtime || (int) @filesize( $desk_file ) <= 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+	$need_mob  = ( ! is_file( $mob_file ) || (int) @filemtime( $mob_file ) < $src_mtime || (int) @filesize( $mob_file ) <= 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+
+	if ( ( $need_desk || $need_mob ) && is_writable( $dir_disk ) && function_exists( 'wp_get_image_editor' ) ) {
+		if ( function_exists( 'wp_raise_memory_limit' ) ) {
+			wp_raise_memory_limit( 'image' );
+		}
+		$targets = array(
+			array( $need_desk, $desk_file, 1440, 82 ),
+			array( $need_mob, $mob_file, 780, 80 ),
+		);
+		foreach ( $targets as $cfg ) {
+			list( $should_gen, $dest_path, $max_w, $quality ) = $cfg;
+			if ( ! $should_gen ) {
+				continue;
+			}
+			$editor = wp_get_image_editor( $src_file );
+			if ( is_wp_error( $editor ) ) {
+				$failed[ $url ] = true;
+				return null;
+			}
+			$dim = $editor->get_size();
+			if ( is_array( $dim ) && ! empty( $dim['width'] ) && (int) $dim['width'] > $max_w ) {
+				$editor->resize( $max_w, null, false );
+			}
+			$editor->set_quality( $quality );
+			$saved = $editor->save( $dest_path, 'image/webp' );
+			if ( is_wp_error( $saved ) ) {
+				$failed[ $url ] = true;
+				return null;
+			}
+		}
+	}
+
+	if ( ! is_file( $desk_file ) || ! is_file( $mob_file ) || (int) @filesize( $desk_file ) <= 0 || (int) @filesize( $mob_file ) <= 0 ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		$failed[ $url ] = true;
+		return null;
+	}
+
+	$desk_info = @getimagesize( $desk_file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+	$mob_info  = @getimagesize( $mob_file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+	$dw        = is_array( $desk_info ) && ! empty( $desk_info[0] ) ? (int) $desk_info[0] : 1440;
+	$dh        = is_array( $desk_info ) && ! empty( $desk_info[1] ) ? (int) $desk_info[1] : 540;
+	$mw        = is_array( $mob_info ) && ! empty( $mob_info[0] ) ? (int) $mob_info[0] : 780;
+	$mh        = is_array( $mob_info ) && ! empty( $mob_info[1] ) ? (int) $mob_info[1] : 292;
+
+	$entry = array(
+		'desktop'       => $desk_url,
+		'mobile'        => $mob_url,
+		'width'         => $dw,
+		'height'        => $dh,
+		'mobile_width'  => $mw,
+		'mobile_height' => $mh,
+		'alt'           => $default_alt,
+	);
+	$cache[ $cache_key ] = $entry + array( 'src_mtime' => $src_mtime );
+	update_option( 'nexxi_perf_hero_auto_webp_v1', $cache, false );
+	$memo[ $url ] = $entry;
+	return $entry;
+}
+
+/**
  * Tra cứu ánh xạ WebP cho URL ảnh Trang chủ theo basename (bỏ qua -scaled / -WxH / protocol).
+ * Nếu là ảnh Hero local mới (.png/.jpg/.jpeg) chưa có trong bảng tĩnh, tự động sinh & cache cặp WebP Desktop/Mobile.
  *
  * @param string $url URL ảnh gốc từ Customizer / Studio.
  * @return array{desktop: string, mobile: string, width: int, height: int, mobile_width: int, mobile_height: int, alt: string}|null
@@ -545,7 +708,7 @@ function nexxi_perf_home_webp_lookup( $url ) {
 	if ( isset( $map[ $filename ] ) ) {
 		return $map[ $filename ];
 	}
-	return null;
+	return nexxi_perf_dynamic_hero_webp_resolve( $url );
 }
 
 /**
@@ -575,8 +738,18 @@ function nexxi_perf_preload_home_lcp() {
 		echo '<link rel="preload" as="image" href="' . esc_url( $mapped['desktop'] ) . '" type="image/webp" media="(min-width: 768px)" fetchpriority="high" data-no-optimize="1">' . "\n";
 		return;
 	}
-	$preload_url = ( is_array( $mapped ) && ! empty( $mapped['desktop'] ) ) ? $mapped['desktop'] : $first_url;
-	echo '<link rel="preload" as="image" href="' . esc_url( $preload_url ) . '" fetchpriority="high" data-no-optimize="1">' . "\n";
+	$preload_url   = ( is_array( $mapped ) && ! empty( $mapped['desktop'] ) ) ? $mapped['desktop'] : $first_url;
+	$srcset_attrs  = '';
+	if ( function_exists( 'attachment_url_to_postid' ) && function_exists( 'wp_get_attachment_image_srcset' ) ) {
+		$att_id = (int) attachment_url_to_postid( $preload_url );
+		if ( $att_id > 0 ) {
+			$srcset = (string) wp_get_attachment_image_srcset( $att_id, 'full' );
+			if ( '' !== $srcset ) {
+				$srcset_attrs = ' imagesrcset="' . esc_attr( $srcset ) . '" imagesizes="100vw"';
+			}
+		}
+	}
+	echo '<link rel="preload" as="image" href="' . esc_url( $preload_url ) . '"' . $srcset_attrs . ' fetchpriority="high" data-no-optimize="1">' . "\n";
 }
 add_action( 'wp_head', 'nexxi_perf_preload_home_lcp', 1 );
 

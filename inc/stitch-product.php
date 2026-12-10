@@ -262,15 +262,16 @@ function nexxi_kids_pdp_gallery( WC_Product $product, $features ) {
 	}
 	$ids = array_values( array_unique( array_filter( array_merge( array( $product->get_image_id() ), $product->get_gallery_image_ids(), $extra_ids ) ) ) );
 	// Ảnh chính hiển thị ~600px: dùng cỡ woocommerce_single (760px); nút phóng to vẫn mở ảnh gốc.
-	$main      = $ids ? wp_get_attachment_image_url( $ids[0], 'woocommerce_single' ) : wc_placeholder_img_src( 'woocommerce_single' );
-	$main_full = $ids ? wp_get_attachment_image_url( $ids[0], 'full' ) : $main;
+	$main        = $ids ? wp_get_attachment_image_url( $ids[0], 'woocommerce_single' ) : wc_placeholder_img_src( 'woocommerce_single' );
+	$main_full   = $ids ? wp_get_attachment_image_url( $ids[0], 'full' ) : $main;
+	$main_srcset = $ids ? (string) wp_get_attachment_image_srcset( $ids[0], 'woocommerce_single' ) : '';
 	$clean_prod_name = function_exists( 'nexxi_seo_clean_product_title' ) ? nexxi_seo_clean_product_title( $product->get_name() ) : $product->get_name();
 	$materials = nexxi_kids_product_attr_names( $product, 'chat-lieu' );
 	$prog = nexxi_kids_get_program_sale( $product, 'combined' );
 	$discount = $prog['pct'];
 	ob_start(); ?>
 <div class="nexxi-pdp-main-media relative w-full aspect-square bg-surface-container-low rounded-xl overflow-hidden shadow-[0_8px_24px_-4px_rgba(27,42,89,0.06)] group">
-<img class="w-full h-full object-cover transition-all duration-700 group-hover:scale-105" id="mainProductImg" src="<?php echo esc_url( $main ); ?>" alt="<?php echo esc_attr( $clean_prod_name ); ?>" width="760" height="760" loading="eager" fetchpriority="high" decoding="async" data-no-lazy="1">
+<img class="w-full h-full object-cover transition-all duration-700 group-hover:scale-105" id="mainProductImg" src="<?php echo esc_url( $main ); ?>"<?php echo '' !== $main_srcset ? ' srcset="' . esc_attr( $main_srcset ) . '" sizes="(max-width: 1024px) 100vw, 48vw"' : ''; ?> alt="<?php echo esc_attr( $clean_prod_name ); ?>" width="760" height="760" loading="eager" fetchpriority="high" decoding="async" data-no-lazy="1">
 <div class="absolute top-space-md left-space-md flex flex-col gap-space-xs items-start pointer-events-none">
 <?php if ( $materials ) : ?><span class="bg-surface-container-lowest/90 backdrop-blur-md text-primary font-label-sm text-label-sm px-space-md py-space-xs rounded-full shadow-sm flex items-center gap-1.5 transform -rotate-2"><span class="material-symbols-outlined text-secondary text-[16px]">eco</span><?php echo esc_html( implode( ' · ', $materials ) ); ?></span><?php endif; ?>
 <span class="bg-secondary text-on-secondary font-label-sm text-label-sm font-bold px-2.5 py-1 rounded-full shadow-sm -rotate-3 inline-block<?php echo $discount ? '' : ' hidden'; ?>" data-nexxi-gallery-discount>-<?php echo (int) $discount; ?>%</span>
@@ -402,7 +403,7 @@ foreach ( $config['attributes'] as $attr ) :
 		$weight    = $numeric ? Nexxi_Kids_Catalog::size_weight( $n ) : '';
 		$size_text = is_numeric( $option['name'] ) ? 'Size ' . $option['name'] : $option['name'];
 		$size_aria = $weight ? ( $size_text . ' (' . $weight . ')' ) : $size_text; ?>
-<button class="size-pill min-h-[40px] py-2.5 px-space-sm rounded-lg text-center bg-surface-container-low hover:bg-surface-container transition-all" <?php echo $common; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> aria-label="<?php echo esc_attr( $size_aria ); ?>" data-nexxi-pill="<?php echo esc_attr( $option['value'] ); ?>" data-number="<?php echo (int) $n; ?>"><span class="block font-title-md text-title-md text-primary"><?php echo esc_html( $size_text ); ?></span><?php if ( $weight ) : ?><span class="block font-body-sm text-body-sm text-outline"><?php echo esc_html( $weight ); ?></span><?php endif; ?></button>
+<button class="size-pill min-h-[40px] py-2.5 px-space-sm rounded-lg text-center bg-surface-container-low hover:bg-surface-container transition-all" <?php echo $common; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> aria-label="<?php echo esc_attr( $size_aria ); ?>" data-nexxi-pill="<?php echo esc_attr( $option['value'] ); ?>" data-number="<?php echo (int) $n; ?>"><span class="block font-title-md text-title-md text-primary"><?php echo esc_html( $size_text ); ?></span><?php if ( $weight ) : ?> <span class="block font-body-sm text-body-sm text-outline"><?php echo esc_html( $weight ); ?></span><?php endif; ?></button>
 	<?php else : ?>
 <button class="size-pill min-h-[34px] px-space-md py-2 rounded-full bg-surface-container-low hover:bg-surface-container transition-all font-label-md text-label-md text-primary" <?php echo $common; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>><?php echo esc_html( $display_opt ); ?></button>
 	<?php endif;
@@ -590,7 +591,7 @@ function nexxi_kids_review_form( WC_Product $product ) {
 <form class="bg-surface-container-low rounded-xl p-space-lg space-y-space-md" action="<?php echo esc_url( site_url( '/wp-comments-post.php' ) ); ?>" method="post" data-nexxi-review-form>
 <div><span class="font-label-sm text-label-sm text-secondary uppercase tracking-widest font-bold">Chia sẻ cảm nhận</span><h2 class="font-headline-sm text-headline-sm text-primary">Mẹ đánh giá sản phẩm này nhé</h2></div>
 <fieldset class="flex items-center gap-1"><legend class="font-label-md text-label-md text-primary mb-1">Mức độ hài lòng *</legend>
-<?php for ( $i = 1; $i <= 5; $i++ ) : ?><label class="cursor-pointer text-amber-500"><input class="sr-only" type="radio" name="rating" value="<?php echo (int) $i; ?>" required data-nexxi-star><span class="material-symbols-outlined text-[28px]" style="font-variation-settings: 'FILL' 0;" data-star-icon="<?php echo (int) $i; ?>">star</span></label><?php endfor; ?>
+<?php for ( $i = 1; $i <= 5; $i++ ) : ?><label class="cursor-pointer text-amber-500"><input class="sr-only" type="radio" name="rating" value="<?php echo (int) $i; ?>" required data-nexxi-star aria-label="<?php echo esc_attr( $i . ' sao' ); ?>"><span class="sr-only"><?php echo esc_html( $i . ' sao' ); ?></span><span class="material-symbols-outlined text-[28px]" style="font-variation-settings: 'FILL' 0;" data-star-icon="<?php echo (int) $i; ?>" aria-hidden="true">star</span></label><?php endfor; ?>
 </fieldset>
 <label class="block"><span class="block font-label-md text-label-md text-primary mb-1">Nhận xét của mẹ *</span><textarea class="<?php echo esc_attr( $input ); ?>" name="comment" rows="4" required maxlength="2000" placeholder="Chất vải, size, màu sắc... mẹ thấy thế nào?"></textarea></label>
 <?php if ( ! is_user_logged_in() ) : ?><div class="grid grid-cols-1 sm:grid-cols-2 gap-space-sm"><label class="block"><span class="block font-label-md text-label-md text-primary mb-1">Tên hiển thị *</span><input class="<?php echo esc_attr( $input ); ?>" type="text" name="author" required autocomplete="name"></label><label class="block"><span class="block font-label-md text-label-md text-primary mb-1">Email *</span><input class="<?php echo esc_attr( $input ); ?>" type="email" name="email" required autocomplete="email"></label></div><?php endif; ?>
@@ -605,19 +606,33 @@ function nexxi_kids_review_form( WC_Product $product ) {
 
 /** Detect top-level gender category slug ('trang-phuc-be-gai' or 'trang-phuc-be-trai') for a product. */
 function nexxi_kids_product_gender_root_slug( $product_id ) {
-	$terms = get_the_terms( (int) $product_id, 'product_cat' );
-	if ( ! is_array( $terms ) ) {
-		return '';
-	}
-	foreach ( $terms as $t ) {
-		if ( in_array( $t->slug, array( 'trang-phuc-be-gai', 'trang-phuc-be-trai' ), true ) ) {
-			return $t->slug;
-		}
-		foreach ( (array) get_ancestors( (int) $t->term_id, 'product_cat' ) as $anc_id ) {
-			$anc = get_term( (int) $anc_id, 'product_cat' );
-			if ( $anc instanceof WP_Term && in_array( $anc->slug, array( 'trang-phuc-be-gai', 'trang-phuc-be-trai' ), true ) ) {
-				return $anc->slug;
+	$pid   = (int) $product_id;
+	$terms = get_the_terms( $pid, 'product_cat' );
+	if ( is_array( $terms ) ) {
+		foreach ( $terms as $t ) {
+			if ( in_array( $t->slug, array( 'trang-phuc-be-gai', 'trang-phuc-be-trai' ), true ) ) {
+				return $t->slug;
 			}
+			foreach ( (array) get_ancestors( (int) $t->term_id, 'product_cat' ) as $anc_id ) {
+				$anc = get_term( (int) $anc_id, 'product_cat' );
+				if ( $anc instanceof WP_Term && in_array( $anc->slug, array( 'trang-phuc-be-gai', 'trang-phuc-be-trai' ), true ) ) {
+					return $anc->slug;
+				}
+			}
+		}
+	}
+	// Lightweight title fallback when a newly published product has no gender category assigned yet.
+	$title_low = mb_strtolower( (string) get_the_title( $pid ), 'UTF-8' );
+	if ( '' !== $title_low ) {
+		$has_boy  = ( false !== mb_strpos( $title_low, 'bé trai', 0, 'UTF-8' ) );
+		$has_girl = ( false !== mb_strpos( $title_low, 'bé gái', 0, 'UTF-8' )
+			|| false !== mb_strpos( $title_low, 'váy', 0, 'UTF-8' )
+			|| false !== mb_strpos( $title_low, 'đầm', 0, 'UTF-8' ) );
+		if ( $has_boy && ! $has_girl ) {
+			return 'trang-phuc-be-trai';
+		}
+		if ( $has_girl ) {
+			return 'trang-phuc-be-gai';
 		}
 	}
 	return '';

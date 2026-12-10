@@ -1817,6 +1817,13 @@ header search { display: contents; }
   min-width: 24px;
   min-height: 28px;
 }
+[data-nexxi-more-toggle],
+.nexxi-stitch-crumbs__link {
+  display: inline-flex;
+  align-items: center;
+  min-width: 24px;
+  min-height: 24px;
+}
 @keyframes nexxiHeroDotProgress {
   0% { transform: scaleX(0); }
   100% { transform: scaleX(1); }

@@ -25,6 +25,7 @@
     box.replaceChildren();
     const icon = document.createElement('span');
     icon.className = 'material-symbols-outlined nexxi-toast__icon';
+    icon.setAttribute('aria-hidden', 'true');
     icon.textContent = options.icon || (options.error ? 'error' : 'check_circle');
     const text = document.createElement('span');
     text.className = 'nexxi-toast__text';
