@@ -19,13 +19,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 if ( defined( 'NEXXI_PANCAKE_SYNC_BOOTED_VER' ) ) {
 	return;
 }
-define( 'NEXXI_PANCAKE_SYNC_BOOTED_VER', '1.5.11' );
+define( 'NEXXI_PANCAKE_SYNC_BOOTED_VER', '1.5.12' );
 
 if ( ! class_exists( 'Nexxi_Pancake_Sync_Manager_V7', false ) ) :
 
 final class Nexxi_Pancake_Sync_Manager_V7 {
 
-	const VERSION                      = '1.5.11';
+	const VERSION                      = '1.5.12';
 	const MENU_SLUG                    = 'nexxi-pancake-sync';
 	const CACHE_OPTION                 = 'nexxi_pancake_catalog_cache_v4';
 	const CACHE_TIME_OPT               = 'nexxi_pancake_catalog_cache_time';
@@ -3193,6 +3193,88 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 	}
 
 	/**
+	 * Protect manually curated SEO WebP featured images (or explicitly locked thumbnails)
+	 * from being overwritten back to hex-hash POS PNG/JPG images on subsequent Pancake syncs.
+	 *
+	 * @param int $pid    WooCommerce product ID.
+	 * @param int $att_id Current featured image attachment ID.
+	 * @return bool
+	 */
+	public static function is_protected_curated_webp_thumb( $pid, $att_id ) {
+		$pid    = (int) $pid;
+		$att_id = (int) $att_id;
+		if ( $pid <= 0 || $att_id <= 0 ) {
+			return false;
+		}
+		if ( '1' === (string) get_post_meta( $pid, '_nexxi_lock_featured_image', true ) ) {
+			return true;
+		}
+		if ( 'image/webp' === (string) get_post_mime_type( $att_id ) ) {
+			$pos_src = trim( (string) get_post_meta( $att_id, '_nexxi_pancake_source_url', true ) );
+			if ( '' === $pos_src ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Sync restored post_modified_gmt back into Yoast SEO's indexable table so product-sitemap.xml
+	 * reflects the true last meaningful modification timestamp immediately.
+	 *
+	 * @param int    $post_id  WooCommerce product ID.
+	 * @param string $orig_gmt Original MySQL GMT datetime string.
+	 */
+	private static function restore_yoast_indexable_lastmod( $post_id, $orig_gmt ) {
+		$post_id  = (int) $post_id;
+		$orig_gmt = trim( (string) $orig_gmt );
+		if ( $post_id <= 0 || '' === $orig_gmt || '0000-00-00 00:00:00' === $orig_gmt ) {
+			return;
+		}
+		global $wpdb;
+		if ( ! ( $wpdb instanceof wpdb ) ) {
+			return;
+		}
+		$idx_table = $wpdb->prefix . 'yoast_indexable';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $idx_table ) ) === $idx_table ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->update(
+				$idx_table,
+				array( 'object_last_modified' => $orig_gmt ),
+				array(
+					'object_id'   => $post_id,
+					'object_type' => 'post',
+				),
+				array( '%s' ),
+				array( '%d', '%s' )
+			);
+		}
+	}
+
+	/**
+	 * Normalize variation attribute map (sanitize_title on keys & values + ksort)
+	 * so identical attributes with different casing/order never trigger false full saves.
+	 *
+	 * @param mixed $attrs Raw variation attributes array.
+	 * @return array<string, string>
+	 */
+	private static function normalize_variation_attrs_for_compare( $attrs ) {
+		$norm = array();
+		if ( is_array( $attrs ) ) {
+			foreach ( $attrs as $k => $v ) {
+				$nk = sanitize_title( (string) $k );
+				if ( '' === $nk ) {
+					continue;
+				}
+				$norm[ $nk ] = sanitize_title( is_scalar( $v ) ? (string) $v : '' );
+			}
+			ksort( $norm );
+		}
+		return $norm;
+	}
+
+	/**
 	 * Check whether a WordPress attachment ID matches a target Pancake image URL (by exact URL or Pancake content hash).
 	 */
 	public static function attachment_matches_pancake_url( $att_id, $pancake_url ) {
@@ -3763,6 +3845,9 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 		// Featured image: set if missing, if Pancake's #1 cover image changed, or if overwrite is enabled
 		$primary_url   = self::get_pancake_primary_image_url( $pancake_item );
 		$cover_changed = ( $current_thumb > 0 && '' !== $primary_url && ! self::attachment_matches_pancake_url( $current_thumb, $primary_url ) );
+		if ( $current_thumb > 0 && ! $opts['overwrite_images'] && self::is_protected_curated_webp_thumb( $pid, $current_thumb ) ) {
+			$cover_changed = false;
+		}
 		if ( $opts['set_thumb'] && '' !== $primary_url && ( $current_thumb <= 0 || $cover_changed || $opts['overwrite_images'] ) ) {
 			$prev_thumb  = $current_thumb;
 			$primary_att = $resolve_image_att( $primary_url );
@@ -3959,6 +4044,7 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 				array( '%s', '%s' ),
 				array( '%d' )
 			); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			self::restore_yoast_indexable_lastmod( $pid, $orig_modified_gmt );
 		}
 
 		if ( $result['thumb_set'] || $result['downloaded_urls'] > 0 || $result['variations_img_set'] > 0 || $result['sku_updated'] || $result['var_sku_updated'] > 0 || $result['stock_updated'] > 0 || $result['prices_updated'] > 0 ) {
@@ -4184,7 +4270,7 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 
 				$missing_thumb = ( ! $has_valid_thumb && ! empty( $settings['auto_set_thumb'] ) );
 				$cover_changed = false;
-				if ( $has_valid_thumb && ! empty( $settings['auto_set_thumb'] ) && '' !== $p_cover ) {
+				if ( $has_valid_thumb && ! empty( $settings['auto_set_thumb'] ) && '' !== $p_cover && ! self::is_protected_curated_webp_thumb( $pid, $thumb_id ) ) {
 					if ( '' !== $p_cover_hash && '' !== $wrow['thumb_hash'] ) {
 						$cover_changed = ( $wrow['thumb_hash'] !== $p_cover_hash );
 					} else {
@@ -5706,13 +5792,19 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 					$old_sig = array();
 					if ( is_array( $existing_attrs ) ) {
 						foreach ( $existing_attrs as $ak => $ao ) {
-							$old_sig[ sanitize_title( (string) $ak ) ] = is_object( $ao ) && method_exists( $ao, 'get_options' ) ? array_values( array_map( 'strval', (array) $ao->get_options() ) ) : array();
+							$opts_norm = is_object( $ao ) && method_exists( $ao, 'get_options' ) ? array_values( array_map( static function ( $v ) { return sanitize_title( (string) $v ); }, (array) $ao->get_options() ) ) : array();
+							sort( $opts_norm );
+							$old_sig[ sanitize_title( (string) $ak ) ] = $opts_norm;
 						}
 					}
+					ksort( $old_sig );
 					$new_sig = array();
 					foreach ( $new_wc_attrs as $ak => $ao ) {
-						$new_sig[ sanitize_title( (string) $ak ) ] = is_object( $ao ) && method_exists( $ao, 'get_options' ) ? array_values( array_map( 'strval', (array) $ao->get_options() ) ) : array();
+						$opts_norm = is_object( $ao ) && method_exists( $ao, 'get_options' ) ? array_values( array_map( static function ( $v ) { return sanitize_title( (string) $v ); }, (array) $ao->get_options() ) ) : array();
+						sort( $opts_norm );
+						$new_sig[ sanitize_title( (string) $ak ) ] = $opts_norm;
 					}
+					ksort( $new_sig );
 					$attrs_changed = ( $old_sig !== $new_sig );
 				}
 				if ( $attrs_changed ) {
@@ -5782,9 +5874,10 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 				}
 
 				$var_needs_full_save = $is_new_var;
+				$var_is_meaningful   = $is_new_var;
 				if ( ! $var_needs_full_save ) {
 					$cur_v_attrs = $var_obj->get_attributes();
-					if ( $cur_v_attrs !== $var_attrs ) {
+					if ( self::normalize_variation_attrs_for_compare( $cur_v_attrs ) !== self::normalize_variation_attrs_for_compare( $var_attrs ) ) {
 						$var_needs_full_save = true;
 					}
 				}
@@ -5803,6 +5896,7 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 					$price_str = (string) round( $eff_v_price );
 					if ( (string) round( (float) $var_obj->get_regular_price() ) !== $price_str ) {
 						$var_needs_full_save = true;
+						$var_is_meaningful   = true;
 					}
 				}
 
@@ -5811,8 +5905,8 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 				if ( $opts['sync_stock'] ) {
 					$total_var_stock += $new_v_qty;
 					if ( ! $is_new_var && (string) $var_obj->get_stock_status() !== $new_v_status ) {
-						$has_meaningful_change = true;
-						$var_needs_full_save   = true;
+						$var_is_meaningful   = true;
+						$var_needs_full_save = true;
 					}
 				}
 
@@ -5842,8 +5936,10 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 						$var_obj->set_stock_quantity( $new_v_qty );
 						$var_obj->set_stock_status( $new_v_status );
 					}
-					$saved_vid             = $var_obj->save();
-					$has_meaningful_change = true;
+					$saved_vid = $var_obj->save();
+					if ( $var_is_meaningful ) {
+						$has_meaningful_change = true;
+					}
 				} else {
 					// Lightweight stock-quantity-only update: keep post_modified untouched.
 					$saved_vid = (int) $var_obj->get_id();
@@ -6113,6 +6209,7 @@ final class Nexxi_Pancake_Sync_Manager_V7 {
 				$restore_fmt,
 				array( '%d' )
 			); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			self::restore_yoast_indexable_lastmod( $wc_id, $orig_post_mod_gmt );
 		}
 		clean_post_cache( $wc_id );
 
