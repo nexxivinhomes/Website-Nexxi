@@ -540,20 +540,37 @@ function nexxi_studio_menu_defaults() {
 		3 => array( 'Sản Phẩm', 'san-pham', 'Bé Yêu', 'soft' ),
 		4 => array( 'Flash Sale', 'flash-sale', '⚡ Hot', 'hot' ),
 		5 => array( 'Bảng Size', 'bang-size-cho-be', '', '' ),
-		6 => array( 'Liên Hệ', 'lien-he', '', '' ),
-		7 => array( '', '', '', '' ),
+		6 => array( 'Cẩm Nang', 'cam-nang', '', '' ),
+		7 => array( 'Liên Hệ', 'lien-he', '', '' ),
 		8 => array( '', '', '', '' ),
 	);
 }
 
 /** Menu items after edits: [label, path, url (custom or ''), badge, style]. */
 function nexxi_studio_menu_items() {
+	$saved          = nexxi_studio_saved();
+	$saved_6_label  = isset( $saved['menu_6_label'] ) && is_scalar( $saved['menu_6_label'] ) ? trim( (string) $saved['menu_6_label'] ) : '';
+	$saved_6_url    = isset( $saved['menu_6_url'] ) && is_scalar( $saved['menu_6_url'] ) ? trim( (string) $saved['menu_6_url'] ) : '';
+	$saved_7_label  = isset( $saved['menu_7_label'] ) && is_scalar( $saved['menu_7_label'] ) ? trim( (string) $saved['menu_7_label'] ) : '';
+	$legacy_6_is_lh = ( '' !== $saved_6_label && 'liên hệ' === mb_strtolower( $saved_6_label, 'UTF-8' ) );
+	$is_legacy_map  = ( $legacy_6_is_lh && '' === $saved_6_url && '' === $saved_7_label );
+
 	$items = array();
 	foreach ( nexxi_studio_menu_defaults() as $n => $def ) {
 		if ( '1' === nexxi_studio_opt( "menu_{$n}_hide" ) ) { continue; }
-		$label = trim( nexxi_studio_opt( "menu_{$n}_label", $def[0] ) );
-		if ( '' === $label ) { continue; }
-		$items[] = array( $label, $def[1] ? $def[1] : 'custom-' . $n, nexxi_studio_url( nexxi_studio_opt( "menu_{$n}_url" ) ), trim( nexxi_studio_opt( "menu_{$n}_badge", $def[2] ) ), nexxi_studio_opt( "menu_{$n}_style", $def[3] ? $def[3] : 'soft' ) );
+		if ( $is_legacy_map && ( 6 === (int) $n || 7 === (int) $n ) ) {
+			$label = $def[0];
+			$url   = '';
+			$badge = $def[2];
+			$style = $def[3] ? $def[3] : 'soft';
+		} else {
+			$label = trim( nexxi_studio_opt( "menu_{$n}_label", $def[0] ) );
+			if ( '' === $label ) { continue; }
+			$url   = nexxi_studio_url( nexxi_studio_opt( "menu_{$n}_url" ) );
+			$badge = trim( nexxi_studio_opt( "menu_{$n}_badge", $def[2] ) );
+			$style = nexxi_studio_opt( "menu_{$n}_style", $def[3] ? $def[3] : 'soft' );
+		}
+		$items[] = array( $label, $def[1] ? $def[1] : 'custom-' . $n, $url, $badge, $style );
 	}
 	return $items;
 }
@@ -615,6 +632,9 @@ function nexxi_studio_header( $html ) {
 	// Search.
 	$header = nexxi_dom_set_attr( $header, '<div class="hidden md:flex items-center bg-surface-container-low rounded-full', 'data-nxr', 'header-search' );
 	$header = nexxi_dom_each( $header, '<input', static function ( $outer ) {
+		if ( false !== stripos( $outer, 'type="hidden"' ) ) {
+			return $outer;
+		}
 		$outer = nexxi_dom_tag_with_attr( $outer, 'placeholder', nexxi_studio_value( 'header-search__p' ) );
 		return preg_replace( '~^<input\b~', '<input data-nxp="header-search__p"', $outer, 1 );
 	} );

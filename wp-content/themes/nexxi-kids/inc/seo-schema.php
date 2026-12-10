@@ -436,6 +436,104 @@ function nexxi_kids_schema_ascii_slug( $text ) {
 }
 
 /**
+ * Extract verified Vietnamese fabric names from accented UTF-8 product text (Title + Short/Full Description).
+ * Never strips Vietnamese diacritics (prevents false positives like "đùi->Đũi", "lên->Len", "những->Nhung", "lựa->Lụa").
+ * Ranks matched materials by earliest appearance in text (Title > Short Desc > Specs > Styling tips)
+ * and deduplicates compound vs. generic labels, returning at most 2 primary materials.
+ *
+ * @param string $text_source Raw product text.
+ * @return string Comma-separated material names or empty string.
+ */
+function nexxi_kids_schema_extract_materials_from_text( $text_source ) {
+	$raw = (string) $text_source;
+	if ( '' === trim( $raw ) ) {
+		return '';
+	}
+	$plain = function_exists( 'wp_strip_all_tags' ) ? wp_strip_all_tags( $raw ) : strip_tags( $raw );
+	$plain = html_entity_decode( $plain, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+	$plain = preg_replace( '/\s+/u', ' ', trim( $plain ) );
+	if ( '' === $plain ) {
+		return '';
+	}
+	$lower = function_exists( 'mb_strtolower' ) ? mb_strtolower( $plain, 'UTF-8' ) : strtolower( $plain );
+
+	$rules = array(
+		array( 'Vải Đũi Linen', 'vải đũi linen|đũi linen' ),
+		array( 'Vải Xô Muslin', 'xô muslin|vải muslin|muslin' ),
+		array( 'Nỉ Da Cá', 'nỉ da cá|vải nỉ|bộ nỉ|áo nỉ|chất nỉ' ),
+		array( 'Thun Cá Sấu', 'thun cá sấu|cotton cá sấu|vải cá sấu' ),
+		array( 'Thun Gân', 'thun gân|gân xốp|borip|bo zip|vải gân' ),
+		array( 'Thun Cotton', 'thun cotton|vải thun|chất thun|đầm thun|bộ thun|áo thun' ),
+		array( 'Vải Kate', 'vải kate|chất kate|kate hàn|kate cotton|sơ mi kate|áo kate|đầm kate' ),
+		array( 'Lụa Gấm', 'lụa gấm|vải gấm|gấm hoa' ),
+		array( 'Tuyết Mưa', 'tuyết mưa|vải tuyết mưa' ),
+		array( 'Sợi Tre Bamboo', 'sợi tre|bamboo' ),
+		array( 'Vải Dù Gió Nhăn', 'gió nhăn|vải dù|vải gió|áo khoác gió|quần gió' ),
+		array( 'Vải Tơ', 'vải tơ|tơ xốp|tơ hàn|tơ organza|organza|chất tơ' ),
+		array( 'Tole Lạnh', 'tole lạnh|vải tole|vải lanh' ),
+		array( 'Vải Đũi', 'vải đũi|chất đũi|đầm đũi|áo đũi|quần đũi|bộ đũi|set đũi|đũi thoáng|đũi mềm|đũi hàn|đũi xước' ),
+		array( 'Vải Lụa', 'vải lụa|lót lụa|quần lụa|chất lụa|áo dài lụa|tơ lụa|lụa mềm|lụa 100d' ),
+		array( 'Vải Nhung', 'vải nhung|nhung tăm|nhung tuyết|đầm nhung|áo nhung|chân váy nhung|bộ nhung' ),
+		array( 'Vải Len', 'vải len|áo len|đầm len|len dệt|chất len|khoác len|len tăm' ),
+		array( 'Vải Linen', 'linen' ),
+		array( 'Vải Cotton', 'cotton' ),
+		array( 'Vải Jean', 'jean|jeans|denim' ),
+		array( 'Vải Kaki', 'kaki' ),
+		array( 'Vải Thô', 'vải thô|chất thô|thô hàn|thô mềm|thô đũi' ),
+		array( 'Vải Voan', 'vải voan|chất voan|voan tơ|voan kính' ),
+	);
+
+	$matched = array();
+	foreach ( $rules as $prio => $rule ) {
+		list( $label_vi, $pattern ) = $rule;
+		if ( preg_match( '/(?<!\p{L})(?:' . $pattern . ')(?!\p{L})/iu', $lower, $m, PREG_OFFSET_CAPTURE ) ) {
+			$matched[ $label_vi ] = array(
+				'label' => $label_vi,
+				'pos'   => (int) $m[0][1],
+				'prio'  => (int) $prio,
+			);
+		}
+	}
+
+	if ( empty( $matched ) ) {
+		return '';
+	}
+
+	// Deduplicate redundant generic fabrics when a more specific compound fabric matched.
+	if ( isset( $matched['Vải Đũi Linen'] ) ) {
+		unset( $matched['Vải Linen'], $matched['Vải Đũi'] );
+	}
+	if ( isset( $matched['Thun Cotton'] ) || isset( $matched['Thun Cá Sấu'] ) ) {
+		unset( $matched['Vải Cotton'] );
+	}
+	if ( isset( $matched['Lụa Gấm'] ) ) {
+		unset( $matched['Vải Lụa'] );
+	}
+
+	// Rank by earliest mention in product text (Title/Short Desc first), tie-breaking by specificity order.
+	$items = array_values( $matched );
+	usort(
+		$items,
+		static function ( $a, $b ) {
+			if ( $a['pos'] !== $b['pos'] ) {
+				return $a['pos'] <=> $b['pos'];
+			}
+			return $a['prio'] <=> $b['prio'];
+		}
+	);
+
+	$top = array();
+	foreach ( $items as $it ) {
+		$top[] = $it['label'];
+		if ( count( $top ) >= 2 ) {
+			break;
+		}
+	}
+
+	return implode( ', ', $top );
+}
+
+/**
  * Resolve normalized primary category (Title Case), PeopleAudience (gender + 1..13 yrs), and optional material.
  *
  * @param WC_Product $product    WooCommerce product instance.
@@ -500,44 +598,7 @@ function nexxi_kids_schema_resolve_merchandising_meta( WC_Product $product, $cle
 	// Fallback: extract real verified fabric terms stated in title/description when pa_chat-lieu is empty (never invent).
 	if ( '' === $material ) {
 		$text_source = trim( $clean_name . ' ' . wp_strip_all_tags( (string) $product->get_short_description() ) . ' ' . wp_strip_all_tags( (string) $product->get_description() ) );
-		$text_slug   = '-' . nexxi_kids_schema_ascii_slug( $text_source ) . '-';
-		$fabric_map  = array(
-			'dui-linen'    => 'Vải Đũi Linen',
-			'xo-muslin'    => 'Vải Xô Muslin',
-			'ni-da-ca'     => 'Nỉ Da Cá',
-			'thun-ca-sau'  => 'Thun Cá Sấu',
-			'thun-gan'     => 'Thun Gân',
-			'thun-cotton'  => 'Thun Cotton',
-			'vai-kate'     => 'Vải Kate',
-			'kate'         => 'Vải Kate',
-			'lua-gam'      => 'Lụa Gấm',
-			'tuyet-mua'    => 'Tuyết Mưa',
-			'soi-tre'      => 'Sợi Tre Bamboo',
-			'bamboo'       => 'Sợi Tre Bamboo',
-			'linen'        => 'Vải Linen',
-			'dui'          => 'Vải Đũi',
-			'cotton'       => 'Vải Cotton',
-			'jean'         => 'Vải Jean',
-			'denim'        => 'Vải Denim',
-			'kaki'         => 'Vải Kaki',
-			'vai-tho'      => 'Vải Thô',
-			'voan'         => 'Vải Voan',
-			'nhung'        => 'Vải Nhung',
-			'lua'          => 'Vải Lụa',
-			'len'          => 'Vải Len',
-		);
-		$found_fabrics = array();
-		foreach ( $fabric_map as $token => $label_vi ) {
-			if ( false !== strpos( $text_slug, '-' . $token . '-' ) ) {
-				$found_fabrics[] = $label_vi;
-				if ( count( $found_fabrics ) >= 2 ) {
-					break;
-				}
-			}
-		}
-		if ( ! empty( $found_fabrics ) ) {
-			$material = implode( ', ', array_unique( $found_fabrics ) );
-		}
+		$material    = nexxi_kids_schema_extract_materials_from_text( $text_source );
 	}
 
 	return array(

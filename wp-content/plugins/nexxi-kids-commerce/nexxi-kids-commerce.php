@@ -2,7 +2,7 @@
 /**
  * Plugin Name: NEXXI Kids Commerce
  * Description: Size recommendations, Pancake POS SKU & Variation Image Manager, Yoast SEO REST Bridge, Unlimited WC REST Variations Sync Bridge, Edge .htaccess Rules & Fast Well-Known 404 Guard, and NEXXI Kids service details for WooCommerce.
- * Version: 1.6.5
+ * Version: 1.6.6
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
@@ -53,15 +53,17 @@ if ( ! function_exists( 'nexxi_commerce_fast_well_known_404' ) ) {
 add_action( 'plugins_loaded', 'nexxi_commerce_fast_well_known_404', 0 );
 
 /**
- * Layer A — One-time .htaccess migration (nexxi_htaccess_edge_rules_v2):
+ * Layer A — One-time .htaccess migration (nexxi_htaccess_edge_rules_v3):
+ *  - Preserve HTTP_AUTHORIZATION header for WordPress/WooCommerce REST API Basic Auth
  *  - 1-hop canonical redirect http(s)://www.nexxi.vn & http://nexxi.vn -> https://nexxi.vn (excludes /.well-known/acme-challenge/)
+ *  - Direct static pass-through for physical /llms.txt & /robots.txt (with 1h LiteSpeed Edge cache)
  *  - Static webserver-level Fast 404 on missing /.well-known/* probes (< 30ms, zero PHP, preserves acme-challenge/)
  *  - LiteSpeed ForceType + Header Content-Type UTF-8 enforcement on /llms.txt
  *  - 5 HTTP Security Headers (HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, CSP frame-ancestors/upgrade-insecure-requests) & hide X-Powered-By
  */
 if ( ! function_exists( 'nexxi_ensure_htaccess_edge_rules' ) ) {
 	function nexxi_ensure_htaccess_edge_rules() {
-		if ( '1' === (string) get_option( 'nexxi_htaccess_edge_rules_v2', '0' ) ) {
+		if ( '1' === (string) get_option( 'nexxi_htaccess_edge_rules_v3', '0' ) ) {
 			return;
 		}
 		if ( ! defined( 'ABSPATH' ) ) {
@@ -76,7 +78,7 @@ if ( ! function_exists( 'nexxi_ensure_htaccess_edge_rules' ) ) {
 			return;
 		}
 
-		// Clean up legacy v1 block or any previous v2 block before inserting clean v2 rules.
+		// Clean up legacy v1/v2 blocks before inserting clean v3 rules.
 		$cleaned = preg_replace( '/# BEGIN NEXXI-FAST-WELL-KNOWN\b.*?# END NEXXI-FAST-WELL-KNOWN\s*/s', '', $content );
 		if ( is_string( $cleaned ) ) {
 			$content = $cleaned;
@@ -90,6 +92,10 @@ if ( ! function_exists( 'nexxi_ensure_htaccess_edge_rules' ) ) {
 			"\n",
 			array(
 				'# BEGIN NEXXI-EDGE-RULES',
+				'<IfModule mod_setenvif.c>',
+				'SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1',
+				'</IfModule>',
+				'',
 				'<IfModule mod_rewrite.c>',
 				'RewriteEngine On',
 				'',
@@ -98,6 +104,10 @@ if ( ! function_exists( 'nexxi_ensure_htaccess_edge_rules' ) ) {
 				'RewriteCond %{HTTPS} !=on [OR]',
 				'RewriteCond %{HTTP_HOST} ^www\.nexxi\.vn$ [NC]',
 				'RewriteRule ^(.*)$ https://nexxi.vn/$1 [R=301,L,NE]',
+				'',
+				'# Direct pass-through for physical llms.txt & robots.txt',
+				'RewriteCond %{REQUEST_FILENAME} -f',
+				'RewriteRule ^(?:llms\.txt|robots\.txt)$ - [L]',
 				'',
 				'# Fast 404 for unknown /.well-known/* probes (preserve acme-challenge & real files)',
 				'RewriteCond %{REQUEST_URI} ^/\.well-known/ [NC]',
@@ -113,6 +123,13 @@ if ( ! function_exists( 'nexxi_ensure_htaccess_edge_rules' ) ) {
 				'Header set Content-Type "text/plain; charset=utf-8"',
 				'</IfModule>',
 				'</Files>',
+				'',
+				'<FilesMatch "^(llms|robots)\.txt$">',
+				'<IfModule mod_headers.c>',
+				'Header set Cache-Control "public, max-age=3600"',
+				'Header set X-LiteSpeed-Cache-Control "public,max-age=3600"',
+				'</IfModule>',
+				'</FilesMatch>',
 				'',
 				'<IfModule mod_headers.c>',
 				'Header always unset X-Powered-By',
@@ -135,6 +152,7 @@ if ( ! function_exists( 'nexxi_ensure_htaccess_edge_rules' ) ) {
 		}
 		$written = @file_put_contents( $htaccess, $updated, LOCK_EX ); // phpcs:ignore WordPress.WP.AlternativeFunctions,WordPress.PHP.NoSilencedErrors.Discouraged
 		if ( false !== $written ) {
+			update_option( 'nexxi_htaccess_edge_rules_v3', '1', false );
 			update_option( 'nexxi_htaccess_edge_rules_v2', '1', false );
 			update_option( 'nexxi_htaccess_well_known_v1', '1', false );
 		}
@@ -165,7 +183,7 @@ add_action(
 );
 
 final class Nexxi_Kids_Commerce {
-	const VERSION = '1.6.5';
+	const VERSION = '1.6.6';
 
 	public function __construct() {
 		add_action( 'wp_enqueue_scripts', array( $this, 'assets' ) );

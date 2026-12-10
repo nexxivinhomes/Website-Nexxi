@@ -69,12 +69,54 @@ function nexxi_seo_trim_chars( $text, $max_len, $ellipsis = '' ) {
 	if ( mb_strlen( $text, 'UTF-8' ) <= (int) $max_len ) {
 		return $text;
 	}
-	$cut     = mb_substr( $text, 0, $max, 'UTF-8' );
+	$cut = mb_substr( $text, 0, $max, 'UTF-8' );
+
+	// Ưu tiên ngắt tại ranh giới câu / mệnh đề rõ nghĩa nếu nằm trong vùng >= 65% độ dài tối đa.
+	$min_clause = (int) floor( $max * 0.65 );
+	if ( $max >= 45 && preg_match_all( '/(?:[.!?;]\s+|\s+[–—|]\s+|,\s+)/u', $cut, $cm, PREG_OFFSET_CAPTURE ) ) {
+		$best_clause = '';
+		foreach ( $cm[0] as $match ) {
+			$byte_pos = (int) $match[1];
+			$prefix   = trim( substr( $cut, 0, $byte_pos ) );
+			$plen     = mb_strlen( $prefix, 'UTF-8' );
+			if ( $plen >= $min_clause && $plen <= $max ) {
+				$best_clause = $prefix;
+			}
+		}
+		if ( '' !== $best_clause ) {
+			$cut = rtrim( $best_clause, " \t\n\r\0\x0B,;:-–—|+•/(" );
+			return $cut . $ellipsis;
+		}
+	}
+
 	$last_sp = mb_strrpos( $cut, ' ', 0, 'UTF-8' );
 	if ( false !== $last_sp && $last_sp >= (int) floor( $max * 0.55 ) ) {
 		$cut = mb_substr( $cut, 0, $last_sp, 'UTF-8' );
 	}
 	$cut = rtrim( $cut, " \t\n\r\0\x0B,;:-–—|+•/(" );
+
+	// Gỡ từ nối / nửa đầu từ ghép tiếng Việt bị treo lơ lửng ở cuối chuỗi (VD: "đường may tỉ", "Vải Dù Và", "Kèm Phụ").
+	$dangling = array(
+		'và', 'với', 'cùng', 'cho', 'của', 'từ', 'đến', 'tại', 'trong', 'ngoài',
+		'trên', 'dưới', 'khi', 'để', 'mà', 'như', 'hoặc', 'hay', 'vì', 'do', 'nên',
+		'bởi', 'về', 'theo', 'bằng', 'các', 'những', 'một', 'mỗi', 'rất', 'siêu',
+		'cực', 'tỉ', 'phụ', 'làm', 'kèm', 'phối', 'in', 'có', 'là', 'được', 'không',
+		'chưa', 'đang', 'sẽ', 'đã', 'giúp', 'mang', 'bền', 'khỏe', 'họa', 'mát', 'da',
+	);
+	$min_keep = (int) floor( $max * 0.55 );
+	for ( $guard = 0; $guard < 3; $guard++ ) {
+		$sp_pos = mb_strrpos( $cut, ' ', 0, 'UTF-8' );
+		if ( false === $sp_pos || $sp_pos < $min_keep ) {
+			break;
+		}
+		$tail_word = mb_strtolower( trim( mb_substr( $cut, $sp_pos + 1, null, 'UTF-8' ), " \t\n\r\0\x0B.,;:-–—|+•/()" ), 'UTF-8' );
+		if ( in_array( $tail_word, $dangling, true ) ) {
+			$cut = rtrim( mb_substr( $cut, 0, $sp_pos, 'UTF-8' ), " \t\n\r\0\x0B,;:-–—|+•/(" );
+		} else {
+			break;
+		}
+	}
+
 	return $cut . $ellipsis;
 }
 
@@ -103,7 +145,7 @@ function nexxi_seo_format_term_name( $name ) {
  * @return string
  */
 function nexxi_seo_default_og_image() {
-	return get_template_directory_uri() . '/assets/stitch/images/lookbook-dam-vay.jpg';
+	return get_template_directory_uri() . '/assets/stitch/images/lookbook-dam-vay.webp';
 }
 
 /**
@@ -183,6 +225,12 @@ function nexxi_seo_cannibalizing_product_tag_slugs() {
 		'bo-pijama-be-gai',
 		'phu-kien-qua-tang',
 		'nexxi-kids',
+		'ao-tre-em',
+		'vai-dui',
+		'vai-kaki',
+		'cotton',
+		'cotton-thoang-mat',
+		'do-du-tiec-cho-be',
 	);
 }
 
@@ -313,154 +361,269 @@ function nexxi_seo_llms_legacy_pos_map() {
 }
 
 /**
- * Làm sạch tức thì file vật lý ABSPATH . 'llms.txt' trên ổ đĩa (do LiteSpeed phục vụ trực tiếp file tĩnh):
- * - Gỡ bỏ các dòng rác/tiện ích (/gio-hang/, /thanh-toan/, /hello-world/...).
- * - Thay thế toàn bộ URL mã lô POS cũ (/san-pham/2503-8...) bằng permalink chuẩn hiện hành (0 redirect 301).
- * - Bổ sung dòng tóm tắt chuẩn llmstxt.org (> ...) ngay dưới tiêu đề H1 và chuẩn hóa tên danh mục IN HOA.
+ * Xây dựng nội dung /llms.txt chuẩn mực UTF-8 (100% URL sống 200 OK từ DB publish,
+ * sạch pháp lý VN & đồng bộ đủ 6 ưu đãi chính thức, chấm dứt bản lỗi cũ Yoast v28.7).
  *
- * @param bool $schedule_yoast_rebuild Có đặt lịch cron Yoast tái tạo llms.txt hay không (tránh lặp vô hạn trong hook cron).
+ * @return string
  */
-function nexxi_seo_sanitize_physical_llms_txt( $schedule_yoast_rebuild = true ) {
-	global $wpdb;
+function nexxi_seo_build_authoritative_llms_txt() {
+	$home_url = function_exists( 'home_url' ) ? rtrim( (string) home_url( '/' ), '/' ) : 'https://nexxi.vn';
+	$shop_url = function_exists( 'wc_get_page_permalink' ) ? (string) wc_get_page_permalink( 'shop' ) : ( $home_url . '/cua-hang/' );
+	if ( '' === $shop_url ) {
+		$shop_url = $home_url . '/cua-hang/';
+	}
 
-	if ( defined( 'ABSPATH' ) ) {
-		$llms_file = ABSPATH . 'llms.txt';
-		if ( is_file( $llms_file ) && is_writable( $llms_file ) ) {
-			$raw = (string) @file_get_contents( $llms_file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-			if ( '' !== $raw ) {
-				if ( 0 === strpos( $raw, "\xEF\xBB\xBF" ) ) {
-					$raw = substr( $raw, 3 );
-				}
-				$blocked_tokens = array(
-					'/hello-world/',
-					'/sample-page/',
-					'/gio-hang/',
-					'/thanh-toan/',
-					'/tai-khoan/',
-					'/yeu-thich/',
-					'/uncategorized/',
-					'/chua-phan-loai/',
-					'/author/',
-				);
-				$pos_map        = nexxi_seo_llms_legacy_pos_map();
-				$has_blockquote = (bool) preg_match( '/^>\s+\S+/m', $raw );
-				$summary_quote  = '> Thương hiệu thời trang trẻ em thiết kế Hàn Quốc NEXXI Kids (12–45kg): chuyên đầm bé gái, chân váy, set phối và đồ bộ bé trai mềm mát. Website thương mại điện tử bán lẻ & bán sỉ toàn quốc dành cho phụ huynh, người giám hộ và đại lý từ đủ 18 tuổi trở lên; miễn phí vận chuyển & hỗ trợ đổi hàng 15 ngày.';
-				$kept_lines     = array();
-				$inserted_quote = false;
+	$lines   = array();
+	$lines[] = '# NEXXI Kids Fashion';
+	$lines[] = '';
+	$lines[] = '> Thương hiệu thời trang trẻ em thiết kế nội địa Việt Nam mang cảm hứng Hàn Quốc tại ' . $home_url . ' (dải size tiêu chuẩn 1–16 từ 8–55kg, chủ lực 12–45kg và có dòng size đại tùy mẫu): đầm bé gái, chân váy, set phối, áo polo và đồ bộ bé trai chất vải mềm thoáng. Ưu đãi chính thức trên website: Giảm giá 40%, Freeship cho toàn bộ đơn hàng, Đổi trả trong vòng 15 ngày, Mua 2 sản phẩm giảm thêm 5%, Mua 3 sản phẩm giảm thêm 7%, Mua 4 sản phẩm giảm thêm 10%.';
+	$lines[] = '';
 
-				foreach ( (array) preg_split( '/\R/u', $raw ) as $line ) {
-					$drop = false;
-					foreach ( $blocked_tokens as $token ) {
-						if ( false !== stripos( $line, $token ) ) {
-							$drop = true;
-							break;
-						}
-					}
-					if ( $drop ) {
-						continue;
-					}
+	// 1. Trang Chính & Chính Sách (8 trang sống).
+	$lines[] = '## Trang Chính & Chính Sách';
+	$lines[] = '- [Trang chủ NEXXI Kids Fashion](' . $home_url . '/): Bộ sưu tập thời trang trẻ em thiết kế và bảng quy đổi size theo cân nặng – chiều cao.';
+	$lines[] = '- [Cửa Hàng NEXXI Kids](' . trailingslashit( $shop_url ) . '): Toàn bộ danh mục quần áo bé gái và bé trai thiết kế đang mở bán.';
 
-					$line = str_ireplace( 'Phong cách khác, giá trị khác', NEXXI_SEO_HOME_DESC, $line );
-
-					// Thay mọi dòng link sản phẩm chứa slug cũ / mã POS bằng tiêu đề sạch + permalink 200 OK hiện tại.
-					if ( preg_match( '/^(\s*-\s*)\[([^\]]+)\]\((https?:\/\/[^)\s]+\/san-pham\/([^\/)\s]+)\/?)\)(.*)$/u', $line, $pm ) ) {
-						$prefix   = $pm[1];
-						$lbl      = str_replace( '\\.', '.', $pm[2] );
-						$old_slug = sanitize_title( strtolower( trim( $pm[4] ) ) );
-						$tail     = $pm[5];
-						$new_url  = '';
-						$new_lbl  = nexxi_seo_clean_product_title( $lbl );
-
-						$prod_obj = get_page_by_path( $old_slug, OBJECT, 'product' );
-						if ( ! ( $prod_obj instanceof WP_Post ) || 'publish' !== $prod_obj->post_status ) {
-							// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-							$mapped_pid = (int) $wpdb->get_var(
-								$wpdb->prepare(
-									"SELECT p.ID FROM {$wpdb->postmeta} pm
-									 INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
-									 WHERE pm.meta_key = '_wp_old_slug' AND pm.meta_value = %s
-									   AND p.post_type = 'product' AND p.post_status = 'publish'
-									 LIMIT 1",
-									$old_slug
-								)
-							);
-							if ( $mapped_pid > 0 ) {
-								$prod_obj = get_post( $mapped_pid );
-							}
-						}
-
-						if ( $prod_obj instanceof WP_Post && 'publish' === $prod_obj->post_status ) {
-							$new_url = (string) get_permalink( $prod_obj->ID );
-							$new_lbl = nexxi_seo_clean_product_title( $prod_obj->post_title );
-						} elseif ( isset( $pos_map[ $old_slug ] ) ) {
-							$new_url = $pos_map[ $old_slug ]['url'];
-							$new_lbl = $pos_map[ $old_slug ]['title'];
-						}
-
-						if ( '' !== $new_url ) {
-							$line = $prefix . '[' . $new_lbl . '](' . $new_url . ')' . $tail;
-						}
-					} elseif ( preg_match( '/^(\s*-\s*)\[([^\]]+)\]\((https?:\/\/[^)\s]+\/danh-muc-san-pham\/[^)\s]+)\)(.*)$/u', $line, $cm ) ) {
-						$nice_cat = nexxi_seo_format_term_name( $cm[2] );
-						if ( '' !== $nice_cat ) {
-							$line = $cm[1] . '[' . $nice_cat . '](' . $cm[3] . ')' . $cm[4];
-						}
-					}
-
-					$kept_lines[] = $line;
-
-					if ( ! $has_blockquote && ! $inserted_quote && 0 === strpos( ltrim( $line ), '# ' ) ) {
-						$kept_lines[]   = '';
-						$kept_lines[]   = $summary_quote;
-						$inserted_quote = true;
-					}
-				}
-
-				$cleaned = implode( "\n", $kept_lines );
-				$cleaned = (string) preg_replace( "/\n{3,}/", "\n\n", $cleaned );
-				$cleaned = rtrim( $cleaned ) . "\n";
-				@file_put_contents( $llms_file, $cleaned ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-			}
+	$static_pages = array(
+		'gioi-thieu'         => array( 'Giới Thiệu NEXXI Kids', 'Thông tin thương hiệu, tiêu chuẩn thiết kế và chương trình thành viên NEXXI Club.' ),
+		'doi-tra'            => array( 'Chính Sách Đổi Hàng 15 Ngày', 'Điều kiện, chi phí minh bạch và quy trình đổi size/đổi mẫu trong vòng 15 ngày.' ),
+		'van-chuyen'         => array( 'Chính Sách Vận Chuyển', 'Miễn phí vận chuyển (Freeship) cho toàn bộ đơn hàng trên toàn quốc, hỗ trợ đồng kiểm COD.' ),
+		'lien-he'            => array( 'Liên Hệ Với NEXXI', 'Hotline/Zalo tư vấn size 0942 958 091 (8h00–17h00 hằng ngày).' ),
+		'chinh-sach-bao-mat' => array( 'Chính Sách Bảo Mật', 'Cam kết bảo vệ dữ liệu khách hàng theo Nghị định 13/2023/NĐ-CP.' ),
+		'dieu-khoan-su-dung' => array( 'Điều Khoản Sử Dụng', 'Quy định giao dịch trực tuyến minh bạch trên nexxi.vn.' ),
+	);
+	foreach ( $static_pages as $slug => $meta ) {
+		$page_obj = function_exists( 'get_page_by_path' ) ? get_page_by_path( $slug, OBJECT, 'page' ) : null;
+		if ( $page_obj instanceof WP_Post && 'publish' === $page_obj->post_status ) {
+			$url     = (string) get_permalink( $page_obj->ID );
+			$lines[] = '- [' . $meta[0] . '](' . $url . '): ' . $meta[1];
+		} elseif ( ! function_exists( 'get_page_by_path' ) ) {
+			$lines[] = '- [' . $meta[0] . '](' . $home_url . '/' . $slug . '/): ' . $meta[1];
 		}
 	}
 
-	if ( $schedule_yoast_rebuild ) {
-		foreach ( array( 'wpseo_llms_txt_population', 'wpseo_populate_llms_txt' ) as $llms_hook ) {
-			if ( has_action( $llms_hook ) && ! wp_next_scheduled( $llms_hook ) ) {
-				wp_schedule_single_event( time() + 10, $llms_hook );
+	// 2. Danh Mục Sản Phẩm Sống (từ DB product_cat count > 0, loại trừ danh mục rỗng/ẩn).
+	$lines[]  = '';
+	$lines[]  = '## Danh Mục Sản Phẩm Sống';
+	$cat_desc = array(
+		'trang-phuc-be-gai'             => array( 'Trang Phục Bé Gái', 'Tổng hợp váy đầm, chân váy, áo kiểu và đồ bộ bé gái.' ),
+		'vay-dam'                       => array( 'Váy Đầm Bé Gái', 'Đầm thiết kế mặc đi học, dạo phố và dự tiệc.' ),
+		'bo-quan-ao'                    => array( 'Bộ Quần Áo Bé Gái', 'Set đồ và bộ quần áo phối sẵn tiện lợi cho bé gái.' ),
+		'chan-vay-trang-phuc-be-gai'    => array( 'Chân Váy Bé Gái', 'Chân váy xếp ly, chân váy caro và set chân váy cho bé gái.' ),
+		'quan-trang-phuc-be-gai'        => array( 'Quần Bé Gái', 'Quần dài ống suông, quần jean và quần mặc đi học cho bé gái.' ),
+		'trang-phuc-be-trai'            => array( 'Trang Phục Bé Trai', 'Tổng hợp áo polo, áo phông, quần short và đồ bộ bé trai.' ),
+		'bo-quan-ao-trang-phuc-be-trai' => array( 'Bộ Quần Áo Bé Trai', 'Đồ bộ thun cotton thoáng mát, có các mẫu size đại cho bé trai.' ),
+		'ao-polo'                       => array( 'Áo Polo Bé Trai', 'Áo thun cổ bẻ lịch sự mặc đi học và đi chơi.' ),
+		'quan-dui'                      => array( 'Quần Đùi Bé Trai', 'Quần short kaki, quần lửng co giãn thoải mái cho bé vận động.' ),
+	);
+	$blocked_cat_slugs = array( 'chua-phan-loai', 'uncategorized', 'hang-tang', 'hop-qua' );
+	$cat_lines         = array();
+
+	if ( function_exists( 'taxonomy_exists' ) && taxonomy_exists( 'product_cat' ) && function_exists( 'get_terms' ) ) {
+		$excluded_tids = function_exists( 'nexxi_seo_excluded_term_ids' ) ? nexxi_seo_excluded_term_ids() : array();
+		$live_terms    = get_terms(
+			array(
+				'taxonomy'   => 'product_cat',
+				'hide_empty' => true,
+				'exclude'    => $excluded_tids,
+				'orderby'    => 'count',
+				'order'      => 'DESC',
+			)
+		);
+		if ( is_array( $live_terms ) && ! is_wp_error( $live_terms ) ) {
+			$by_slug = array();
+			foreach ( $live_terms as $term ) {
+				if ( ! ( $term instanceof WP_Term ) || (int) $term->count <= 0 ) {
+					continue;
+				}
+				if ( in_array( $term->slug, $blocked_cat_slugs, true ) ) {
+					continue;
+				}
+				$by_slug[ $term->slug ] = $term;
+			}
+			// Xuất trước 9 danh mục trọng tâm theo thứ tự ưu tiên, sau đó các danh mục sống còn lại (tối đa 20 mục).
+			$ordered_slugs = array_values( array_unique( array_merge( array_keys( $cat_desc ), array_keys( $by_slug ) ) ) );
+			foreach ( $ordered_slugs as $c_slug ) {
+				if ( ! isset( $by_slug[ $c_slug ] ) || count( $cat_lines ) >= 20 ) {
+					continue;
+				}
+				$term = $by_slug[ $c_slug ];
+				$link = get_term_link( $term );
+				if ( is_wp_error( $link ) || ! is_string( $link ) || '' === $link ) {
+					continue;
+				}
+				if ( isset( $cat_desc[ $c_slug ] ) ) {
+					$cat_lines[] = '- [' . $cat_desc[ $c_slug ][0] . '](' . $link . '): ' . $cat_desc[ $c_slug ][1];
+				} else {
+					$label = nexxi_seo_format_term_name( $term->name );
+					if ( '' !== $label ) {
+						$cat_lines[] = '- [' . $label . '](' . $link . '): Danh mục ' . mb_strtolower( $label, 'UTF-8' ) . ' thiết kế NEXXI Kids.';
+					}
+				}
 			}
 		}
 	}
+	if ( empty( $cat_lines ) ) {
+		$fallback_paths = array(
+			'trang-phuc-be-gai'             => '/danh-muc-san-pham/trang-phuc-be-gai/',
+			'vay-dam'                       => '/danh-muc-san-pham/trang-phuc-be-gai/vay-dam/',
+			'bo-quan-ao'                    => '/danh-muc-san-pham/trang-phuc-be-gai/bo-quan-ao/',
+			'chan-vay-trang-phuc-be-gai'    => '/danh-muc-san-pham/trang-phuc-be-gai/chan-vay-trang-phuc-be-gai/',
+			'quan-trang-phuc-be-gai'        => '/danh-muc-san-pham/trang-phuc-be-gai/quan-trang-phuc-be-gai/',
+			'trang-phuc-be-trai'            => '/danh-muc-san-pham/trang-phuc-be-trai/',
+			'bo-quan-ao-trang-phuc-be-trai' => '/danh-muc-san-pham/trang-phuc-be-trai/bo-quan-ao-trang-phuc-be-trai/',
+			'ao-polo'                       => '/danh-muc-san-pham/trang-phuc-be-trai/ao-polo/',
+			'quan-dui'                      => '/danh-muc-san-pham/trang-phuc-be-trai/quan-dui/',
+		);
+		foreach ( $cat_desc as $c_slug => $meta ) {
+			$cat_lines[] = '- [' . $meta[0] . '](' . $home_url . $fallback_paths[ $c_slug ] . '): ' . $meta[1];
+		}
+	}
+	$lines = array_merge( $lines, $cat_lines );
+
+	// 3. Cẩm Nang Chọn Đồ Cho Bé (Chuyên mục + Bài Pillar + 8 bài Blog gần đây đang publish).
+	$lines[] = '';
+	$lines[] = '## Cẩm Nang Chọn Đồ Cho Bé';
+
+	$guide_cat_url = $home_url . '/category/cam-nang-chon-do-cho-be/';
+	if ( function_exists( 'get_category_by_slug' ) ) {
+		$gcat = get_category_by_slug( 'cam-nang-chon-do-cho-be' );
+		if ( $gcat instanceof WP_Term ) {
+			$glink = get_category_link( (int) $gcat->term_id );
+			if ( is_string( $glink ) && '' !== $glink ) {
+				$guide_cat_url = $glink;
+			}
+		}
+	}
+	$lines[] = '- [Chuyên mục Cẩm Nang Chọn Đồ Cho Bé](' . $guide_cat_url . '): Tuyển tập bài viết hướng dẫn chọn size, chất vải và phối đồ từ Ban Biên Tập Thiết Kế NEXXI Kids.';
+
+	$pillar_id   = 0;
+	$blog_lines  = array();
+	$pillar_slug = 'cach-chon-quan-ao-tre-em-mem-mat-chuan-size-12-50kg';
+	if ( function_exists( 'get_page_by_path' ) ) {
+		$pillar = get_page_by_path( $pillar_slug, OBJECT, 'post' );
+		if ( $pillar instanceof WP_Post && 'publish' === $pillar->post_status ) {
+			$pillar_id    = (int) $pillar->ID;
+			$blog_lines[] = '- [Cách Chọn Quần Áo Trẻ Em Mềm Mát, Chuẩn Size 12–50kg](' . (string) get_permalink( $pillar_id ) . '): Cẩm nang trụ cột tra bảng kích cỡ theo cân nặng – chiều cao và chọn vải thoáng khí.';
+		}
+	}
+	if ( function_exists( 'get_posts' ) ) {
+		$recent_posts = get_posts(
+			array(
+				'post_type'      => 'post',
+				'post_status'    => 'publish',
+				'posts_per_page' => 8,
+				'orderby'        => 'date',
+				'order'          => 'DESC',
+				'post__not_in'   => $pillar_id > 0 ? array( $pillar_id ) : array(),
+			)
+		);
+		if ( is_array( $recent_posts ) ) {
+			foreach ( $recent_posts as $bp ) {
+				if ( ! ( $bp instanceof WP_Post ) || 'hello-world' === $bp->post_name ) {
+					continue;
+				}
+				$b_title = nexxi_seo_clean_product_title( $bp->post_title );
+				$b_url   = (string) get_permalink( $bp->ID );
+				if ( '' !== $b_title && '' !== $b_url ) {
+					$blog_lines[] = '- [' . $b_title . '](' . $b_url . ')';
+				}
+			}
+		}
+	}
+	if ( empty( $blog_lines ) ) {
+		$blog_lines[] = '- [Cách Chọn Quần Áo Trẻ Em Mềm Mát, Chuẩn Size 12–50kg](' . $home_url . '/' . $pillar_slug . '/): Cẩm nang trụ cột tra bảng kích cỡ theo cân nặng – chiều cao và chọn vải thoáng khí.';
+		$blog_lines[] = '- [Bí Quyết Chọn Quần Áo Thấm Mồ Hôi Lưng Thoáng Mát Cho Bé](' . $home_url . '/bi-quyet-chon-quan-ao-tham-mo-hoi-lung-thoang-mat-cho-be/): Kinh nghiệm chọn vải cotton, đũi, tole thoáng nhẹ mùa nắng.';
+		$blog_lines[] = '- [Bảng Size Quần Áo Bé Cao Gầy Đủ Chiều Dài Không Rộng Eo](' . $home_url . '/bang-size-quan-ao-be-cao-gay-du-chieu-dai-khong-rong-eo/): Mẹo chọn phom dáng vừa vặn cho bé vóc dáng cao mảnh.';
+	}
+	$lines = array_merge( $lines, $blog_lines );
+
+	// 4. Optional.
+	$lines[] = '';
+	$lines[] = '## Optional';
+	$lines[] = '- [XML Sitemap Index](' . $home_url . '/sitemap_index.xml): Bản đồ đầy đủ các trang, sản phẩm, danh mục sống và bài viết trên nexxi.vn.';
+	$lines[] = '- [WooCommerce Store API (Public Read-Only)](' . $home_url . '/wp-json/wc/store/v1/products): Dữ liệu JSON danh mục sản phẩm công khai (chỉ đọc).';
+
+	return implode( "\n", $lines ) . "\n";
 }
 
-// Hậu xử lý tự động mỗi khi cron Yoast SEO tái tạo xong llms.txt và tự động làm mới khi nâng phiên bản theme.
-add_action(
-	'wpseo_llms_txt_population',
-	static function () {
-		nexxi_seo_sanitize_physical_llms_txt( false );
-	},
-	999
-);
-add_action(
-	'wpseo_populate_llms_txt',
-	static function () {
-		nexxi_seo_sanitize_physical_llms_txt( false );
-	},
-	999
-);
+/**
+ * Ghi bản /llms.txt chuẩn sạch trực tiếp ra ABSPATH . 'llms.txt' và tắt cờ enable_llms_txt của Yoast
+ * để ngăn Yoast cron v28.7 ghi đè ngược bản cũ chứa link 404/301.
+ *
+ * @return bool True nếu ghi tệp thành công.
+ */
+function nexxi_seo_write_authoritative_llms_txt() {
+	if ( function_exists( 'get_option' ) && function_exists( 'update_option' ) ) {
+		$wpseo = get_option( 'wpseo' );
+		if ( is_array( $wpseo ) && ! empty( $wpseo['enable_llms_txt'] ) ) {
+			$wpseo['enable_llms_txt'] = false;
+			update_option( 'wpseo', $wpseo );
+		}
+	}
+	if ( ! defined( 'ABSPATH' ) ) {
+		return false;
+	}
+	$content   = nexxi_seo_build_authoritative_llms_txt();
+	$llms_file = ABSPATH . 'llms.txt';
+	$dir       = dirname( $llms_file );
+	if ( ( is_file( $llms_file ) && ! is_writable( $llms_file ) ) || ( ! is_file( $llms_file ) && ! is_writable( $dir ) ) ) {
+		return false;
+	}
+	$written = @file_put_contents( $llms_file, $content, LOCK_EX ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+	return false !== $written;
+}
+
+/**
+ * Tương thích ngược cho mọi hàm gọi cũ: ghi lại bản /llms.txt chuẩn sạch từ dữ liệu publish thực tế.
+ *
+ * @param bool $schedule_yoast_rebuild Giữ tham số tương thích (không lên lịch cron Yoast ghi đè nữa).
+ */
+function nexxi_seo_sanitize_physical_llms_txt( $schedule_yoast_rebuild = false ) {
+	unset( $schedule_yoast_rebuild );
+	nexxi_seo_write_authoritative_llms_txt();
+}
+
+// Hậu xử lý tự động (priority 9999) nếu bất kỳ hook Yoast SEO nào cố tái tạo llms.txt & tự động làm mới khi nâng phiên bản theme.
+add_action( 'wpseo_llms_txt_population', 'nexxi_seo_write_authoritative_llms_txt', 9999 );
+add_action( 'wpseo_populate_llms_txt', 'nexxi_seo_write_authoritative_llms_txt', 9999 );
 add_action(
 	'init',
 	static function () {
 		if ( ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 			return;
 		}
-		$target_ver = defined( 'NEXXI_KIDS_VERSION' ) ? NEXXI_KIDS_VERSION : '1.0.4';
+		$target_ver = defined( 'NEXXI_KIDS_VERSION' ) ? NEXXI_KIDS_VERSION : '1.1.17';
 		if ( get_option( 'nexxi_seo_llms_refreshed_ver' ) !== $target_ver ) {
 			update_option( 'nexxi_seo_llms_refreshed_ver', $target_ver, true );
-			nexxi_seo_sanitize_physical_llms_txt( true );
+			nexxi_seo_write_authoritative_llms_txt();
 		}
 	},
 	25
+);
+
+// Fallback trực tiếp qua template_redirect nếu tệp vật lý ABSPATH . 'llms.txt' không ghi được hoặc request đi vào PHP.
+add_action(
+	'template_redirect',
+	static function () {
+		if ( is_admin() || empty( $_SERVER['REQUEST_URI'] ) ) {
+			return;
+		}
+		$req_path = rawurldecode( (string) wp_parse_url( (string) wp_unslash( $_SERVER['REQUEST_URI'] ), PHP_URL_PATH ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		if ( ! preg_match( '#^/llms\.txt$#i', $req_path ) ) {
+			return;
+		}
+		$content = nexxi_seo_build_authoritative_llms_txt();
+		if ( ! headers_sent() ) {
+			status_header( 200 );
+			header( 'Content-Type: text/plain; charset=utf-8' );
+			header( 'Cache-Control: public, max-age=3600' );
+			header( 'X-LiteSpeed-Cache-Control: public,max-age=3600' );
+		}
+		echo $content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		exit;
+	},
+	0
 );
 
 /**
@@ -992,6 +1155,10 @@ function nexxi_seo_map_empty_legacy_cat_url( $legacy_slug ) {
 		'ao-thun-sat-nach'         => array( 'ao-phong', 'ao-phong-trang-phuc-be-trai', 'trang-phuc-be-gai' ),
 		'ao-kieu'                  => array( 'ao-phong', 'trang-phuc-be-gai' ),
 		'ao-kieu-sat-nach-ngan-tay' => array( 'ao-phong', 'trang-phuc-be-gai' ),
+		'chua-phan-loai'           => array( 'cua-hang' ),
+		'hang-tang'                => array( 'goi-qua' ),
+		'hop-qua'                  => array( 'goi-qua' ),
+		'quan-bo-trang-phuc-be-gai' => array( 'quan-bo', 'quan-trang-phuc-be-gai', 'trang-phuc-be-gai' ),
 	);
 	if ( ! isset( $map[ $slug ] ) ) {
 		return '';
@@ -1105,9 +1272,13 @@ add_action(
 			exit;
 		}
 
-		// 2b. Chuyển hướng 301 chuẩn 1 hop cho đường dẫn cũ của bài blog y khoa đã chuẩn hóa slug.
+		// 2b. Chuyển hướng 301 chuẩn 1 hop cho đường dẫn cũ của bài blog y khoa & SP #192 đã chuẩn hóa slug sạch pháp lý.
 		if ( '/bi-quyet-lua-quan-ao-tham-mo-hoi-lung-ngua-rom-say' === $norm_path ) {
 			wp_safe_redirect( home_url( '/bi-quyet-chon-quan-ao-tham-mo-hoi-lung-thoang-mat-cho-be/' ), 301 );
+			exit;
+		}
+		if ( '/san-pham/ao-so-mi-be-trai-nexxi-so-mi-ngan-tay-kate-cotton-han-100-in-logo-costume-form-rong-thoi-trang' === $norm_path ) {
+			wp_safe_redirect( home_url( '/san-pham/ao-so-mi-be-trai-nexxi-ngan-tay-kate-han-in-logo-costume-form-rong/' ), 301 );
 			exit;
 		}
 
@@ -1563,23 +1734,66 @@ add_filter(
 	2
 );
 
-// Ngăn post-sitemap.xml chèn trùng URL Trang chủ vào đầu danh sách (chỉ giữ Trang chủ ở page-sitemap.xml).
+/**
+ * Lấy mốc <lastmod> gần nhất toàn site (ISO 8601 UTC) từ wp_posts (publish: product|post|page)
+ * để cấp <lastmod> chuẩn cho Trang chủ `/` trong page-sitemap.xml.
+ *
+ * @return string
+ */
+function nexxi_seo_get_site_latest_lastmod_iso() {
+	static $cached = null;
+	if ( null !== $cached ) {
+		return $cached;
+	}
+	global $wpdb;
+	$cached = '';
+	if ( $wpdb instanceof wpdb ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$latest_gmt = (string) $wpdb->get_var(
+			"SELECT MAX(post_modified_gmt) FROM {$wpdb->posts}
+			 WHERE post_status = 'publish' AND post_type IN ('product','post','page')"
+		);
+		if ( '' !== $latest_gmt && '0000-00-00 00:00:00' !== $latest_gmt ) {
+			$ts = strtotime( $latest_gmt . ' UTC' );
+			if ( $ts ) {
+				$cached = gmdate( 'c', $ts );
+			}
+		}
+	}
+	return $cached;
+}
+
+// Ngăn post-sitemap.xml chèn trùng URL Trang chủ & bổ sung <lastmod> cho Trang chủ `/` trong page-sitemap.xml.
 add_filter(
 	'wpseo_sitemap_post_type_first_links',
 	static function ( $links, $post_type ) {
-		if ( 'post' !== $post_type || ! is_array( $links ) ) {
+		if ( ! is_array( $links ) ) {
 			return $links;
 		}
 		$home = trailingslashit( home_url( '/' ) );
-		return array_values(
-			array_filter(
-				$links,
-				static function ( $link ) use ( $home ) {
+		if ( 'post' === $post_type ) {
+			return array_values(
+				array_filter(
+					$links,
+					static function ( $link ) use ( $home ) {
+						$loc = isset( $link['loc'] ) ? trailingslashit( (string) $link['loc'] ) : '';
+						return '' !== $loc && $loc !== $home;
+					}
+				)
+			);
+		}
+		if ( 'page' === $post_type ) {
+			$latest_mod = nexxi_seo_get_site_latest_lastmod_iso();
+			if ( '' !== $latest_mod ) {
+				foreach ( $links as $idx => $link ) {
 					$loc = isset( $link['loc'] ) ? trailingslashit( (string) $link['loc'] ) : '';
-					return '' !== $loc && $loc !== $home;
+					if ( $loc === $home && empty( $link['mod'] ) ) {
+						$links[ $idx ]['mod'] = $latest_mod;
+					}
 				}
-			)
-		);
+			}
+		}
+		return $links;
 	},
 	99,
 	2
@@ -1604,16 +1818,9 @@ add_filter(
 				return false;
 			}
 			if ( empty( $entry['mod'] ) ) {
-				global $wpdb;
-				$latest_gmt = (string) $wpdb->get_var(
-					"SELECT MAX(post_modified_gmt) FROM {$wpdb->posts}
-					 WHERE post_status = 'publish' AND post_type IN ('product','post','page')"
-				); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-				if ( '' !== $latest_gmt && '0000-00-00 00:00:00' !== $latest_gmt ) {
-					$ts = strtotime( $latest_gmt . ' UTC' );
-					if ( $ts ) {
-						$entry['mod'] = gmdate( 'c', $ts );
-					}
+				$latest_iso = nexxi_seo_get_site_latest_lastmod_iso();
+				if ( '' !== $latest_iso ) {
+					$entry['mod'] = $latest_iso;
 				}
 			}
 		}
@@ -2051,6 +2258,80 @@ function nexxi_seo_static_page_meta( $slug ) {
 }
 
 /**
+ * Xây dựng <title> trọn nghĩa cho bài viết Blog (ưu tiên Yoast SEO Title trước khi fallback cắt post_title).
+ *
+ * @param int    $post_id       ID bài viết.
+ * @param string $fallback_raw  Tiêu đề H1 gốc (post_title).
+ * @param string $current_title Tiêu đề truyền qua filter wpseo_title / pre_get_document_title.
+ * @return string
+ */
+function nexxi_seo_build_post_title( $post_id, $fallback_raw = '', $current_title = '' ) {
+	$suffix = ' | NEXXI Kids';
+
+	// Ưu tiên 1: Đọc _yoast_wpseo_title đã biên tập trọn nghĩa.
+	if ( $post_id > 0 && function_exists( 'get_post_meta' ) ) {
+		$raw_yoast = (string) get_post_meta( $post_id, '_yoast_wpseo_title', true );
+		if ( '' !== trim( $raw_yoast ) ) {
+			$stripped_yoast = preg_replace( '/%%[^%]+%%/u', '', $raw_yoast );
+			$yoast_clean    = nexxi_seo_clean_product_title( (string) $stripped_yoast );
+			$yoast_clean    = nexxi_seo_normalize_return_policy_text( $yoast_clean );
+			$yoast_clean    = trim( $yoast_clean, " \t\n\r\0\x0B|-–—" );
+			$ylen           = mb_strlen( $yoast_clean, 'UTF-8' );
+			if ( $ylen >= 15 && $ylen <= 65 ) {
+				if ( false === stripos( $yoast_clean, 'nexxi' ) && $ylen <= 48 ) {
+					return $yoast_clean . $suffix;
+				}
+				return $yoast_clean;
+			}
+		}
+	}
+
+	$raw_title = '' !== $fallback_raw ? $fallback_raw : ( ( $post_id > 0 && function_exists( 'get_the_title' ) ) ? get_the_title( $post_id ) : '' );
+	$clean_raw = nexxi_seo_normalize_return_policy_text( nexxi_seo_clean_product_title( $raw_title ) );
+
+	// Ưu tiên 2: Giữ $current_title hợp lệ (20–65 ký tự, sạch template %% & 'Lưu trữ', không phải chuỗi cắt ngang thô).
+	if ( is_string( $current_title ) && '' !== trim( $current_title )
+		&& false === strpos( $current_title, '%%' )
+		&& false === stripos( $current_title, 'Lưu trữ' )
+	) {
+		$cur = nexxi_seo_normalize_return_policy_text( nexxi_seo_clean_product_title( $current_title ) );
+		$cl  = mb_strlen( $cur, 'UTF-8' );
+		$legacy_trunc = '' !== $clean_raw ? ( nexxi_seo_trim_chars( $clean_raw, 47 ) . $suffix ) : '';
+		if ( $cl >= 20 && $cl <= 65 && $cur !== $legacy_trunc ) {
+			return $cur;
+		}
+	}
+
+	// Ưu tiên 3: Fallback từ post_title trọn nghĩa (ưu tiên giữ trọn vẹn hoặc ngắt theo dấu câu 30–50 ký tự).
+	if ( '' !== $clean_raw ) {
+		if ( mb_strlen( $clean_raw . $suffix, 'UTF-8' ) <= 62 ) {
+			return $clean_raw . $suffix;
+		}
+		if ( mb_strlen( $clean_raw, 'UTF-8' ) <= 60 ) {
+			return $clean_raw;
+		}
+		if ( preg_match_all( '/\s*(?:[–—:|]|,\s+)/u', $clean_raw, $pm, PREG_OFFSET_CAPTURE ) ) {
+			$best_clause = '';
+			foreach ( $pm[0] as $m ) {
+				$prefix = trim( substr( $clean_raw, 0, (int) $m[1] ), " \t\n\r\0\x0B,;:-–—|" );
+				$plen   = mb_strlen( $prefix, 'UTF-8' );
+				if ( $plen >= 30 && $plen <= 50 ) {
+					$best_clause = $prefix;
+				}
+			}
+			if ( '' !== $best_clause ) {
+				return mb_strlen( $best_clause, 'UTF-8' ) <= 47
+					? ( $best_clause . $suffix )
+					: ( $best_clause . ' | NEXXI' );
+			}
+		}
+		return nexxi_seo_trim_chars( $clean_raw, 47 ) . $suffix;
+	}
+
+	return (string) $current_title;
+}
+
+/**
  * Xác định <title> chuẩn SEO (35–60 ký tự) cho trang hiện tại.
  *
  * @param string $current_title Tiêu đề hiện tại.
@@ -2104,9 +2385,9 @@ function nexxi_seo_resolve_title( $current_title = '' ) {
 	if ( is_singular( 'post' ) ) {
 		$post = get_queried_object();
 		if ( $post instanceof WP_Post ) {
-			$clean = nexxi_seo_clean_product_title( $post->post_title );
-			if ( '' !== $clean ) {
-				return nexxi_seo_trim_chars( $clean, 47 ) . ' | NEXXI Kids';
+			$built = nexxi_seo_build_post_title( (int) $post->ID, (string) $post->post_title, (string) $current_title );
+			if ( '' !== $built ) {
+				return $built;
 			}
 		}
 	}
@@ -2314,7 +2595,8 @@ function nexxi_seo_resolve_og_image( $current_img = '' ) {
 add_filter( 'wpseo_opengraph_image', 'nexxi_seo_resolve_og_image', 99 );
 add_filter( 'wpseo_twitter_image', 'nexxi_seo_resolve_og_image', 99 );
 
-// Đảm bảo Yoast SEO v14–v28 luôn nạp ảnh OG dự phòng đúng ngữ cảnh (bao gồm banner Bé Trai cho danh mục Bé Trai).
+// Đảm bảo Yoast SEO v14–v28 luôn nạp ảnh OG dự phòng đúng ngữ cảnh (bao gồm banner Bé Trai cho danh mục Bé Trai),
+// nhưng tuyệt đối không chèn ảnh fallback đứng trước ảnh đại diện thật trên bài viết/sản phẩm & REST API.
 add_action(
 	'wpseo_add_opengraph_images',
 	static function ( $image_container ) {
@@ -2322,6 +2604,16 @@ add_action(
 			return;
 		}
 		if ( method_exists( $image_container, 'has_images' ) && $image_container->has_images() ) {
+			return;
+		}
+		if ( is_singular() && has_post_thumbnail( (int) get_queried_object_id() ) ) {
+			return;
+		}
+		if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
+			global $post;
+			if ( $post instanceof WP_Post && has_post_thumbnail( (int) $post->ID ) ) {
+				return;
+			}
 			return;
 		}
 		$fallback = nexxi_seo_resolve_og_image( '' );
@@ -2337,17 +2629,20 @@ add_action(
 	99
 );
 
-// Bảo đảm mọi trang công khai đều có <meta name="twitter:image"> (Yoast mặc định ẩn thẻ này khi chỉ có og:image).
+// Bảo đảm mọi trang công khai đều có <meta name="twitter:image"> khi KHÔNG dùng Yoast (tránh sinh đúp 2 thẻ khi Yoast đã xuất qua wpseo_twitter_image).
 add_action(
 	'wp_head',
 	static function () {
+		if ( defined( 'WPSEO_VERSION' ) ) {
+			return;
+		}
 		if ( is_admin() || nexxi_seo_is_noindex_context() ) {
 			return;
 		}
 		if ( is_singular() ) {
 			$custom_tw = trim( (string) get_post_meta( (int) get_queried_object_id(), '_yoast_wpseo_twitter-image', true ) );
 			if ( '' !== $custom_tw ) {
-				return; // Yoast tự xuất khi người dùng cấu hình riêng twitter-image.
+				return;
 			}
 		}
 		$tw_img = nexxi_seo_resolve_og_image( '' );
@@ -2404,12 +2699,13 @@ add_action(
 );
 
 /**
- * Dự phòng đồng bộ 1 lần cho .htaccess Edge Rules v2 (1-hop HTTPS/non-www, Fast 404 /.well-known/*,
+ * Dự phòng đồng bộ 1 lần cho .htaccess Edge Rules v3 (HTTP_AUTHORIZATION, 1-hop HTTPS/non-www,
+ * pass-through & LiteSpeed Edge cache cho llms.txt/robots.txt, Fast 404 /.well-known/*,
  * ForceType UTF-8 llms.txt & 5 Security Headers) khi theme được cập nhật trước plugin nexxi-kids-commerce.
  */
 if ( ! function_exists( 'nexxi_ensure_htaccess_edge_rules' ) ) {
 	function nexxi_ensure_htaccess_edge_rules() {
-		if ( '1' === (string) get_option( 'nexxi_htaccess_edge_rules_v2', '0' ) ) {
+		if ( '1' === (string) get_option( 'nexxi_htaccess_edge_rules_v3', '0' ) ) {
 			return;
 		}
 		if ( ! defined( 'ABSPATH' ) ) {
@@ -2435,6 +2731,10 @@ if ( ! function_exists( 'nexxi_ensure_htaccess_edge_rules' ) ) {
 			"\n",
 			array(
 				'# BEGIN NEXXI-EDGE-RULES',
+				'<IfModule mod_setenvif.c>',
+				'SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1',
+				'</IfModule>',
+				'',
 				'<IfModule mod_rewrite.c>',
 				'RewriteEngine On',
 				'',
@@ -2443,6 +2743,10 @@ if ( ! function_exists( 'nexxi_ensure_htaccess_edge_rules' ) ) {
 				'RewriteCond %{HTTPS} !=on [OR]',
 				'RewriteCond %{HTTP_HOST} ^www\.nexxi\.vn$ [NC]',
 				'RewriteRule ^(.*)$ https://nexxi.vn/$1 [R=301,L,NE]',
+				'',
+				'# Direct pass-through for physical llms.txt & robots.txt',
+				'RewriteCond %{REQUEST_FILENAME} -f',
+				'RewriteRule ^(?:llms\.txt|robots\.txt)$ - [L]',
 				'',
 				'# Fast 404 for unknown /.well-known/* probes (preserve acme-challenge & real files)',
 				'RewriteCond %{REQUEST_URI} ^/\.well-known/ [NC]',
@@ -2458,6 +2762,13 @@ if ( ! function_exists( 'nexxi_ensure_htaccess_edge_rules' ) ) {
 				'Header set Content-Type "text/plain; charset=utf-8"',
 				'</IfModule>',
 				'</Files>',
+				'',
+				'<FilesMatch "^(llms|robots)\.txt$">',
+				'<IfModule mod_headers.c>',
+				'Header set Cache-Control "public, max-age=3600"',
+				'Header set X-LiteSpeed-Cache-Control "public,max-age=3600"',
+				'</IfModule>',
+				'</FilesMatch>',
 				'',
 				'<IfModule mod_headers.c>',
 				'Header always unset X-Powered-By',
@@ -2480,6 +2791,7 @@ if ( ! function_exists( 'nexxi_ensure_htaccess_edge_rules' ) ) {
 		}
 		$written = @file_put_contents( $htaccess, $updated, LOCK_EX ); // phpcs:ignore WordPress.WP.AlternativeFunctions,WordPress.PHP.NoSilencedErrors.Discouraged
 		if ( false !== $written ) {
+			update_option( 'nexxi_htaccess_edge_rules_v3', '1', false );
 			update_option( 'nexxi_htaccess_edge_rules_v2', '1', false );
 			update_option( 'nexxi_htaccess_well_known_v1', '1', false );
 		}

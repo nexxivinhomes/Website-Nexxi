@@ -31,13 +31,16 @@ if ( ! function_exists( 'nexxi_kids_is_junk_variation' ) ) {
 		if ( ! $has_non_junk ) {
 			return false;
 		}
-		$c_clean = strtoupper( trim( (string) preg_replace( '/\s+/', ' ', remove_accents( (string) $color_raw ) ) ) );
-		if ( '' !== $c_clean ) {
-			$junk_codes = array( 'ALE', 'QLE', 'VLE', 'AO LE', 'QUAN LE', 'VAY LE', 'A LE', 'Q LE', 'CHAN VAY LE', 'LE AO', 'LE QUAN' );
-			if ( in_array( $c_clean, $junk_codes, true ) ) {
+		$junk_codes = array( 'ALE', 'QLE', 'VLE', 'AO LE', 'QUAN LE', 'VAY LE', 'A LE', 'Q LE', 'CHAN VAY LE', 'LE AO', 'LE QUAN' );
+		foreach ( array( (string) $color_raw, $size_trim ) as $raw_val ) {
+			$clean = strtoupper( trim( (string) preg_replace( '/[\s\-_]+/', ' ', remove_accents( $raw_val ) ) ) );
+			if ( '' === $clean ) {
+				continue;
+			}
+			if ( in_array( $clean, $junk_codes, true ) ) {
 				return true;
 			}
-			if ( preg_match( '/^(?:ALE|QLE|VLE)\b/i', $c_clean ) ) {
+			if ( preg_match( '/^(?:ALE|QLE|VLE)\b/i', $clean ) ) {
 				return true;
 			}
 		}
@@ -619,12 +622,53 @@ function nexxi_kids_price_range( WC_Product $product ) {
 	if ( $product->is_type( 'variable' ) ) {
 		$prices = $product->get_variation_prices( true );
 		if ( ! empty( $prices['price'] ) && is_array( $prices['price'] ) ) {
+			// Detect POS leftover junk variations (ALE/QLE/VLE/VAY LE/size ".") so card prices match real PDP set prices.
+			$junk_vids    = array();
+			$has_non_junk = false;
+			foreach ( $prices['price'] as $vid => $raw_p ) {
+				$vid_int = (int) $vid;
+				$p_chk   = (float) $raw_p;
+				$r_chk   = isset( $prices['regular_price'][ $vid ] ) ? (float) $prices['regular_price'][ $vid ] : 0.0;
+				if ( $p_chk <= 0 && $r_chk > 0 ) {
+					$p_chk = $r_chk;
+				}
+				if ( $p_chk <= 0 ) {
+					continue;
+				}
+				$v_meta  = get_post_meta( $vid_int );
+				$v_color = '';
+				$v_size  = '';
+				$v_sku   = isset( $v_meta['_sku'][0] ) ? (string) $v_meta['_sku'][0] : '';
+				if ( is_array( $v_meta ) ) {
+					foreach ( $v_meta as $mk => $mv ) {
+						if ( 0 !== strpos( (string) $mk, 'attribute_' ) || ! isset( $mv[0] ) ) {
+							continue;
+						}
+						$mk_low = strtolower( remove_accents( urldecode( (string) $mk ) ) );
+						$val    = (string) $mv[0];
+						if ( '' === $v_size && ( false !== strpos( $mk_low, 'size' ) || false !== strpos( $mk_low, 'kich-co' ) || 'attribute_co' === $mk_low ) ) {
+							$v_size = $val;
+						} elseif ( '' === $v_color && ( false !== strpos( $mk_low, 'mau' ) || false !== strpos( $mk_low, 'color' ) || false !== strpos( $mk_low, 'phan-loai' ) || false !== strpos( $mk_low, 'loai' ) ) ) {
+							$v_color = $val;
+						}
+					}
+				}
+				if ( nexxi_kids_is_junk_variation( $v_color, $v_size, $v_sku, true ) ) {
+					$junk_vids[ $vid_int ] = true;
+				} else {
+					$has_non_junk = true;
+				}
+			}
+
 			$min         = null;
 			$max         = null;
 			$regular     = 0.0;
 			$min_regular = null;
 			$max_regular = null;
 			foreach ( $prices['price'] as $vid => $raw_p ) {
+				if ( $has_non_junk && isset( $junk_vids[ (int) $vid ] ) ) {
+					continue;
+				}
 				$p = (float) $raw_p;
 				$r = isset( $prices['regular_price'][ $vid ] ) ? (float) $prices['regular_price'][ $vid ] : 0.0;
 				if ( $p <= 0 && $r > 0 ) {
@@ -633,7 +677,7 @@ function nexxi_kids_price_range( WC_Product $product ) {
 				if ( $p <= 0 ) {
 					continue;
 				}
-				if ( $r <= 0 ) {
+				if ( $r <= 0 || $r < $p ) {
 					$r = $p;
 				}
 				if ( null === $min_regular || $r < $min_regular ) {
@@ -678,7 +722,7 @@ function nexxi_kids_price_range( WC_Product $product ) {
 				if ( $p <= 0 ) {
 					continue;
 				}
-				if ( $r <= 0 ) {
+				if ( $r <= 0 || $r < $p ) {
 					$r = $p;
 				}
 				if ( null === $min_regular || $r < $min_regular ) {
@@ -737,7 +781,7 @@ function nexxi_kids_price_range( WC_Product $product ) {
 	if ( $regular <= 0 ) {
 		$regular = (float) get_post_meta( $pid, '_regular_price', true );
 	}
-	$reg_out                              = $regular > 0 ? $regular : $price;
+	$reg_out                              = ( $regular > 0 && $regular >= $price ) ? $regular : $price;
 	$GLOBALS['nexxi_price_cache'][ $pid ] = array( 'min' => $price, 'max' => $price, 'regular' => $reg_out, 'min_regular' => $reg_out, 'max_regular' => $reg_out );
 	return $GLOBALS['nexxi_price_cache'][ $pid ];
 }
