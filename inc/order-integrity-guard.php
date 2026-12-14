@@ -4,13 +4,16 @@
  *
  * 4-layer defensive architecture preventing incomplete/corrupted WooCommerce order line items
  * from persisting in the database or leaking to POS Pancake / fulfillment webhooks:
- *  - Layer 1: Pre-order hard validation gate (classic checkout + Store API / Checkout Blocks)
- *             and Write-Ahead Snapshot (`_nexxi_cart_items_snapshot`) before `$order->save()`.
- *  - Layer 2: Direct `$wpdb` physical invariant verifier + 4-tier deterministic Self-Healing Engine.
- *  - Layer 3: WooCommerce Webhook delivery & payload gate (`woocommerce_webhook_should_deliver` +
- *             `woocommerce_webhook_payload`) with fail-closed quarantine + Zalo urgent alert.
- *  - Layer 4: One-time historical repair migration for orders #15161 & #15235 (silent, no Pancake
- *             webhook, no stock double-deduction) + protected REST diagnostic endpoint.
+ *  - Layer 1: Pre-order hard validation gate (classic checkout + Store API / Checkout Blocks),
+ *             Write-Ahead Snapshot (`_nexxi_cart_items_snapshot`) before `$order->save()`,
+ *             and In-Flight Save Lifecycle Tracking so verification never races `$order->save_items()`.
+ *  - Layer 2: Direct `$wpdb` physical invariant verifier + 4-tier deterministic Self-Healing Engine
+ *             (with built-in duplicate-line guard and automatic deduplication).
+ *  - Layer 3: WooCommerce Webhook delivery & async HTTP execution gate (`woocommerce_webhook_should_deliver`,
+ *             `woocommerce_deliver_webhook_async`, `woocommerce_webhook_http_args`, `pre_http_request`,
+ *             and `woocommerce_webhook_payload`) with fail-closed quarantine + one-time Zalo alert.
+ *  - Layer 4: One-time historical repair migrations (`#15161`/`#15235` and `v1.1.18` duplicated orders
+ *             `>= #16069`) + protected REST diagnostic endpoint.
  *
  * @package nexxi-kids
  */
@@ -25,6 +28,152 @@ if ( ! defined( 'NEXXI_ORDER_INTEGRITY_TOLERANCE' ) ) {
 
 if ( ! defined( 'NEXXI_ORDER_DEFAULT_TAX_DATA' ) ) {
 	define( 'NEXXI_ORDER_DEFAULT_TAX_DATA', 'a:2:{s:5:"total";a:0:{}s:8:"subtotal";a:0:{}}' );
+}
+
+/* ==========================================================================
+ * IN-FLIGHT SAVE LIFECYCLE TRACKING (PREVENTS RACING WC_Abstract_Order::save_items)
+ * ========================================================================== */
+
+/**
+ * Determine whether an order is currently mid-save (between `woocommerce_before_order_object_save`
+ * and `woocommerce_after_order_object_save`, before `$order->save_items()` finishes persisting
+ * `line_item` and `fee` rows).
+ *
+ * @param int $order_id Order ID.
+ * @return bool
+ */
+function nexxi_kids_is_order_currently_saving( $order_id ) {
+	$order_id = (int) $order_id;
+
+	if ( $order_id > 0 && ! empty( $GLOBALS['nexxi_orders_saving_by_id'][ $order_id ] ) ) {
+		return true;
+	}
+
+	if ( ! empty( $GLOBALS['nexxi_orders_saving_in_flight'] ) && is_array( $GLOBALS['nexxi_orders_saving_in_flight'] ) ) {
+		foreach ( $GLOBALS['nexxi_orders_saving_in_flight'] as $saving_obj ) {
+			if ( is_object( $saving_obj ) && method_exists( $saving_obj, 'get_id' ) ) {
+				$sid = (int) $saving_obj->get_id();
+				if ( 0 === $sid || ( $order_id > 0 && $sid === $order_id ) ) {
+					return true;
+				}
+			}
+		}
+	}
+
+	if ( function_exists( 'doing_action' )
+		&& ( doing_action( 'woocommerce_new_order' )
+			|| doing_action( 'woocommerce_update_order' )
+			|| doing_action( 'woocommerce_before_order_object_save' ) ) ) {
+		return true;
+	}
+
+	return false;
+}
+
+/**
+ * Mark an order as in-flight right before WooCommerce starts saving it.
+ *
+ * @param object $order      WC_Order instance.
+ * @param mixed  $data_store WooCommerce order data store.
+ * @return void
+ */
+function nexxi_kids_guard_before_order_save( $order, $data_store = null ) {
+	if ( ! is_object( $order ) ) {
+		return;
+	}
+
+	if ( ! isset( $GLOBALS['nexxi_orders_saving_in_flight'] ) || ! is_array( $GLOBALS['nexxi_orders_saving_in_flight'] ) ) {
+		$GLOBALS['nexxi_orders_saving_in_flight'] = array();
+	}
+	$GLOBALS['nexxi_orders_saving_in_flight'][ spl_object_id( $order ) ] = $order;
+
+	if ( method_exists( $order, 'get_id' ) ) {
+		$oid = (int) $order->get_id();
+		if ( $oid > 0 ) {
+			if ( ! isset( $GLOBALS['nexxi_orders_saving_by_id'] ) || ! is_array( $GLOBALS['nexxi_orders_saving_by_id'] ) ) {
+				$GLOBALS['nexxi_orders_saving_by_id'] = array();
+			}
+			$GLOBALS['nexxi_orders_saving_by_id'][ $oid ] = $order;
+		}
+	}
+}
+
+/**
+ * Bind RAM snapshot & in-flight map when `woocommerce_new_order` or `woocommerce_update_order` fires.
+ *
+ * NEVER runs `nexxi_kids_verify_and_heal_order_db()` here because WooCommerce HPOS invokes
+ * `woocommerce_new_order` inside `OrdersTableDataStore::create()` BEFORE `$order->save_items()`.
+ *
+ * @param int         $order_id Order ID.
+ * @param object|null $order    Optional WC_Order instance.
+ * @return void
+ */
+function nexxi_kids_guard_bind_saving_order_id( $order_id, $order = null ) {
+	$order_id = (int) $order_id;
+	if ( $order_id <= 0 ) {
+		return;
+	}
+
+	if ( ! isset( $GLOBALS['nexxi_orders_saving_by_id'] ) || ! is_array( $GLOBALS['nexxi_orders_saving_by_id'] ) ) {
+		$GLOBALS['nexxi_orders_saving_by_id'] = array();
+	}
+
+	if ( is_object( $order ) ) {
+		$GLOBALS['nexxi_orders_saving_by_id'][ $order_id ] = $order;
+		$obj_id                                            = spl_object_id( $order );
+		if ( ! empty( $GLOBALS['nexxi_runtime_order_snapshots'][ $obj_id ] ) ) {
+			if ( ! isset( $GLOBALS['nexxi_runtime_order_snapshots_by_id'] ) || ! is_array( $GLOBALS['nexxi_runtime_order_snapshots_by_id'] ) ) {
+				$GLOBALS['nexxi_runtime_order_snapshots_by_id'] = array();
+			}
+			$GLOBALS['nexxi_runtime_order_snapshots_by_id'][ $order_id ] = $GLOBALS['nexxi_runtime_order_snapshots'][ $obj_id ];
+		}
+		return;
+	}
+
+	// If `$order` was not passed by hook, bind any matching in-flight order object.
+	if ( ! empty( $GLOBALS['nexxi_orders_saving_in_flight'] ) && is_array( $GLOBALS['nexxi_orders_saving_in_flight'] ) ) {
+		foreach ( $GLOBALS['nexxi_orders_saving_in_flight'] as $obj_id => $saving_obj ) {
+			if ( is_object( $saving_obj ) && method_exists( $saving_obj, 'get_id' ) && (int) $saving_obj->get_id() === $order_id ) {
+				$GLOBALS['nexxi_orders_saving_by_id'][ $order_id ] = $saving_obj;
+				if ( ! empty( $GLOBALS['nexxi_runtime_order_snapshots'][ $obj_id ] ) ) {
+					if ( ! isset( $GLOBALS['nexxi_runtime_order_snapshots_by_id'] ) || ! is_array( $GLOBALS['nexxi_runtime_order_snapshots_by_id'] ) ) {
+						$GLOBALS['nexxi_runtime_order_snapshots_by_id'] = array();
+					}
+					$GLOBALS['nexxi_runtime_order_snapshots_by_id'][ $order_id ] = $GLOBALS['nexxi_runtime_order_snapshots'][ $obj_id ];
+				}
+				return;
+			}
+		}
+		$GLOBALS['nexxi_orders_saving_by_id'][ $order_id ] = true;
+	}
+}
+
+/**
+ * Clear in-flight save markers after `WC_Abstract_Order::save()` completes (`save_items()` finished)
+ * and run physical DB verification + self-healing.
+ *
+ * @param object $order      WC_Order instance.
+ * @param mixed  $data_store WooCommerce order data store.
+ * @return void
+ */
+function nexxi_kids_guard_after_order_save( $order, $data_store = null ) {
+	if ( ! is_object( $order ) ) {
+		return;
+	}
+
+	$obj_id = spl_object_id( $order );
+	$oid    = method_exists( $order, 'get_id' ) ? (int) $order->get_id() : 0;
+
+	if ( isset( $GLOBALS['nexxi_orders_saving_in_flight'][ $obj_id ] ) ) {
+		unset( $GLOBALS['nexxi_orders_saving_in_flight'][ $obj_id ] );
+	}
+	if ( $oid > 0 && isset( $GLOBALS['nexxi_orders_saving_by_id'][ $oid ] ) ) {
+		unset( $GLOBALS['nexxi_orders_saving_by_id'][ $oid ] );
+	}
+
+	if ( $oid > 0 ) {
+		nexxi_kids_verify_and_heal_order_db( $oid, $order, 'woocommerce_after_order_object_save' );
+	}
 }
 
 /* ==========================================================================
@@ -182,7 +331,6 @@ function nexxi_kids_resolve_variation_by_item_meta( $product_id, $item_meta ) {
 			$candidates[ str_replace( ' ', '', $t_norm ) ] = true;
 		}
 
-		// Resolve taxonomy term name/slug aliases when attribute is a `pa_*` taxonomy.
 		$tax_name = 0 === strpos( $raw_key, 'attribute_' ) ? substr( $raw_key, 10 ) : $raw_key;
 		if ( 0 === strpos( $tax_name, 'pa_' ) && function_exists( 'get_term_by' ) ) {
 			$term = get_term_by( 'slug', $val_str, $tax_name );
@@ -261,7 +409,6 @@ function nexxi_kids_resolve_variation_by_item_meta( $product_id, $item_meta ) {
 					}
 				}
 			}
-			// Empty array means wildcard ("Any ...") on the variation.
 			$v_norm_map[ $nk ] = array_keys( $tokens );
 		}
 
@@ -269,7 +416,6 @@ function nexxi_kids_resolve_variation_by_item_meta( $product_id, $item_meta ) {
 		$matched_count = 0;
 
 		foreach ( $v_norm_map as $vk => $v_tokens ) {
-			// If variation specifies a concrete attribute value, item meta must match it.
 			if ( ! empty( $v_tokens ) ) {
 				if ( ! isset( $targets[ $vk ] ) ) {
 					$all_match = false;
@@ -493,6 +639,46 @@ function nexxi_kids_upsert_order_meta_direct( $order_id, $meta_key, $meta_value 
 }
 
 /**
+ * Delete an order-level meta key directly from HPOS `wc_orders_meta` and legacy `postmeta`.
+ *
+ * @param int    $order_id Order ID.
+ * @param string $meta_key Meta key.
+ * @return void
+ */
+function nexxi_kids_delete_order_meta_direct( $order_id, $meta_key ) {
+	global $wpdb;
+
+	$order_id = (int) $order_id;
+	$meta_key = (string) $meta_key;
+	if ( $order_id <= 0 || '' === $meta_key || ! isset( $wpdb ) || ! is_object( $wpdb ) ) {
+		return;
+	}
+
+	$hpos_meta     = $wpdb->prefix . 'wc_orders_meta';
+	$pmeta_tbl     = ! empty( $wpdb->postmeta ) ? $wpdb->postmeta : ( $wpdb->prefix . 'postmeta' );
+	$prev_suppress = method_exists( $wpdb, 'suppress_errors' ) ? $wpdb->suppress_errors( true ) : false;
+
+	$wpdb->query(
+		$wpdb->prepare(
+			"DELETE FROM {$hpos_meta} WHERE order_id = %d AND meta_key = %s",
+			$order_id,
+			$meta_key
+		)
+	);
+	$wpdb->query(
+		$wpdb->prepare(
+			"DELETE FROM {$pmeta_tbl} WHERE post_id = %d AND meta_key = %s",
+			$order_id,
+			$meta_key
+		)
+	);
+
+	if ( method_exists( $wpdb, 'suppress_errors' ) ) {
+		$wpdb->suppress_errors( $prev_suppress );
+	}
+}
+
+/**
  * Flush WooCommerce & WordPress object caches for an order and its items.
  *
  * @param int   $order_id Order ID.
@@ -533,6 +719,152 @@ function nexxi_kids_guard_log( $level, $message ) {
 			$logger->log( $level, (string) $message, array( 'source' => 'nexxi-order-integrity' ) );
 		}
 	}
+}
+
+/**
+ * Detect exact 2x duplication of line items where the first half and second half both match
+ * the snapshot sequence AND the first half alone balances the order total equation.
+ *
+ * @param array $physical   Physical DB state from `nexxi_kids_read_order_physical_db()`.
+ * @param array $snap_items Expected items array (from `_nexxi_cart_items_snapshot` or source list).
+ * @return array{matched:bool,keep_items:array,duplicate_items:array}
+ */
+function nexxi_kids_guard_detect_duplicated_line_items( array $physical, array $snap_items ) {
+	$empty = array(
+		'matched'         => false,
+		'keep_items'      => array(),
+		'duplicate_items' => array(),
+	);
+
+	$n     = count( $snap_items );
+	$lines = is_array( $physical['line_items'] ?? null ) ? array_values( $physical['line_items'] ) : array();
+	if ( $n < 1 || count( $lines ) !== ( 2 * $n ) ) {
+		return $empty;
+	}
+
+	$first_half       = array_slice( $lines, 0, $n );
+	$second_half      = array_slice( $lines, $n, $n );
+	$first_half_total = 0.0;
+
+	for ( $i = 0; $i < $n; $i++ ) {
+		$s_item = $snap_items[ $i ];
+		$s_pid  = (int) ( $s_item['product_id'] ?? 0 );
+		$s_vid  = (int) ( $s_item['variation_id'] ?? 0 );
+		$s_qty  = (int) ( $s_item['qty'] ?? 0 );
+		$s_tot  = round( (float) ( $s_item['total'] ?? 0 ), 0 );
+
+		$m1   = is_array( $first_half[ $i ]['meta'] ?? null ) ? $first_half[ $i ]['meta'] : array();
+		$m2   = is_array( $second_half[ $i ]['meta'] ?? null ) ? $second_half[ $i ]['meta'] : array();
+		$pid1 = (int) ( $m1['_product_id'] ?? 0 );
+		$vid1 = (int) ( $m1['_variation_id'] ?? 0 );
+		$qty1 = (int) ( $m1['_qty'] ?? 0 );
+		$tot1 = round( (float) ( $m1['_line_total'] ?? 0 ), 0 );
+
+		$pid2 = (int) ( $m2['_product_id'] ?? 0 );
+		$vid2 = (int) ( $m2['_variation_id'] ?? 0 );
+		$qty2 = (int) ( $m2['_qty'] ?? 0 );
+		$tot2 = round( (float) ( $m2['_line_total'] ?? 0 ), 0 );
+
+		if ( $pid1 !== $s_pid || $vid1 !== $s_vid || $qty1 !== $s_qty || abs( $tot1 - $s_tot ) > 1.0 ) {
+			return $empty;
+		}
+		if ( $pid2 !== $s_pid || $vid2 !== $s_vid || $qty2 !== $s_qty || abs( $tot2 - $s_tot ) > 1.0 ) {
+			return $empty;
+		}
+
+		$first_half_total += $tot1;
+	}
+
+	$header         = is_array( $physical['header'] ?? null ) ? $physical['header'] : array();
+	$order_total    = (float) ( $header['total_amount'] ?? 0 );
+	$total_tax      = (float) ( $header['tax_amount'] ?? 0 );
+	$shipping_total = (float) ( $header['shipping_total_amount'] ?? 0 );
+	$sum_fee        = 0.0;
+	foreach ( (array) ( $physical['fee_items'] ?? array() ) as $fi ) {
+		$sum_fee += (float) ( $fi['meta']['_line_total'] ?? 0 );
+	}
+
+	$computed_first_half = $first_half_total + $sum_fee + $shipping_total + $total_tax;
+	if ( abs( $computed_first_half - $order_total ) > NEXXI_ORDER_INTEGRITY_TOLERANCE ) {
+		return $empty;
+	}
+
+	return array(
+		'matched'         => true,
+		'keep_items'      => $first_half,
+		'duplicate_items' => $second_half,
+	);
+}
+
+/**
+ * Remove duplicate line items from DB and restore any `_reduced_stock` previously deducted on them.
+ *
+ * @param array $duplicate_items List of physical DB line item entries to remove.
+ * @return array{removed_item_ids:int[],stock_restored:array,errors:string[]}
+ */
+function nexxi_kids_guard_remove_duplicated_line_items( array $duplicate_items ) {
+	global $wpdb;
+
+	$result = array(
+		'removed_item_ids' => array(),
+		'stock_restored'   => array(),
+		'errors'           => array(),
+	);
+
+	if ( empty( $duplicate_items ) || ! isset( $wpdb ) || ! is_object( $wpdb ) ) {
+		return $result;
+	}
+
+	$items_tbl = $wpdb->prefix . 'woocommerce_order_items';
+	$imeta_tbl = $wpdb->prefix . 'woocommerce_order_itemmeta';
+
+	foreach ( $duplicate_items as $dup_li ) {
+		$dup_iid = (int) ( $dup_li['order_item_id'] ?? 0 );
+		if ( $dup_iid <= 0 ) {
+			continue;
+		}
+		$meta    = is_array( $dup_li['meta'] ?? null ) ? $dup_li['meta'] : array();
+		$reduced = (int) ( $meta['_reduced_stock'] ?? 0 );
+
+		if ( $reduced > 0 && function_exists( 'wc_update_product_stock' ) ) {
+			$vid       = (int) ( $meta['_variation_id'] ?? 0 );
+			$pid       = (int) ( $meta['_product_id'] ?? 0 );
+			$stock_pid = $vid > 0 ? $vid : $pid;
+			if ( $stock_pid > 0 ) {
+				try {
+					wc_update_product_stock( $stock_pid, $reduced, 'increase' );
+					$result['stock_restored'][] = array(
+						'order_item_id' => $dup_iid,
+						'product_id'    => $stock_pid,
+						'qty'           => $reduced,
+					);
+				} catch ( Throwable $e ) {
+					$result['errors'][] = "stock_restore_{$dup_iid}:" . $e->getMessage();
+				}
+			}
+		}
+
+		if ( function_exists( 'wc_delete_order_item' ) ) {
+			try {
+				wc_delete_order_item( $dup_iid );
+			} catch ( Throwable $e ) {
+				$result['errors'][] = "wc_delete_order_item_{$dup_iid}:" . $e->getMessage();
+			}
+		}
+
+		// Ensure physical cleanup in both tables regardless of wc_delete_order_item availability.
+		if ( method_exists( $wpdb, 'delete' ) ) {
+			$wpdb->delete( $imeta_tbl, array( 'order_item_id' => $dup_iid ), array( '%d' ) );
+			$wpdb->delete( $items_tbl, array( 'order_item_id' => $dup_iid ), array( '%d' ) );
+		} else {
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$imeta_tbl} WHERE order_item_id = %d", $dup_iid ) );
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$items_tbl} WHERE order_item_id = %d", $dup_iid ) );
+		}
+
+		$result['removed_item_ids'][] = $dup_iid;
+	}
+
+	return $result;
 }
 
 /* ==========================================================================
@@ -1233,6 +1565,10 @@ function nexxi_kids_guard_write_canonical_line_item_meta( $order_item_id, array 
 /**
  * Reconstruct or heal DB line items from a trusted structured items array (RAM snapshot, HPOS snapshot, or live order items).
  *
+ * Includes two hard safety guards:
+ *  1. Never inserts or modifies items while `$order_id` is still in-flight inside `$order->save()`.
+ *  2. Automatically detects and removes exact 2x duplicated trailing halves (restoring `_reduced_stock`).
+ *
  * @param int   $order_id     Order ID.
  * @param array $source_items Normalized item rows (`name`, `product_id`, `variation_id`, `qty`, `subtotal`, `total`, ...).
  * @param array $physical     Physical DB state from `nexxi_kids_read_order_physical_db()`.
@@ -1241,8 +1577,27 @@ function nexxi_kids_guard_write_canonical_line_item_meta( $order_item_id, array 
 function nexxi_kids_guard_apply_items_to_db( $order_id, array $source_items, array $physical ) {
 	global $wpdb;
 
-	if ( empty( $source_items ) || ! isset( $wpdb ) || ! is_object( $wpdb ) ) {
+	$order_id = (int) $order_id;
+	if ( $order_id <= 0 || empty( $source_items ) || ! isset( $wpdb ) || ! is_object( $wpdb ) ) {
 		return array();
+	}
+
+	// Hard lock: never write or insert line items while WooCommerce is still mid-save.
+	if ( nexxi_kids_is_order_currently_saving( $order_id ) ) {
+		return array();
+	}
+
+	// Auto-deduplicate if exact 2x duplication occurred (first half == second half == source_items).
+	$dup_check = nexxi_kids_guard_detect_duplicated_line_items( $physical, $source_items );
+	if ( ! empty( $dup_check['matched'] ) ) {
+		$rm       = nexxi_kids_guard_remove_duplicated_line_items( $dup_check['duplicate_items'] );
+		$all_iids = array_map(
+			static function ( $li ) {
+				return (int) ( $li['order_item_id'] ?? 0 );
+			},
+			$physical['line_items']
+		);
+		return array_values( array_unique( array_filter( array_merge( $all_iids, $rm['removed_item_ids'] ) ) ) );
 	}
 
 	$items_tbl      = $wpdb->prefix . 'woocommerce_order_items';
@@ -1258,7 +1613,6 @@ function nexxi_kids_guard_apply_items_to_db( $order_id, array $source_items, arr
 			continue;
 		}
 
-		// Match existing physical row by order_item_id, then (product_id + variation_id), then product_id, then position.
 		$matched_idx = null;
 		$s_iid       = (int) ( $s_item['order_item_id'] ?? 0 );
 		if ( $s_iid > 0 ) {
@@ -1313,7 +1667,7 @@ function nexxi_kids_guard_apply_items_to_db( $order_id, array $source_items, arr
 				array(
 					'order_item_name' => $item_name,
 					'order_item_type' => 'line_item',
-					'order_id'        => (int) $order_id,
+					'order_id'        => $order_id,
 				),
 				array( '%s', '%s', '%d' )
 			);
@@ -1624,7 +1978,7 @@ function nexxi_kids_guard_sync_order_object_from_physical( $order_obj, $physical
  * @param int         $order_id  Order ID.
  * @param object|null $order_obj Optional live WC_Order object.
  * @param string      $context   Calling hook/context identifier for audit note & logging.
- * @return array{ok:bool,healed:bool,source?:string,check?:array,initial_check?:array,reentrant?:bool}
+ * @return array{ok:bool,healed:bool,source?:string,check?:array,initial_check?:array,reentrant?:bool,deferred_in_flight?:bool}
  */
 function nexxi_kids_verify_and_heal_order_db( $order_id, $order_obj = null, $context = '' ) {
 	static $in_progress = array();
@@ -1635,6 +1989,15 @@ function nexxi_kids_verify_and_heal_order_db( $order_id, $order_obj = null, $con
 			'ok'     => false,
 			'healed' => false,
 			'reason' => 'invalid_order_id',
+		);
+	}
+
+	// Never touch DB while WC_Abstract_Order::save() is still executing save_items().
+	if ( nexxi_kids_is_order_currently_saving( $order_id ) ) {
+		return array(
+			'ok'                 => true,
+			'healed'             => false,
+			'deferred_in_flight' => true,
 		);
 	}
 
@@ -1712,7 +2075,6 @@ function nexxi_kids_verify_and_heal_order_db( $order_id, $order_obj = null, $con
 			}
 		}
 
-		// Always collect all current line item IDs before final cache flush.
 		$final_physical = nexxi_kids_read_order_physical_db( $order_id );
 		if ( is_array( $final_physical ) && ! empty( $final_physical['line_items'] ) ) {
 			foreach ( $final_physical['line_items'] as $fli ) {
@@ -1770,46 +2132,6 @@ function nexxi_kids_verify_and_heal_order_db( $order_id, $order_obj = null, $con
 }
 
 /**
- * Hook handler for `woocommerce_new_order` (priority 1).
- *
- * Defers healing if WooCommerce has not executed `save_items()` yet (indicated by unsaved
- * line items with ID = 0 on the in-memory order object) so line items are never duplicated,
- * while binding the RAM snapshot to `$order_id` for subsequent hooks.
- *
- * @param int         $order_id Order ID.
- * @param object|null $order    Optional WC_Order instance.
- * @return void
- */
-function nexxi_kids_guard_on_new_order( $order_id, $order = null ) {
-	$order_id = (int) $order_id;
-	if ( $order_id <= 0 ) {
-		return;
-	}
-
-	if ( is_object( $order ) ) {
-		$obj_id = spl_object_id( $order );
-		if ( ! empty( $GLOBALS['nexxi_runtime_order_snapshots'][ $obj_id ] ) ) {
-			if ( ! isset( $GLOBALS['nexxi_runtime_order_snapshots_by_id'] ) || ! is_array( $GLOBALS['nexxi_runtime_order_snapshots_by_id'] ) ) {
-				$GLOBALS['nexxi_runtime_order_snapshots_by_id'] = array();
-			}
-			$GLOBALS['nexxi_runtime_order_snapshots_by_id'][ $order_id ] = $GLOBALS['nexxi_runtime_order_snapshots'][ $obj_id ];
-		}
-
-		if ( method_exists( $order, 'get_items' ) ) {
-			$items = (array) $order->get_items( 'line_item' );
-			foreach ( $items as $it ) {
-				if ( is_object( $it ) && method_exists( $it, 'get_id' ) && (int) $it->get_id() <= 0 ) {
-					// `WC_Abstract_Order::save_items()` runs right after `data_store->create()`; let post-save hooks verify.
-					return;
-				}
-			}
-		}
-	}
-
-	nexxi_kids_verify_and_heal_order_db( $order_id, $order, 'woocommerce_new_order' );
-}
-
-/**
  * Hook handler for `woocommerce_checkout_order_created` (priority 1).
  *
  * @param object $order WC_Order instance.
@@ -1862,12 +2184,82 @@ function nexxi_kids_guard_on_status_on_hold( $order_id, $order = null ) {
 }
 
 /* ==========================================================================
- * LAYER 3: WEBHOOK INVARIANT GATE & PAYLOAD SANITIZER (WOOCOMMERCE -> PANCAKE)
+ * LAYER 3: WEBHOOK INVARIANT GATE, ASYNC HTTP ABORT & PAYLOAD SANITIZER
  * ========================================================================== */
 
 /**
- * Gate WooCommerce order webhooks (`order.created`, `order.updated`, ...) so corrupted orders
- * are self-healed first or quarantined before reaching POS Pancake / Viettel Post.
+ * Send one-time urgent Zalo quarantine alert + order note for an unhealable order.
+ *
+ * @param int      $order_id Order ID.
+ * @param string   $topic    Webhook topic (e.g. `order.created`).
+ * @param string[] $reasons  Invariant failure reasons.
+ * @return void
+ */
+function nexxi_kids_guard_emit_quarantine_alert_once( $order_id, $topic, array $reasons ) {
+	$order_id = (int) $order_id;
+	if ( $order_id <= 0 ) {
+		return;
+	}
+
+	$alerted = nexxi_kids_read_order_meta_direct( $order_id, '_nexxi_pancake_quarantine_alerted' );
+	if ( 'yes' === (string) $alerted ) {
+		return;
+	}
+
+	nexxi_kids_upsert_order_meta_direct( $order_id, '_nexxi_pancake_quarantine_alerted', 'yes' );
+	$reasons_text = implode( ', ', ! empty( $reasons ) ? $reasons : array( 'unknown_invariant_failure' ) );
+
+	$alert_msg = "🚨 [CẢNH BÁO KHẨN - CHẶN ĐƠN LỖI SANG POS PANCAKE]\n"
+		. "Đơn hàng: #{$order_id}\n"
+		. "Sự kiện Webhook: {$topic}\n"
+		. "Nguyên nhân: {$reasons_text}\n"
+		. 'Trạng thái bảo vệ: Hệ thống đã tạm chặn đồng bộ đơn này sang POS Pancake để tránh sai sót đóng gói/giao vận. Vui lòng kiểm tra trực tiếp chi tiết dòng sản phẩm trong WooCommerce Admin và xử lý thủ công.';
+
+	if ( function_exists( 'nexxi_kids_zalo_deliver_message' ) ) {
+		nexxi_kids_zalo_deliver_message( $alert_msg, array(), null, false );
+	}
+	if ( function_exists( 'wc_create_order_note' ) ) {
+		wc_create_order_note(
+			$order_id,
+			sprintf( '[NEXXI Webhook Gate] Đã tạm chặn đồng bộ sang POS Pancake (%s) do đơn chưa đạt kiểm định toàn vẹn: %s.', $topic, $reasons_text ),
+			false,
+			true
+		);
+	}
+}
+
+/**
+ * Check whether an order has a silent webhook bypass flag set (RAM or DB meta).
+ *
+ * @param int $order_id Order ID.
+ * @return bool
+ */
+function nexxi_kids_guard_is_webhook_silently_skipped( $order_id ) {
+	$order_id = (int) $order_id;
+	if ( $order_id <= 0 ) {
+		return false;
+	}
+	if ( ! empty( $GLOBALS['nexxi_skip_pancake_webhook_orders'][ $order_id ] ) ) {
+		return true;
+	}
+	$skip_meta = nexxi_kids_read_order_meta_direct( $order_id, '_nexxi_skip_pancake_webhook' );
+	if ( null === $skip_meta && function_exists( 'wc_get_order' ) ) {
+		$ord = wc_get_order( $order_id );
+		if ( is_object( $ord ) && method_exists( $ord, 'get_meta' ) ) {
+			$skip_meta = (string) $ord->get_meta( '_nexxi_skip_pancake_webhook', true );
+		}
+	}
+	return 'yes' === (string) $skip_meta;
+}
+
+/**
+ * Gate WooCommerce order webhooks at queue/process time (`woocommerce_webhook_should_deliver`).
+ *
+ * Critical HPOS rule: when `nexxi_kids_is_order_currently_saving($order_id)` is true
+ * (i.e. inside `woocommerce_new_order` before `$order->save_items()` runs), return `true`
+ * immediately WITHOUT touching DB so WooCommerce queues `woocommerce_deliver_webhook_async`
+ * cleanly; verification will run right after `woocommerce_after_order_object_save` AND again
+ * immediately before actual HTTP delivery in `woocommerce_deliver_webhook_async`.
  *
  * @param bool   $should_deliver Current delivery decision.
  * @param object $webhook        WC_Webhook instance.
@@ -1896,18 +2288,7 @@ function nexxi_kids_guard_webhook_should_deliver( $should_deliver, $webhook, $ar
 		return (bool) $should_deliver;
 	}
 
-	// Silent bypass flags (e.g. historical DB repair migration).
-	if ( ! empty( $GLOBALS['nexxi_skip_pancake_webhook_orders'][ $order_id ] ) ) {
-		return false;
-	}
-	$skip_meta = nexxi_kids_read_order_meta_direct( $order_id, '_nexxi_skip_pancake_webhook' );
-	if ( null === $skip_meta && function_exists( 'wc_get_order' ) ) {
-		$ord = wc_get_order( $order_id );
-		if ( is_object( $ord ) && method_exists( $ord, 'get_meta' ) ) {
-			$skip_meta = (string) $ord->get_meta( '_nexxi_skip_pancake_webhook', true );
-		}
-	}
-	if ( 'yes' === (string) $skip_meta ) {
+	if ( nexxi_kids_guard_is_webhook_silently_skipped( $order_id ) ) {
 		return false;
 	}
 
@@ -1916,39 +2297,162 @@ function nexxi_kids_guard_webhook_should_deliver( $should_deliver, $webhook, $ar
 		return (bool) $should_deliver;
 	}
 
+	// Order is still mid-save (`save_items()` has not executed yet) -> allow queueing async delivery.
+	if ( nexxi_kids_is_order_currently_saving( $order_id ) ) {
+		return true;
+	}
+
 	$res = nexxi_kids_verify_and_heal_order_db( $order_id, null, 'webhook_gate:' . $topic );
 	if ( ! empty( $res['ok'] ) ) {
 		return true;
 	}
 
-	// Quarantine corrupted order: block Pancake webhook and send one-time urgent Zalo alert.
-	$reasons      = (array) ( $res['check']['reasons'] ?? array( 'unknown_invariant_failure' ) );
-	$reasons_text = implode( ', ', $reasons );
-	$alerted      = nexxi_kids_read_order_meta_direct( $order_id, '_nexxi_pancake_quarantine_alerted' );
-
-	if ( 'yes' !== (string) $alerted ) {
-		nexxi_kids_upsert_order_meta_direct( $order_id, '_nexxi_pancake_quarantine_alerted', 'yes' );
-
-		$alert_msg = "🚨 [CẢNH BÁO KHẨN - CHẶN ĐƠN LỖI SANG POS PANCAKE]\n"
-			. "Đơn hàng: #{$order_id}\n"
-			. "Sự kiện Webhook: {$topic}\n"
-			. "Nguyên nhân: {$reasons_text}\n"
-			. "Trạng thái bảo vệ: Hệ thống đã tạm chặn đồng bộ đơn này sang POS Pancake để tránh sai sót đóng gói/giao vận. Vui lòng kiểm tra trực tiếp chi tiết dòng sản phẩm trong WooCommerce Admin và xử lý thủ công.";
-
-		if ( function_exists( 'nexxi_kids_zalo_deliver_message' ) ) {
-			nexxi_kids_zalo_deliver_message( $alert_msg, array(), null, false );
-		}
-		if ( function_exists( 'wc_create_order_note' ) ) {
-			wc_create_order_note(
-				$order_id,
-				sprintf( '[NEXXI Webhook Gate] Đã tạm chặn đồng bộ sang POS Pancake (%s) do đơn chưa đạt kiểm định toàn vẹn: %s.', $topic, $reasons_text ),
-				false,
-				true
-			);
-		}
-	}
+	$reasons = (array) ( $res['check']['reasons'] ?? array( 'unknown_invariant_failure' ) );
+	nexxi_kids_guard_emit_quarantine_alert_once( $order_id, $topic, $reasons );
 
 	return false;
+}
+
+/**
+ * Final invariant verification right before Action Scheduler executes an async webhook delivery.
+ *
+ * If the order still fails invariants (or has a silent skip flag), registers an HTTP abort flag
+ * enforced by `woocommerce_webhook_http_args` + `pre_http_request`.
+ *
+ * @param int   $webhook_id Webhook ID.
+ * @param mixed $arg        Resource ID (order ID).
+ * @return void
+ */
+function nexxi_kids_guard_before_async_webhook_deliver( $webhook_id, $arg ) {
+	$webhook_id = (int) $webhook_id;
+	$order_id   = is_numeric( $arg )
+		? (int) $arg
+		: ( is_object( $arg ) && method_exists( $arg, 'get_id' ) ? (int) $arg->get_id() : 0 );
+
+	if ( $webhook_id <= 0 || $order_id <= 0 ) {
+		return;
+	}
+
+	$wh = function_exists( 'wc_get_webhook' ) ? wc_get_webhook( $webhook_id ) : null;
+	if ( ! is_object( $wh ) || ! method_exists( $wh, 'get_resource' ) || 'order' !== $wh->get_resource() ) {
+		return;
+	}
+
+	$topic = method_exists( $wh, 'get_topic' ) ? (string) $wh->get_topic() : '';
+	if ( 'order.deleted' === $topic ) {
+		return;
+	}
+
+	$delivery_url = method_exists( $wh, 'get_delivery_url' ) ? (string) $wh->get_delivery_url() : '';
+
+	if ( nexxi_kids_guard_is_webhook_silently_skipped( $order_id ) ) {
+		if ( ! isset( $GLOBALS['nexxi_abort_webhook_http'] ) || ! is_array( $GLOBALS['nexxi_abort_webhook_http'] ) ) {
+			$GLOBALS['nexxi_abort_webhook_http'] = array();
+		}
+		$GLOBALS['nexxi_abort_webhook_http'][ $order_id ] = array(
+			'webhook_id'   => $webhook_id,
+			'topic'        => $topic,
+			'delivery_url' => $delivery_url,
+			'silent_skip'  => true,
+			'reasons'      => array( 'silent_skip_flag' ),
+		);
+		return;
+	}
+
+	$res = nexxi_kids_verify_and_heal_order_db( $order_id, null, 'async_webhook_deliver:' . $topic );
+	if ( ! empty( $res['ok'] ) ) {
+		if ( isset( $GLOBALS['nexxi_abort_webhook_http'][ $order_id ] ) ) {
+			unset( $GLOBALS['nexxi_abort_webhook_http'][ $order_id ] );
+		}
+		return;
+	}
+
+	$reasons = (array) ( $res['check']['reasons'] ?? array( 'unknown_invariant_failure' ) );
+	if ( ! isset( $GLOBALS['nexxi_abort_webhook_http'] ) || ! is_array( $GLOBALS['nexxi_abort_webhook_http'] ) ) {
+		$GLOBALS['nexxi_abort_webhook_http'] = array();
+	}
+	$GLOBALS['nexxi_abort_webhook_http'][ $order_id ] = array(
+		'webhook_id'   => $webhook_id,
+		'topic'        => $topic,
+		'delivery_url' => $delivery_url,
+		'silent_skip'  => false,
+		'reasons'      => $reasons,
+	);
+
+	nexxi_kids_guard_emit_quarantine_alert_once( $order_id, $topic, $reasons );
+}
+
+/**
+ * Record the active order ID right before WooCommerce dispatches a webhook HTTP POST request.
+ *
+ * @param array $http_args  HTTP request arguments.
+ * @param mixed $arg        Webhook resource argument (order ID).
+ * @param int   $webhook_id Webhook ID.
+ * @return array
+ */
+function nexxi_kids_guard_webhook_http_args( $http_args, $arg, $webhook_id ) {
+	$oid = is_numeric( $arg )
+		? (int) $arg
+		: ( is_object( $arg ) && method_exists( $arg, 'get_id' ) ? (int) $arg->get_id() : 0 );
+
+	if ( $oid > 0 ) {
+		$GLOBALS['nexxi_current_delivering_webhook_order_id'] = $oid;
+		$GLOBALS['nexxi_current_delivering_webhook_id']       = (int) $webhook_id;
+	}
+
+	return $http_args;
+}
+
+/**
+ * Clear active webhook delivery context once WooCommerce finishes delivering a webhook.
+ *
+ * @return void
+ */
+function nexxi_kids_guard_clear_webhook_delivery_context() {
+	unset(
+		$GLOBALS['nexxi_current_delivering_webhook_order_id'],
+		$GLOBALS['nexxi_current_delivering_webhook_id']
+	);
+}
+
+/**
+ * Hard-abort outgoing HTTP POST for quarantined/skipped orders right before network dispatch.
+ *
+ * @param false|array|WP_Error $preempt     Current preempt value.
+ * @param array                $parsed_args Parsed HTTP arguments.
+ * @param string               $url         Target request URL.
+ * @return false|array|WP_Error
+ */
+function nexxi_kids_guard_abort_quarantined_webhook_http( $preempt, $parsed_args, $url ) {
+	$oid = (int) ( $GLOBALS['nexxi_current_delivering_webhook_order_id'] ?? 0 );
+	if ( $oid <= 0 || empty( $GLOBALS['nexxi_abort_webhook_http'][ $oid ] ) ) {
+		return $preempt;
+	}
+
+	$info         = $GLOBALS['nexxi_abort_webhook_http'][ $oid ];
+	$delivery_url = (string) ( $info['delivery_url'] ?? '' );
+	$url_str      = (string) $url;
+	$url_matches  = ( false !== stripos( $url_str, 'pos.pages.fm' ) )
+		|| ( '' !== $delivery_url && ( $url_str === $delivery_url || 0 === strpos( $url_str, $delivery_url ) ) );
+
+	if ( ! $url_matches ) {
+		return $preempt;
+	}
+
+	unset(
+		$GLOBALS['nexxi_current_delivering_webhook_order_id'],
+		$GLOBALS['nexxi_current_delivering_webhook_id'],
+		$GLOBALS['nexxi_abort_webhook_http'][ $oid ]
+	);
+
+	if ( class_exists( 'WP_Error' ) ) {
+		return new WP_Error( 'nexxi_quarantined_order', 'Order quarantined by NEXXI Order Integrity Guard' );
+	}
+
+	return array(
+		'error'   => 'nexxi_quarantined_order',
+		'message' => 'Order quarantined by NEXXI Order Integrity Guard',
+	);
 }
 
 /**
@@ -1971,10 +2475,10 @@ function nexxi_kids_guard_webhook_payload( $payload, $resource, $resource_id, $w
 		return $payload;
 	}
 
-	$p_qty                 = 0;
-	$p_line_total          = 0.0;
-	$p_has_invalid_item    = false;
-	$p_has_missing_var_id  = false;
+	$p_qty                = 0;
+	$p_line_total         = 0.0;
+	$p_has_invalid_item   = false;
+	$p_has_missing_var_id = false;
 
 	foreach ( $payload['line_items'] as $li ) {
 		$q   = (int) ( $li['quantity'] ?? 0 );
@@ -2025,22 +2529,21 @@ function nexxi_kids_guard_webhook_payload( $payload, $resource, $resource_id, $w
 		$db_lines_by_id[ (int) $dbl['order_item_id'] ] = $dbl;
 	}
 
-	$matched_db_ids = array();
-	foreach ( $payload['line_items'] as $idx => $pli ) {
+	$synced_items = array();
+	foreach ( $payload['line_items'] as $pli ) {
 		$iid = (int) ( $pli['id'] ?? 0 );
 		if ( $iid <= 0 || ! isset( $db_lines_by_id[ $iid ] ) ) {
 			continue;
 		}
-		$matched_db_ids[ $iid ] = true;
-		$meta                   = $db_lines_by_id[ $iid ]['meta'];
-		$pid                    = (int) ( $meta['_product_id'] ?? 0 );
-		$vid                    = (int) ( $meta['_variation_id'] ?? 0 );
-		$qty                    = max( 1, (int) ( $meta['_qty'] ?? 1 ) );
-		$sub                    = round( (float) ( $meta['_line_subtotal'] ?? 0 ), 0 );
-		$tot                    = round( (float) ( $meta['_line_total'] ?? 0 ), 0 );
-		$sub_tax                = round( (float) ( $meta['_line_subtotal_tax'] ?? 0 ), 0 );
-		$tot_tax                = round( (float) ( $meta['_line_tax'] ?? 0 ), 0 );
-		$unit_price             = $qty > 0 ? round( $tot / $qty, 0 ) : 0.0;
+		$meta       = $db_lines_by_id[ $iid ]['meta'];
+		$pid        = (int) ( $meta['_product_id'] ?? 0 );
+		$vid        = (int) ( $meta['_variation_id'] ?? 0 );
+		$qty        = max( 1, (int) ( $meta['_qty'] ?? 1 ) );
+		$sub        = round( (float) ( $meta['_line_subtotal'] ?? 0 ), 0 );
+		$tot        = round( (float) ( $meta['_line_total'] ?? 0 ), 0 );
+		$sub_tax    = round( (float) ( $meta['_line_subtotal_tax'] ?? 0 ), 0 );
+		$tot_tax    = round( (float) ( $meta['_line_tax'] ?? 0 ), 0 );
+		$unit_price = $qty > 0 ? round( $tot / $qty, 0 ) : 0.0;
 
 		$sku = (string) ( $pli['sku'] ?? '' );
 		if ( function_exists( 'wc_get_product' ) ) {
@@ -2053,58 +2556,64 @@ function nexxi_kids_guard_webhook_payload( $payload, $resource, $resource_id, $w
 			}
 		}
 
-		$payload['line_items'][ $idx ]['product_id']   = $pid;
-		$payload['line_items'][ $idx ]['variation_id'] = $vid;
-		$payload['line_items'][ $idx ]['quantity']     = $qty;
-		$payload['line_items'][ $idx ]['subtotal']     = (string) $sub;
-		$payload['line_items'][ $idx ]['subtotal_tax'] = (string) $sub_tax;
-		$payload['line_items'][ $idx ]['total']        = (string) $tot;
-		$payload['line_items'][ $idx ]['total_tax']    = (string) $tot_tax;
-		$payload['line_items'][ $idx ]['sku']          = $sku;
-		$payload['line_items'][ $idx ]['price']        = $unit_price;
+		$pli['product_id']   = $pid;
+		$pli['variation_id'] = $vid;
+		$pli['quantity']     = $qty;
+		$pli['subtotal']     = (string) $sub;
+		$pli['subtotal_tax'] = (string) $sub_tax;
+		$pli['total']        = (string) $tot;
+		$pli['total_tax']    = (string) $tot_tax;
+		$pli['sku']          = $sku;
+		$pli['price']        = $unit_price;
+		$synced_items[]      = $pli;
 	}
 
-	// Rebuild any DB-verified line items missing completely from a stale empty payload.
-	if ( empty( $payload['line_items'] ) ) {
-		foreach ( $db_lines_by_id as $iid => $dbl ) {
-			$meta       = $dbl['meta'];
-			$pid        = (int) ( $meta['_product_id'] ?? 0 );
-			$vid        = (int) ( $meta['_variation_id'] ?? 0 );
-			$qty        = max( 1, (int) ( $meta['_qty'] ?? 1 ) );
-			$sub        = round( (float) ( $meta['_line_subtotal'] ?? 0 ), 0 );
-			$tot        = round( (float) ( $meta['_line_total'] ?? 0 ), 0 );
-			$sub_tax    = round( (float) ( $meta['_line_subtotal_tax'] ?? 0 ), 0 );
-			$tot_tax    = round( (float) ( $meta['_line_tax'] ?? 0 ), 0 );
-			$unit_price = $qty > 0 ? round( $tot / $qty, 0 ) : 0.0;
-			$sku        = '';
-			if ( function_exists( 'wc_get_product' ) ) {
-				$prod = $vid > 0 ? wc_get_product( $vid ) : ( $pid > 0 ? wc_get_product( $pid ) : null );
-				if ( is_object( $prod ) && method_exists( $prod, 'get_sku' ) ) {
-					$sku = (string) $prod->get_sku();
-				}
-			}
-			$payload['line_items'][] = array(
-				'id'           => $iid,
-				'name'         => (string) $dbl['order_item_name'],
-				'product_id'   => $pid,
-				'variation_id' => $vid,
-				'quantity'     => $qty,
-				'tax_class'    => (string) ( $meta['_tax_class'] ?? '' ),
-				'subtotal'     => (string) $sub,
-				'subtotal_tax' => (string) $sub_tax,
-				'total'        => (string) $tot,
-				'total_tax'    => (string) $tot_tax,
-				'sku'          => $sku,
-				'price'        => $unit_price,
-			);
-		}
+	if ( ! empty( $synced_items ) && count( $synced_items ) === count( $db_lines_by_id ) ) {
+		$payload['line_items'] = $synced_items;
+		return $payload;
 	}
+
+	// Rebuild line_items cleanly from verified DB rows when stale payload was empty or had extra/missing IDs.
+	$rebuilt = array();
+	foreach ( $db_lines_by_id as $iid => $dbl ) {
+		$meta       = $dbl['meta'];
+		$pid        = (int) ( $meta['_product_id'] ?? 0 );
+		$vid        = (int) ( $meta['_variation_id'] ?? 0 );
+		$qty        = max( 1, (int) ( $meta['_qty'] ?? 1 ) );
+		$sub        = round( (float) ( $meta['_line_subtotal'] ?? 0 ), 0 );
+		$tot        = round( (float) ( $meta['_line_total'] ?? 0 ), 0 );
+		$sub_tax    = round( (float) ( $meta['_line_subtotal_tax'] ?? 0 ), 0 );
+		$tot_tax    = round( (float) ( $meta['_line_tax'] ?? 0 ), 0 );
+		$unit_price = $qty > 0 ? round( $tot / $qty, 0 ) : 0.0;
+		$sku        = '';
+		if ( function_exists( 'wc_get_product' ) ) {
+			$prod = $vid > 0 ? wc_get_product( $vid ) : ( $pid > 0 ? wc_get_product( $pid ) : null );
+			if ( is_object( $prod ) && method_exists( $prod, 'get_sku' ) ) {
+				$sku = (string) $prod->get_sku();
+			}
+		}
+		$rebuilt[] = array(
+			'id'           => $iid,
+			'name'         => (string) $dbl['order_item_name'],
+			'product_id'   => $pid,
+			'variation_id' => $vid,
+			'quantity'     => $qty,
+			'tax_class'    => (string) ( $meta['_tax_class'] ?? '' ),
+			'subtotal'     => (string) $sub,
+			'subtotal_tax' => (string) $sub_tax,
+			'total'        => (string) $tot,
+			'total_tax'    => (string) $tot_tax,
+			'sku'          => $sku,
+			'price'        => $unit_price,
+		);
+	}
+	$payload['line_items'] = $rebuilt;
 
 	return $payload;
 }
 
 /* ==========================================================================
- * LAYER 4: ONE-TIME HISTORICAL REPAIR (#15161 & #15235) + REST DIAGNOSTICS
+ * LAYER 4: HISTORICAL MIGRATIONS (#15161/#15235 & v1.1.18 DUPS) + REST API
  * ========================================================================== */
 
 /**
@@ -2142,6 +2651,39 @@ function nexxi_kids_guard_sync_wc_analytics( $order_id ) {
 	}
 
 	return $result;
+}
+
+/**
+ * Locate the active WooCommerce webhook for `order.created` (prioritizing ID 1).
+ *
+ * @return object|null WC_Webhook instance or null.
+ */
+function nexxi_kids_guard_find_order_created_webhook() {
+	if ( function_exists( 'wc_get_webhook' ) ) {
+		$wh1 = wc_get_webhook( 1 );
+		if ( is_object( $wh1 )
+			&& method_exists( $wh1, 'get_status' ) && 'active' === $wh1->get_status()
+			&& method_exists( $wh1, 'get_topic' ) && 'order.created' === $wh1->get_topic() ) {
+			return $wh1;
+		}
+	}
+
+	if ( class_exists( 'WC_Data_Store' ) && function_exists( 'wc_get_webhook' ) ) {
+		try {
+			$ds     = WC_Data_Store::load( 'webhook' );
+			$wh_ids = method_exists( $ds, 'search_webhooks' ) ? (array) $ds->search_webhooks( array( 'status' => 'active' ) ) : array();
+			foreach ( $wh_ids as $wid ) {
+				$wh = wc_get_webhook( (int) $wid );
+				if ( is_object( $wh ) && method_exists( $wh, 'get_topic' ) && 'order.created' === $wh->get_topic() ) {
+					return $wh;
+				}
+			}
+		} catch ( Throwable $e ) {
+			nexxi_kids_guard_log( 'error', 'Failed searching active order.created webhook: ' . $e->getMessage() );
+		}
+	}
+
+	return null;
 }
 
 /**
@@ -2307,6 +2849,200 @@ function nexxi_kids_repair_historical_orders_15161_15235() {
 }
 
 /**
+ * One-time automatic remediation for orders >= #16069 whose line items were duplicated by v1.1.18
+ * when `woocommerce_webhook_should_deliver` ran inside `woocommerce_new_order` prior to `save_items()`.
+ *
+ * Removes trailing duplicated items, restores any double-deducted `_reduced_stock`, clears quarantine
+ * alert meta, flushes caches + Analytics, delivers clean order to POS Pancake (`order.created`),
+ * writes internal Order Note, and dispatches a warehouse clarification message via Zalo.
+ *
+ * @return void
+ */
+function nexxi_kids_repair_v1118_duplicated_orders_v1() {
+	global $wpdb;
+
+	if ( ! function_exists( 'get_option' ) || ! function_exists( 'add_option' ) || ! isset( $wpdb ) || ! is_object( $wpdb ) ) {
+		return;
+	}
+
+	if ( 'done' === get_option( 'nexxi_order_repair_v1118_dup_v1' ) ) {
+		return;
+	}
+
+	$lock_key = 'nexxi_order_repair_v1118_dup_lock';
+	$lock_ts  = (int) get_option( $lock_key, 0 );
+	if ( $lock_ts > 0 && ( time() - $lock_ts ) > 120 ) {
+		delete_option( $lock_key );
+	}
+	if ( ! add_option( $lock_key, (string) time(), '', 'no' ) ) {
+		return;
+	}
+
+	try {
+		$hpos_meta     = $wpdb->prefix . 'wc_orders_meta';
+		$pmeta_tbl     = ! empty( $wpdb->postmeta ) ? $wpdb->postmeta : ( $wpdb->prefix . 'postmeta' );
+		$prev_suppress = method_exists( $wpdb, 'suppress_errors' ) ? $wpdb->suppress_errors( true ) : false;
+
+		$hpos_ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT DISTINCT order_id FROM {$hpos_meta} WHERE order_id >= %d AND meta_key = %s ORDER BY order_id ASC",
+				16069,
+				'_nexxi_cart_items_snapshot'
+			)
+		);
+		$post_ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT DISTINCT post_id FROM {$pmeta_tbl} WHERE post_id >= %d AND meta_key = %s ORDER BY post_id ASC",
+				16069,
+				'_nexxi_cart_items_snapshot'
+			)
+		);
+
+		if ( method_exists( $wpdb, 'suppress_errors' ) ) {
+			$wpdb->suppress_errors( $prev_suppress );
+		}
+
+		$candidate_ids = array_values(
+			array_unique(
+				array_filter(
+					array_map( 'intval', array_merge( is_array( $hpos_ids ) ? $hpos_ids : array(), is_array( $post_ids ) ? $post_ids : array() ) ),
+					static function ( $v ) {
+						return $v >= 16069;
+					}
+				)
+			)
+		);
+		sort( $candidate_ids, SORT_NUMERIC );
+
+		$report = array(
+			'ran_at'        => gmdate( 'c' ),
+			'scanned_count' => count( $candidate_ids ),
+			'repaired'      => array(),
+			'skipped'       => array(),
+			'errors'        => array(),
+		);
+
+		$all_repaired_ok = true;
+		$webhook         = nexxi_kids_guard_find_order_created_webhook();
+
+		foreach ( $candidate_ids as $oid ) {
+			$raw_snap = nexxi_kids_read_order_meta_direct( $oid, '_nexxi_cart_items_snapshot' );
+			$decoded  = is_string( $raw_snap ) ? json_decode( $raw_snap, true ) : null;
+			$snap_its = ( is_array( $decoded ) && ! empty( $decoded['items'] ) && is_array( $decoded['items'] ) ) ? $decoded['items'] : array();
+			if ( empty( $snap_its ) ) {
+				$report['skipped'][ (string) $oid ] = 'empty_snapshot';
+				continue;
+			}
+
+			$phys = nexxi_kids_read_order_physical_db( $oid );
+			if ( ! is_array( $phys ) || empty( $phys['line_items'] ) ) {
+				$report['skipped'][ (string) $oid ] = 'no_physical_order';
+				continue;
+			}
+
+			$dup = nexxi_kids_guard_detect_duplicated_line_items( $phys, $snap_its );
+			if ( empty( $dup['matched'] ) ) {
+				$report['skipped'][ (string) $oid ] = 'not_duplicated_pattern';
+				continue;
+			}
+
+			if ( ! isset( $GLOBALS['nexxi_skip_pancake_webhook_orders'] ) || ! is_array( $GLOBALS['nexxi_skip_pancake_webhook_orders'] ) ) {
+				$GLOBALS['nexxi_skip_pancake_webhook_orders'] = array();
+			}
+			$GLOBALS['nexxi_skip_pancake_webhook_orders'][ $oid ] = true;
+
+			$all_iids = array_map(
+				static function ( $li ) {
+					return (int) ( $li['order_item_id'] ?? 0 );
+				},
+				$phys['line_items']
+			);
+
+			$rm_res = nexxi_kids_guard_remove_duplicated_line_items( $dup['duplicate_items'] );
+
+			nexxi_kids_delete_order_meta_direct( $oid, '_nexxi_pancake_quarantine_alerted' );
+			nexxi_kids_guard_flush_order_caches( $oid, $all_iids );
+			$analytics = nexxi_kids_guard_sync_wc_analytics( $oid );
+
+			unset( $GLOBALS['nexxi_skip_pancake_webhook_orders'][ $oid ] );
+
+			$recheck       = nexxi_kids_check_order_db_invariants( $oid );
+			$webhook_sent  = false;
+			$webhook_error = '';
+			$zalo_sent     = false;
+
+			if ( ! empty( $recheck['ok'] ) ) {
+				if ( is_object( $webhook ) && method_exists( $webhook, 'deliver' ) ) {
+					try {
+						$webhook->deliver( $oid );
+						$webhook_sent = true;
+					} catch ( Throwable $e ) {
+						$webhook_error      = $e->getMessage();
+						$report['errors'][] = "webhook_deliver_{$oid}:" . $webhook_error;
+					}
+				}
+
+				$clean_qty   = (int) ( $recheck['summary']['sum_qty'] ?? 0 );
+				$clean_total = (float) ( $recheck['summary']['order_total'] ?? 0 );
+				$total_fmt   = number_format( $clean_total, 0, ',', '.' );
+
+				if ( function_exists( 'wc_create_order_note' ) ) {
+					wc_create_order_note(
+						$oid,
+						sprintf(
+							'[NEXXI Hotfix v1.1.19] Đã dọn %d dòng sản phẩm bị nhân đôi (%s), hoàn lại tồn kho trừ đúp (%d lượt), và đẩy bù đơn sạch sang POS Pancake (%s).',
+							count( $rm_res['removed_item_ids'] ),
+							implode( ', ', $rm_res['removed_item_ids'] ),
+							count( $rm_res['stock_restored'] ),
+							$webhook_sent ? 'đã gửi order.created' : 'không tìm thấy webhook active'
+						),
+						false,
+						true
+					);
+				}
+
+				if ( function_exists( 'nexxi_kids_zalo_deliver_message' ) ) {
+					$zalo_msg = sprintf(
+						"✅ [ĐÍNH CHÍNH ĐƠN #%d — ĐÃ ĐỒNG BỘ SANG POS PANCAKE]\n• Đơn #%d thực tế khách đặt %d sản phẩm | Tổng đơn: %sđ (đã gỡ dòng bị hiển thị nhân đôi và đẩy đơn chuẩn về POS Pancake #WOO%d).\n• Kho lưu ý đóng đúng %d sản phẩm theo phiếu trên POS Pancake!",
+						$oid,
+						$oid,
+						$clean_qty,
+						$total_fmt,
+						$oid,
+						$clean_qty
+					);
+					nexxi_kids_zalo_deliver_message( $zalo_msg, array(), null, false );
+					$zalo_sent = true;
+				}
+			} else {
+				$all_repaired_ok    = false;
+				$report['errors'][] = "recheck_failed_{$oid}:" . implode( ', ', (array) ( $recheck['reasons'] ?? array() ) );
+			}
+
+			$report['repaired'][ (string) $oid ] = array(
+				'removed_item_ids' => $rm_res['removed_item_ids'],
+				'stock_restored'   => $rm_res['stock_restored'],
+				'rm_errors'        => $rm_res['errors'],
+				'analytics'        => $analytics,
+				'recheck_ok'       => ! empty( $recheck['ok'] ),
+				'recheck_summary'  => (array) ( $recheck['summary'] ?? array() ),
+				'webhook_sent'     => $webhook_sent,
+				'webhook_error'    => $webhook_error,
+				'zalo_sent'        => $zalo_sent,
+			);
+		}
+
+		update_option( 'nexxi_order_repair_v1118_dup_report', $report, false );
+
+		if ( $all_repaired_ok ) {
+			update_option( 'nexxi_order_repair_v1118_dup_v1', 'done', true );
+		}
+	} finally {
+		delete_option( $lock_key );
+	}
+}
+
+/**
  * Permission callback for `GET /wp-json/nexxi/v1/order-integrity-status`.
  *
  * @return bool
@@ -2354,12 +3090,14 @@ function nexxi_kids_guard_compact_check_for_rest( array $check ) {
  */
 function nexxi_kids_rest_order_integrity_status() {
 	$payload = array(
-		'theme_version' => defined( 'NEXXI_KIDS_VERSION' ) ? (string) NEXXI_KIDS_VERSION : '',
-		'guard_active'  => true,
-		'repair_status' => function_exists( 'get_option' ) ? (string) get_option( 'nexxi_order_repair_15161_15235_v1', 'pending' ) : 'unknown',
-		'repair_report' => function_exists( 'get_option' ) ? get_option( 'nexxi_order_repair_15161_15235_report', array() ) : array(),
-		'check_15161'   => nexxi_kids_guard_compact_check_for_rest( nexxi_kids_check_order_db_invariants( 15161 ) ),
-		'check_15235'   => nexxi_kids_guard_compact_check_for_rest( nexxi_kids_check_order_db_invariants( 15235 ) ),
+		'theme_version'           => defined( 'NEXXI_KIDS_VERSION' ) ? (string) NEXXI_KIDS_VERSION : '',
+		'guard_active'            => true,
+		'repair_status'           => function_exists( 'get_option' ) ? (string) get_option( 'nexxi_order_repair_15161_15235_v1', 'pending' ) : 'unknown',
+		'repair_report'           => function_exists( 'get_option' ) ? get_option( 'nexxi_order_repair_15161_15235_report', array() ) : array(),
+		'v1118_dup_repair_status' => function_exists( 'get_option' ) ? (string) get_option( 'nexxi_order_repair_v1118_dup_v1', 'pending' ) : 'unknown',
+		'v1118_dup_repair_report' => function_exists( 'get_option' ) ? get_option( 'nexxi_order_repair_v1118_dup_report', array() ) : array(),
+		'check_15161'             => nexxi_kids_guard_compact_check_for_rest( nexxi_kids_check_order_db_invariants( 15161 ) ),
+		'check_15235'             => nexxi_kids_guard_compact_check_for_rest( nexxi_kids_check_order_db_invariants( 15235 ) ),
 	);
 
 	return function_exists( 'rest_ensure_response' ) ? rest_ensure_response( $payload ) : $payload;
@@ -2397,20 +3135,30 @@ if ( function_exists( 'add_action' ) ) {
 	add_action( 'woocommerce_checkout_create_order', 'nexxi_kids_guard_capture_order_snapshot', 25, 1 );
 	add_action( 'woocommerce_store_api_checkout_update_order_from_request', 'nexxi_kids_guard_capture_order_snapshot', 25, 1 );
 
-	// Layer 2: Post-Save Physical DB Invariant Check & Self-Healing (priority 1).
-	add_action( 'woocommerce_new_order', 'nexxi_kids_guard_on_new_order', 1, 2 );
+	// Layer 1.5 / 2: In-Flight Save Lifecycle Tracking + Post-Save Physical DB Verification.
+	add_action( 'woocommerce_before_order_object_save', 'nexxi_kids_guard_before_order_save', 1, 2 );
+	add_action( 'woocommerce_new_order', 'nexxi_kids_guard_bind_saving_order_id', 1, 2 );
+	add_action( 'woocommerce_update_order', 'nexxi_kids_guard_bind_saving_order_id', 1, 2 );
+	add_action( 'woocommerce_after_order_object_save', 'nexxi_kids_guard_after_order_save', 1, 2 );
 	add_action( 'woocommerce_checkout_order_created', 'nexxi_kids_guard_on_checkout_order_created', 1, 1 );
 	add_action( 'woocommerce_store_api_checkout_order_processed', 'nexxi_kids_guard_on_store_api_order_processed', 1, 1 );
 	add_action( 'woocommerce_order_status_processing', 'nexxi_kids_guard_on_status_processing', 1, 2 );
 	add_action( 'woocommerce_order_status_on-hold', 'nexxi_kids_guard_on_status_on_hold', 1, 2 );
 
-	// Layer 4: One-time historical migration & REST diagnostics.
+	// Layer 3: Async Webhook Pre-Delivery Gate & Context Cleanup.
+	add_action( 'woocommerce_deliver_webhook_async', 'nexxi_kids_guard_before_async_webhook_deliver', 1, 2 );
+	add_action( 'woocommerce_webhook_delivery', 'nexxi_kids_guard_clear_webhook_delivery_context', 10, 5 );
+
+	// Layer 4: One-time historical migrations & REST diagnostics.
 	add_action( 'init', 'nexxi_kids_repair_historical_orders_15161_15235', 40 );
+	add_action( 'init', 'nexxi_kids_repair_v1118_duplicated_orders_v1', 41 );
 	add_action( 'rest_api_init', 'nexxi_kids_register_order_integrity_rest_route' );
 }
 
 if ( function_exists( 'add_filter' ) ) {
-	// Layer 3: WooCommerce -> POS Pancake Webhook Invariant Gate & Payload Sanitizer.
+	// Layer 3: WooCommerce -> POS Pancake Webhook Invariant Gate, HTTP Abort & Payload Sanitizer.
 	add_filter( 'woocommerce_webhook_should_deliver', 'nexxi_kids_guard_webhook_should_deliver', 10, 3 );
+	add_filter( 'woocommerce_webhook_http_args', 'nexxi_kids_guard_webhook_http_args', 10, 3 );
+	add_filter( 'pre_http_request', 'nexxi_kids_guard_abort_quarantined_webhook_http', 10, 3 );
 	add_filter( 'woocommerce_webhook_payload', 'nexxi_kids_guard_webhook_payload', 20, 4 );
 }
