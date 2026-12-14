@@ -1030,12 +1030,40 @@ add_action(
 	'rest_api_init',
 	static function () {
 		$scan_callback = static function ( WP_REST_Request $request ) {
-			$force = false;
-			$sec   = trim( (string) $request->get_param( 'secret' ) );
-			$cfg   = nexxi_kids_zalo_notify_settings();
-			if ( '' !== $sec && '' !== $cfg['secret_token'] && hash_equals( $cfg['secret_token'], $sec ) ) {
-				$force = true;
+			$sec              = trim( (string) $request->get_param( 'secret' ) );
+			$cfg              = nexxi_kids_zalo_notify_settings();
+			$has_valid_secret = ( '' !== $sec && '' !== $cfg['secret_token'] && hash_equals( $cfg['secret_token'], $sec ) );
+			$force            = ( '1' === (string) $request->get_param( 'force' ) ) && ( $has_valid_secret || current_user_can( 'manage_options' ) );
+
+			if ( ! $force ) {
+				$next_ts = (int) get_option( 'nexxi_zalo_next_scan_ts', 0 );
+				if ( $next_ts > 0 && time() < $next_ts ) {
+					$last_ts   = (int) get_option( 'nexxi_zalo_last_scan_ts', 0 );
+					$last_err  = (string) get_option( 'nexxi_zalo_last_scan_error', '' );
+					$rem_count = count( nexxi_kids_get_pending_zalo_orders( 100 ) );
+
+					return new WP_REST_Response(
+						array(
+							'ok'              => true,
+							'skipped_not_due' => true,
+							'locked'          => false,
+							'processed'       => 0,
+							'sent_orders'     => 0,
+							'pending_count'   => $rem_count,
+							'skipped_hours'   => false,
+							'window_str'      => '',
+							'last_scan_ts'    => $last_ts,
+							'last_scan'       => (string) get_option( 'nexxi_zalo_last_scan_time', '' ),
+							'next_scan_ts'    => $next_ts,
+							'next_scan'       => wp_date( 'H:i - d/m/Y', $next_ts ),
+							'errors_count'    => 0,
+							'last_error'      => $last_err,
+						),
+						200
+					);
+				}
 			}
+
 			$res       = nexxi_kids_run_zalo_order_scan( $force );
 			$last_ts   = (int) get_option( 'nexxi_zalo_last_scan_ts', 0 );
 			$next_ts   = (int) get_option( 'nexxi_zalo_next_scan_ts', 0 );
@@ -1044,18 +1072,20 @@ add_action(
 
 			return new WP_REST_Response(
 				array(
-					'ok'            => empty( $res['errors'] ),
-					'processed'     => (int) ( $res['processed'] ?? 0 ),
-					'sent_orders'   => (int) ( $res['sent_orders'] ?? 0 ),
-					'pending_count' => $rem_count,
-					'skipped_hours' => ! empty( $res['skipped_hours'] ),
-					'window_str'    => (string) ( $res['window_str'] ?? '' ),
-					'last_scan_ts'  => $last_ts,
-					'last_scan'     => (string) get_option( 'nexxi_zalo_last_scan_time', '' ),
-					'next_scan_ts'  => $next_ts,
-					'next_scan'     => $next_ts > 0 ? wp_date( 'H:i - d/m/Y', $next_ts ) : '',
-					'errors_count'  => is_array( $res['errors'] ?? null ) ? count( $res['errors'] ) : 0,
-					'last_error'    => $last_err,
+					'ok'              => empty( $res['errors'] ),
+					'skipped_not_due' => false,
+					'locked'          => ! empty( $res['locked'] ),
+					'processed'       => (int) ( $res['processed'] ?? 0 ),
+					'sent_orders'     => (int) ( $res['sent_orders'] ?? 0 ),
+					'pending_count'   => $rem_count,
+					'skipped_hours'   => ! empty( $res['skipped_hours'] ),
+					'window_str'      => (string) ( $res['window_str'] ?? '' ),
+					'last_scan_ts'    => $last_ts,
+					'last_scan'       => (string) get_option( 'nexxi_zalo_last_scan_time', '' ),
+					'next_scan_ts'    => $next_ts,
+					'next_scan'       => $next_ts > 0 ? wp_date( 'H:i - d/m/Y', $next_ts ) : '',
+					'errors_count'    => is_array( $res['errors'] ?? null ) ? count( $res['errors'] ) : 0,
+					'last_error'      => $last_err,
 				),
 				200
 			);
@@ -1295,6 +1325,87 @@ function nexxi_kids_format_zalo_order_message( WC_Order $order ) {
 }
 
 /**
+ * Attempt to self-heal an order's DB items (when the core heal helper exists)
+ * before reading items, and count its total WC_Order_Item_Product quantity.
+ *
+ * @param WC_Order $order WooCommerce Order.
+ * @return array{order:WC_Order,qty:int,healed:bool}
+ */
+function nexxi_kids_zalo_heal_and_count_order_qty( WC_Order $order ) {
+	$healed = false;
+	if ( function_exists( 'nexxi_kids_verify_and_heal_order_db' ) ) {
+		$order_id = (int) $order->get_id();
+		$heal_res = nexxi_kids_verify_and_heal_order_db( $order_id, $order, 'zalo_notify' );
+		if ( true === $heal_res || ( is_array( $heal_res ) && ! empty( $heal_res['healed'] ) ) ) {
+			$healed = true;
+			if ( function_exists( 'wc_get_order' ) && $order_id > 0 ) {
+				$reloaded = wc_get_order( $order_id );
+				if ( $reloaded instanceof WC_Order ) {
+					$order = $reloaded;
+				}
+			}
+		}
+	}
+
+	$ord_qty = 0;
+	foreach ( $order->get_items() as $item ) {
+		if ( ! $item instanceof WC_Order_Item_Product ) {
+			continue;
+		}
+		$ord_qty += (int) $item->get_quantity();
+	}
+
+	return array(
+		'order'  => $order,
+		'qty'    => $ord_qty,
+		'healed' => $healed,
+	);
+}
+
+/**
+ * Send a one-time Zalo anomaly alert when an order has 0 product line items
+ * so the warehouse halts packing and Admin checks WooCommerce & POS Pancake.
+ *
+ * @param WC_Order $order WooCommerce Order with 0 product quantity.
+ * @param array    $cfg   Zalo notification settings.
+ * @return array{alerted:bool,sent:int,errors:string[]}
+ */
+function nexxi_kids_zalo_send_zero_qty_anomaly_alert( WC_Order $order, array $cfg ) {
+	if ( 'yes' === (string) $order->get_meta( '_nexxi_zalo_zero_qty_alerted' ) ) {
+		return array(
+			'alerted' => false,
+			'sent'    => 0,
+			'errors'  => array(),
+		);
+	}
+
+	$order_number = $order->get_order_number();
+	$total_str    = number_format( (float) $order->get_total(), 0, ',', '.' ) . 'đ';
+	$alert_text   = "⚠️ CẢNH BÁO ĐƠN LỖI ĐỒNG BỘ #{$order_number} — KHO TẠM DỪNG ĐÓNG HÀNG ĐƠN NÀY\n"
+		. "• Hệ thống phát hiện đơn #{$order_number} có tổng số lượng sản phẩm = 0 nhưng tổng tiền = {$total_str}.\n"
+		. '• Admin vui lòng kiểm tra đơn trên WooCommerce & POS Pancake trước khi xuất kho!';
+
+	$delivery = nexxi_kids_zalo_deliver_message( $alert_text, array(), $cfg, false );
+	$sent     = (int) ( $delivery['sent'] ?? 0 );
+	$errors   = isset( $delivery['errors'] ) && is_array( $delivery['errors'] ) ? $delivery['errors'] : array();
+
+	$order->update_meta_data( '_nexxi_zalo_zero_qty_alerted', 'yes' );
+	$order->save_meta_data();
+	$order->add_order_note(
+		sprintf(
+			'NEXXI Kho Zalo: Đã chặn gửi phiếu nhặt hàng (0 sản phẩm) và phát cảnh báo lỗi đồng bộ (%d kênh).',
+			$sent
+		)
+	);
+
+	return array(
+		'alerted' => true,
+		'sent'    => $sent,
+		'errors'  => $errors,
+	);
+}
+
+/**
  * Send order notification to all configured Zalo Bot Chat IDs and/or custom Webhook.
  *
  * @param int|WC_Order $order_or_id Order ID or WC_Order object.
@@ -1322,6 +1433,18 @@ function nexxi_kids_send_zalo_order_notification( $order_or_id, $force = false )
 		return array(
 			'sent'   => 1,
 			'errors' => array(),
+		);
+	}
+
+	// Self-heal order items before reading and strictly block any 0-product picking slip.
+	$checked = nexxi_kids_zalo_heal_and_count_order_qty( $order );
+	$order   = $checked['order'];
+	$ord_qty = (int) $checked['qty'];
+	if ( $ord_qty <= 0 ) {
+		nexxi_kids_zalo_send_zero_qty_anomaly_alert( $order, $cfg );
+		return array(
+			'sent'   => 0,
+			'errors' => array( 'Đơn có 0 sản phẩm — đã chặn gửi kho và phát cảnh báo' ),
 		);
 	}
 
@@ -1367,11 +1490,12 @@ function nexxi_kids_send_zalo_order_notification( $order_or_id, $force = false )
  * Retrieve orders created since the last scan checkpoint (`$since_ts` -> `$until_ts`)
  * that have not yet been notified to the Zalo Warehouse group.
  *
- * Strictly only returns orders generated from the scan checkpoint onwards (never old historical orders).
+ * Strictly only returns fulfillable orders (`wc-processing`, `wc-on-hold`, `wc-completed`)
+ * generated within `[$since_ts, $until_ts]` with a default 15-second grace window.
  *
  * @param int      $limit    Max orders to fetch.
  * @param int|null $since_ts Start Unix timestamp (defaults to `nexxi_zalo_last_scan_ts`).
- * @param int|null $until_ts End Unix timestamp (defaults to current time).
+ * @param int|null $until_ts End Unix timestamp (defaults to `time() - 15`).
  * @return WC_Order[]
  */
 function nexxi_kids_get_pending_zalo_orders( $limit = 100, $since_ts = null, $until_ts = null ) {
@@ -1382,20 +1506,20 @@ function nexxi_kids_get_pending_zalo_orders( $limit = 100, $since_ts = null, $un
 		$since_ts = (int) get_option( 'nexxi_zalo_last_scan_ts', 0 );
 	}
 	if ( $since_ts <= 0 ) {
-		$since_ts = time();
+		$since_ts = time() - 15;
 		update_option( 'nexxi_zalo_last_scan_ts', $since_ts, false );
 		return array();
 	}
 	if ( null === $until_ts ) {
-		$until_ts = time();
+		$until_ts = time() - 15;
 	}
 	if ( $until_ts < $since_ts ) {
-		$until_ts = $since_ts;
+		return array();
 	}
 
 	$orders = wc_get_orders(
 		array(
-			'status'       => array( 'wc-pending', 'wc-processing', 'wc-on-hold', 'wc-completed' ),
+			'status'       => array( 'wc-processing', 'wc-on-hold', 'wc-completed' ),
 			'limit'        => max( 1, (int) $limit ),
 			'orderby'      => 'date',
 			'order'        => 'ASC',
@@ -1413,7 +1537,7 @@ function nexxi_kids_get_pending_zalo_orders( $limit = 100, $since_ts = null, $un
 		}
 		$created_dt = $ord->get_date_created();
 		$created_ts = $created_dt ? $created_dt->getTimestamp() : 0;
-		if ( $created_ts > 0 && $created_ts < $since_ts ) {
+		if ( $created_ts > 0 && ( $created_ts < $since_ts || $created_ts > $until_ts ) ) {
 			continue;
 		}
 		$out[] = $ord;
@@ -1427,35 +1551,40 @@ function nexxi_kids_get_pending_zalo_orders( $limit = 100, $since_ts = null, $un
  * message stays strictly <= 1,750 characters (well below Zalo Bot API's 2,000-character limit)
  * and 100% of orders in the batch are shown in full without truncation.
  *
- * @param WC_Order[] $orders       Orders in this scan batch.
- * @param int        $from_ts      Window start Unix timestamp.
- * @param int        $to_ts        Window end Unix timestamp.
- * @param bool       $is_overnight True when summarizing off-hours/overnight orders at active start time.
- * @param int        $max_chars    Max characters per Zalo message part (default 1750).
+ * @param WC_Order[] $orders        Orders in this scan batch.
+ * @param int        $from_ts       Window start Unix timestamp (data filter boundary).
+ * @param int        $to_ts         Window end Unix timestamp (data filter boundary / grace cutoff).
+ * @param bool       $is_overnight  True when summarizing off-hours/overnight orders at active start time.
+ * @param int        $max_chars     Max characters per Zalo message part (default 1750).
+ * @param int|null   $display_to_ts Optional clean display end timestamp (e.g. scan `$now_ts`) for header text.
  * @return array<int,array{orders:WC_Order[],text:string,payload:array,part_num:int,total_parts:int}>
  */
-function nexxi_kids_build_zalo_batch_order_chunks( array $orders, $from_ts, $to_ts, $is_overnight = false, $max_chars = 1750 ) {
+function nexxi_kids_build_zalo_batch_order_chunks( array $orders, $from_ts, $to_ts, $is_overnight = false, $max_chars = 1750, $display_to_ts = null ) {
 	$valid_orders = array();
 	foreach ( $orders as $ord ) {
 		if ( $ord instanceof WC_Order ) {
 			$valid_orders[] = $ord;
 		}
 	}
-	$order_count = count( $valid_orders );
-	if ( $order_count <= 0 ) {
+	if ( empty( $valid_orders ) ) {
 		return array();
 	}
 
 	$max_chars       = max( 800, min( 1850, (int) $max_chars ) );
-	$display_from_ts = ( ! $is_overnight && ( $to_ts - $from_ts ) >= 120 && ( (int) wp_date( 'i', $from_ts ) % 5 === 0 ) )
-		? ( $from_ts + 60 )
-		: $from_ts;
+	$effective_to_ts = ( null !== $display_to_ts && (int) $display_to_ts >= (int) $to_ts ) ? (int) $display_to_ts : (int) $to_ts;
+	$rounded_from_ts = (int) $from_ts;
+	if ( (int) wp_date( 's', $rounded_from_ts ) >= 40 && ( (int) wp_date( 'i', $rounded_from_ts + 20 ) % 5 === 0 ) ) {
+		$rounded_from_ts += ( 60 - (int) wp_date( 's', $rounded_from_ts ) );
+	}
+	$display_from_ts = ( ! $is_overnight && ( $effective_to_ts - $rounded_from_ts ) >= 120 && ( (int) wp_date( 'i', $rounded_from_ts ) % 5 === 0 ) )
+		? ( $rounded_from_ts + 60 )
+		: $rounded_from_ts;
 
-	$same_day = ( wp_date( 'Y-m-d', $display_from_ts ) === wp_date( 'Y-m-d', $to_ts ) );
+	$same_day = ( wp_date( 'Y-m-d', $display_from_ts ) === wp_date( 'Y-m-d', $effective_to_ts ) );
 	if ( $same_day && ! $is_overnight ) {
-		$window_str = wp_date( 'H:i', $display_from_ts ) . ' ➔ ' . wp_date( 'H:i', $to_ts ) . ' (' . wp_date( 'd/m/Y', $to_ts ) . ')';
+		$window_str = wp_date( 'H:i', $display_from_ts ) . ' ➔ ' . wp_date( 'H:i', $effective_to_ts ) . ' (' . wp_date( 'd/m/Y', $effective_to_ts ) . ')';
 	} else {
-		$window_str = wp_date( 'H:i d/m', $from_ts ) . ' ➔ ' . wp_date( 'H:i d/m/Y', $to_ts );
+		$window_str = wp_date( 'H:i d/m', $rounded_from_ts ) . ' ➔ ' . wp_date( 'H:i d/m/Y', $effective_to_ts );
 	}
 
 	$len_fn = function_exists( 'mb_strlen' )
@@ -1468,10 +1597,39 @@ function nexxi_kids_build_zalo_batch_order_chunks( array $orders, $from_ts, $to_
 	$idx           = 1;
 
 	foreach ( $valid_orders as $order ) {
-		$order_number  = $order->get_order_number();
-		$created       = $order->get_date_created();
-		$order_time    = $created ? $created->setTimezone( wp_timezone() )->format( $same_day ? 'H:i' : 'H:i d/m' ) : wp_date( 'H:i' );
-		$order_total   = (float) $order->get_total();
+		$ord_qty    = 0;
+		$item_brief = array();
+		foreach ( $order->get_items() as $item ) {
+			if ( ! $item instanceof WC_Order_Item_Product ) {
+				continue;
+			}
+			$q          = (int) $item->get_quantity();
+			$ord_qty   += $q;
+			$prod       = $item->get_product();
+			$sku        = $prod ? trim( (string) $prod->get_sku() ) : '';
+			$sku_prefix = '' !== $sku ? '[' . $sku . '] ' : '';
+
+			$meta_parts = array();
+			foreach ( $item->get_formatted_meta_data( '_', true ) as $meta ) {
+				$v = trim( wp_strip_all_tags( (string) $meta->display_value ) );
+				if ( '' !== $v ) {
+					$meta_parts[] = $v;
+				}
+			}
+			$var_txt      = ! empty( $meta_parts ) ? ' (' . implode( '/', $meta_parts ) . ')' : '';
+			$item_brief[] = $sku_prefix . $item->get_name() . $var_txt . ' x' . $q;
+		}
+
+		// Defense-in-depth: never include an order with 0 products in warehouse picking messages.
+		if ( $ord_qty <= 0 ) {
+			continue;
+		}
+
+		$order_number   = $order->get_order_number();
+		$created        = $order->get_date_created();
+		$order_time     = $created ? $created->setTimezone( wp_timezone() )->format( $same_day ? 'H:i' : 'H:i d/m' ) : wp_date( 'H:i' );
+		$order_total    = (float) $order->get_total();
+		$total_items   += $ord_qty;
 		$total_revenue += $order_total;
 
 		$recipient = trim( $order->get_billing_first_name() . ' ' . $order->get_billing_last_name() );
@@ -1488,30 +1646,6 @@ function nexxi_kids_build_zalo_batch_order_chunks( array $orders, $from_ts, $to_
 			$addr_parts = array_filter( array( $addr1, $city ) );
 		}
 		$full_addr = implode( ', ', $addr_parts );
-
-		$ord_qty    = 0;
-		$item_brief = array();
-		foreach ( $order->get_items() as $item ) {
-			if ( ! $item instanceof WC_Order_Item_Product ) {
-				continue;
-			}
-			$q            = (int) $item->get_quantity();
-			$ord_qty     += $q;
-			$total_items += $q;
-			$prod         = $item->get_product();
-			$sku          = $prod ? trim( (string) $prod->get_sku() ) : '';
-			$sku_prefix   = '' !== $sku ? '[' . $sku . '] ' : '';
-
-			$meta_parts = array();
-			foreach ( $item->get_formatted_meta_data( '_', true ) as $meta ) {
-				$v = trim( wp_strip_all_tags( (string) $meta->display_value ) );
-				if ( '' !== $v ) {
-					$meta_parts[] = $v;
-				}
-			}
-			$var_txt      = ! empty( $meta_parts ) ? ' (' . implode( '/', $meta_parts ) . ')' : '';
-			$item_brief[] = $sku_prefix . $item->get_name() . $var_txt . ' x' . $q;
-		}
 
 		$line_block = $idx . '. Đơn #' . $order_number . ' (' . $order_time . ') — ' . ( '' !== $recipient ? $recipient : 'Khách lẻ' ) . ( '' !== $phone ? ' - ' . $phone : '' );
 		if ( '' !== $full_addr ) {
@@ -1535,6 +1669,11 @@ function nexxi_kids_build_zalo_batch_order_chunks( array $orders, $from_ts, $to_
 			),
 		);
 		++$idx;
+	}
+
+	$order_count = count( $prepared );
+	if ( $order_count <= 0 || $total_items <= 0 ) {
+		return array();
 	}
 
 	// Reserve ~360 characters for header + footer envelope so body + envelope <= $max_chars.
@@ -1599,17 +1738,18 @@ function nexxi_kids_build_zalo_batch_order_chunks( array $orders, $from_ts, $to_
 			'part_num'    => $part_num,
 			'total_parts' => $total_parts,
 			'payload'     => array(
-				'event'         => $is_overnight ? 'overnight_orders_summary' : 'batch_orders_scan',
-				'part_num'      => $part_num,
-				'total_parts'   => $total_parts,
-				'window_from'   => wp_date( 'Y-m-d H:i:s', $from_ts ),
-				'window_to'     => wp_date( 'Y-m-d H:i:s', $to_ts ),
-				'orders_count'  => count( $part_orders ),
-				'batch_orders'  => $order_count,
-				'items_count'   => $total_items,
-				'total_revenue' => $total_revenue,
-				'orders'        => $part_data,
-				'message_text'  => $text,
+				'event'          => $is_overnight ? 'overnight_orders_summary' : 'batch_orders_scan',
+				'part_num'       => $part_num,
+				'total_parts'    => $total_parts,
+				'window_from'    => wp_date( 'Y-m-d H:i:s', $from_ts ),
+				'window_to'      => wp_date( 'Y-m-d H:i:s', $to_ts ),
+				'window_display' => $window_str,
+				'orders_count'   => count( $part_orders ),
+				'batch_orders'   => $order_count,
+				'items_count'    => $total_items,
+				'total_revenue'  => $total_revenue,
+				'orders'         => $part_data,
+				'message_text'   => $text,
 			),
 		);
 	}
@@ -1621,14 +1761,15 @@ function nexxi_kids_build_zalo_batch_order_chunks( array $orders, $from_ts, $to_
  * Format a batch of newly generated orders within a scan window (`$from_ts` -> `$to_ts`)
  * into a consolidated Zalo group notification message.
  *
- * @param WC_Order[] $orders       Orders in this scan batch.
- * @param int        $from_ts      Window start Unix timestamp.
- * @param int        $to_ts        Window end Unix timestamp.
- * @param bool       $is_overnight True when summarizing off-hours/overnight orders at active start time (e.g. 08:00 AM).
+ * @param WC_Order[] $orders        Orders in this scan batch.
+ * @param int        $from_ts       Window start Unix timestamp.
+ * @param int        $to_ts         Window end Unix timestamp.
+ * @param bool       $is_overnight  True when summarizing off-hours/overnight orders at active start time (e.g. 08:00 AM).
+ * @param int|null   $display_to_ts Optional clean display end timestamp for header text.
  * @return array{text:string,payload:array,chunks:array}
  */
-function nexxi_kids_format_zalo_batch_orders_message( array $orders, $from_ts, $to_ts, $is_overnight = false ) {
-	$chunks = nexxi_kids_build_zalo_batch_order_chunks( $orders, $from_ts, $to_ts, $is_overnight, 1750 );
+function nexxi_kids_format_zalo_batch_orders_message( array $orders, $from_ts, $to_ts, $is_overnight = false, $display_to_ts = null ) {
+	$chunks = nexxi_kids_build_zalo_batch_order_chunks( $orders, $from_ts, $to_ts, $is_overnight, 1750, $display_to_ts );
 	if ( empty( $chunks ) ) {
 		return array(
 			'text'    => '',
@@ -1645,32 +1786,73 @@ function nexxi_kids_format_zalo_batch_orders_message( array $orders, $from_ts, $
 
 /**
  * Send consolidated Zalo notifications for a batch of orders scanned in `[$from_ts, $to_ts]`.
- * Automatically splits large batches into sequential parts (each <= 1,750 chars, strictly below
- * Zalo's 2,000-character limit) and marks each part's orders as notified immediately upon success.
+ * Automatically self-heals each order before counting items, filters out 0-qty anomalous orders
+ * (sending a one-time anomaly alert without marking them warehouse-notified), splits large batches
+ * into sequential parts (each <= 1,750 chars), and marks each part's valid orders as notified.
  *
- * @param WC_Order[] $orders       Orders in the batch.
- * @param int        $from_ts      Start timestamp.
- * @param int        $to_ts        End timestamp.
- * @param bool       $is_overnight True if overnight summary scan.
- * @return array{sent_channels:int,notified_orders:int,last_order_ts:int,errors:string[]}
+ * @param WC_Order[] $orders        Orders in the batch.
+ * @param int        $from_ts       Start timestamp (data filter boundary).
+ * @param int        $to_ts         End timestamp (data filter boundary / grace cutoff).
+ * @param bool       $is_overnight  True if overnight summary scan.
+ * @param int|null   $display_to_ts Optional clean display end timestamp (e.g. scan `$now_ts`) for header text.
+ * @return array{sent_channels:int,notified_orders:int,skipped_zero_qty:int,last_order_ts:int,errors:string[]}
  */
-function nexxi_kids_send_zalo_batch_orders_notification( array $orders, $from_ts, $to_ts, $is_overnight = false ) {
-	$chunks = nexxi_kids_build_zalo_batch_order_chunks( $orders, $from_ts, $to_ts, $is_overnight, 1750 );
-	if ( empty( $chunks ) ) {
-		return array(
-			'sent_channels'   => 0,
-			'notified_orders' => 0,
-			'last_order_ts'   => 0,
-			'errors'          => array(),
+function nexxi_kids_send_zalo_batch_orders_notification( array $orders, $from_ts, $to_ts, $is_overnight = false, $display_to_ts = null ) {
+	$cfg                    = nexxi_kids_zalo_notify_settings();
+	$valid_orders           = array();
+	$skipped_zero_qty       = 0;
+	$zero_qty_order_numbers = array();
+	$errors                 = array();
+
+	foreach ( $orders as $ord ) {
+		if ( ! $ord instanceof WC_Order ) {
+			continue;
+		}
+		$checked = nexxi_kids_zalo_heal_and_count_order_qty( $ord );
+		$ord     = $checked['order'];
+		$ord_qty = (int) $checked['qty'];
+		if ( $ord_qty <= 0 ) {
+			nexxi_kids_zalo_send_zero_qty_anomaly_alert( $ord, $cfg );
+			++$skipped_zero_qty;
+			$zero_qty_order_numbers[] = '#' . $ord->get_order_number();
+			continue;
+		}
+		$valid_orders[] = $ord;
+	}
+
+	if ( $skipped_zero_qty > 0 ) {
+		$errors[] = sprintf(
+			'Đã chặn %d đơn có 0 sản phẩm (%s) — không gửi phiếu nhặt hàng và đã phát cảnh báo lỗi đồng bộ.',
+			$skipped_zero_qty,
+			implode( ', ', $zero_qty_order_numbers )
 		);
 	}
 
-	$cfg             = nexxi_kids_zalo_notify_settings();
+	if ( empty( $valid_orders ) ) {
+		return array(
+			'sent_channels'    => 0,
+			'notified_orders'  => 0,
+			'skipped_zero_qty' => $skipped_zero_qty,
+			'last_order_ts'    => 0,
+			'errors'           => $errors,
+		);
+	}
+
+	$chunks = nexxi_kids_build_zalo_batch_order_chunks( $valid_orders, $from_ts, $to_ts, $is_overnight, 1750, $display_to_ts );
+	if ( empty( $chunks ) ) {
+		return array(
+			'sent_channels'    => 0,
+			'notified_orders'  => 0,
+			'skipped_zero_qty' => $skipped_zero_qty,
+			'last_order_ts'    => 0,
+			'errors'           => $errors,
+		);
+	}
+
 	$total_sent_ch   = 0;
 	$notified_orders = 0;
 	$last_order_ts   = 0;
-	$errors          = array();
-	$total_batch_cnt = count( $orders );
+	$total_batch_cnt = count( $valid_orders );
 
 	foreach ( $chunks as $c_idx => $chunk ) {
 		if ( $c_idx > 0 ) {
@@ -1732,11 +1914,81 @@ function nexxi_kids_send_zalo_batch_orders_notification( array $orders, $from_ts
 	}
 
 	return array(
-		'sent_channels'   => $total_sent_ch,
-		'notified_orders' => $notified_orders,
-		'last_order_ts'   => $last_order_ts,
-		'errors'          => $errors,
+		'sent_channels'    => $total_sent_ch,
+		'notified_orders'  => $notified_orders,
+		'skipped_zero_qty' => $skipped_zero_qty,
+		'last_order_ts'    => $last_order_ts,
+		'errors'           => $errors,
 	);
+}
+
+/**
+ * Acquire an atomic database-level lock for Zalo order scanning.
+ *
+ * Layer 1: MySQL/MariaDB session lock `GET_LOCK('nexxi_zalo_order_scan', 0)`.
+ * Layer 2: Stale row cleanup (>90s) + atomic `INSERT IGNORE` on `wp_options` unique key.
+ * Layer 3: Fast-read transient (`nexxi_zalo_scan_running_lock`, 90s) for `wp_loaded`.
+ *
+ * @return bool True if lock acquired, false if another scan holds the lock.
+ */
+function nexxi_kids_zalo_acquire_scan_lock() {
+	global $wpdb;
+
+	if ( isset( $wpdb ) && is_object( $wpdb ) ) {
+		// Layer 1: Atomic MySQL/MariaDB session lock (non-blocking).
+		$got = $wpdb->get_var( "SELECT GET_LOCK('nexxi_zalo_order_scan', 0)" );
+		if ( null !== $got && 1 !== (int) $got ) {
+			return false;
+		}
+
+		// Layer 2: Remove stale atomic option lock (>90s) then insert atomically via UNIQUE option_name.
+		$stale_cutoff = time() - 90;
+		$wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->options} WHERE option_name = %s AND CAST(option_value AS UNSIGNED) < %d",
+				'nexxi_zalo_scan_atomic_lock',
+				$stale_cutoff
+			)
+		);
+
+		$inserted = $wpdb->query(
+			$wpdb->prepare(
+				"INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')",
+				'nexxi_zalo_scan_atomic_lock',
+				(string) time()
+			)
+		);
+		if ( false !== $inserted && (int) $inserted <= 0 ) {
+			$wpdb->get_var( "SELECT RELEASE_LOCK('nexxi_zalo_order_scan')" );
+			return false;
+		}
+	}
+
+	// Layer 3: Fast-read signal for lightweight `wp_loaded` checks.
+	set_transient( 'nexxi_zalo_scan_running_lock', (string) time(), 90 );
+
+	return true;
+}
+
+/**
+ * Release the atomic database-level lock for Zalo order scanning in strict LIFO order.
+ */
+function nexxi_kids_zalo_release_scan_lock() {
+	global $wpdb;
+
+	delete_transient( 'nexxi_zalo_scan_running_lock' );
+
+	if ( isset( $wpdb ) && is_object( $wpdb ) ) {
+		$wpdb->delete(
+			$wpdb->options,
+			array( 'option_name' => 'nexxi_zalo_scan_atomic_lock' ),
+			array( '%s' )
+		);
+		wp_cache_delete( 'nexxi_zalo_scan_atomic_lock', 'options' );
+		$wpdb->get_var( "SELECT RELEASE_LOCK('nexxi_zalo_order_scan')" );
+	} else {
+		delete_option( 'nexxi_zalo_scan_atomic_lock' );
+	}
 }
 
 /**
@@ -1747,138 +1999,210 @@ function nexxi_kids_send_zalo_batch_orders_notification( array $orders, $from_ts
  * - Example 3: Outside active hours (e.g. after 16:20/17:30 until 08:00 next morning) => holds all off-hours orders
  *   and sends consolidated summary message(s) at 08:00 AM the next day.
  *
- * @param bool $force_manual True when triggered manually by Admin button.
- * @return array{processed:int,sent_orders:int,skipped_hours:bool,window_str:string,errors:string[]}
+ * @param bool $force_manual True when triggered manually by Admin button or explicit authorized `?force=1`.
+ * @return array{processed:int,sent_orders:int,skipped_zero_qty:int,skipped_hours:bool,locked:bool,window_str:string,errors:string[]}
  */
 function nexxi_kids_run_zalo_order_scan( $force_manual = false ) {
 	$cfg = nexxi_kids_zalo_notify_settings();
 	if ( ! $force_manual && '1' !== $cfg['enabled'] ) {
 		return array(
-			'processed'     => 0,
-			'sent_orders'   => 0,
-			'skipped_hours' => false,
-			'window_str'    => '',
-			'errors'        => array(),
+			'processed'        => 0,
+			'sent_orders'      => 0,
+			'skipped_zero_qty' => 0,
+			'skipped_hours'    => false,
+			'locked'           => false,
+			'window_str'       => '',
+			'errors'           => array(),
 		);
 	}
 
 	if ( ! $force_manual && ! nexxi_kids_zalo_is_within_active_hours( $cfg ) ) {
 		return array(
-			'processed'     => 0,
-			'sent_orders'   => 0,
-			'skipped_hours' => true,
-			'window_str'    => '',
-			'errors'        => array(),
+			'processed'        => 0,
+			'sent_orders'      => 0,
+			'skipped_zero_qty' => 0,
+			'skipped_hours'    => true,
+			'locked'           => false,
+			'window_str'       => '',
+			'errors'           => array(),
 		);
 	}
 
-	$lock_key  = 'nexxi_zalo_scan_running_lock';
-	$locked_ts = (int) get_transient( $lock_key );
-	if ( ! $force_manual && $locked_ts > 0 && ( time() - $locked_ts ) < 90 ) {
+	// Unconditional atomic database lock (enforced even when $force_manual === true).
+	if ( ! nexxi_kids_zalo_acquire_scan_lock() ) {
 		return array(
-			'processed'     => 0,
-			'sent_orders'   => 0,
-			'skipped_hours' => false,
-			'window_str'    => '',
-			'errors'        => array(),
+			'processed'        => 0,
+			'sent_orders'      => 0,
+			'skipped_zero_qty' => 0,
+			'skipped_hours'    => false,
+			'locked'           => true,
+			'window_str'       => '',
+			'errors'           => array(),
 		);
 	}
-	set_transient( $lock_key, (string) time(), 90 );
 
-	$now_ts  = time();
-	$from_ts = (int) get_option( 'nexxi_zalo_last_scan_ts', 0 );
-	if ( $from_ts <= 0 ) {
-		$from_ts = $now_ts;
-		update_option( 'nexxi_zalo_last_scan_ts', $now_ts, false );
-	}
-
-	// Determine if this scan is the morning summary of overnight/off-hours orders (e.g. 08:00 AM).
-	$is_overnight = false;
-	if ( '1' === (string) $cfg['active_hours_enabled'] ) {
-		$tz          = wp_timezone();
-		$now_dt      = ( new DateTimeImmutable( '@' . $now_ts ) )->setTimezone( $tz );
-		$start_min   = nexxi_kids_zalo_time_to_minutes( $cfg['active_start_time'], 480 );
-		$today_start = $now_dt->setTime( (int) floor( $start_min / 60 ), (int) ( $start_min % 60 ), 0 )->getTimestamp();
-		if ( $from_ts < $today_start && $now_ts >= $today_start ) {
-			$is_overnight = true;
+	try {
+		$now_ts        = time();
+		$grace_sec     = $force_manual ? 3 : 15;
+		$scan_until_ts = $now_ts - $grace_sec;
+		$from_ts       = (int) get_option( 'nexxi_zalo_last_scan_ts', 0 );
+		if ( $from_ts <= 0 ) {
+			$from_ts = $scan_until_ts;
+			update_option( 'nexxi_zalo_last_scan_ts', $from_ts, false );
 		}
-	}
 
-	$pending       = nexxi_kids_get_pending_zalo_orders( 200, $from_ts, $now_ts );
-	$pending_count = count( $pending );
-	$window_str    = wp_date( 'H:i', $from_ts ) . ' ➔ ' . wp_date( 'H:i - d/m/Y', $now_ts );
-	$sent_orders   = 0;
-	$last_ord_ts   = 0;
-	$errors        = array();
-
-	if ( $pending_count > 0 ) {
-		$batch_res   = nexxi_kids_send_zalo_batch_orders_notification( $pending, $from_ts, $now_ts, $is_overnight );
-		$sent_orders = (int) $batch_res['notified_orders'];
-		$last_ord_ts = (int) ( $batch_res['last_order_ts'] ?? 0 );
-		$errors      = $batch_res['errors'];
-	}
-
-	// Advance checkpoint to $now_ts when there were no pending orders or all pending orders in the window were notified.
-	if ( 0 === $pending_count || $sent_orders >= $pending_count ) {
-		update_option( 'nexxi_zalo_last_scan_ts', $now_ts, false );
-		update_option( 'nexxi_zalo_last_scan_time', wp_date( 'H:i:s - d/m/Y', $now_ts ), false );
-		$next_ts = nexxi_kids_get_next_aligned_scan_timestamp( $cfg, $now_ts );
-		update_option( 'nexxi_zalo_next_scan_ts', $next_ts, false );
-		update_option( 'nexxi_zalo_last_scan_error', '', false );
-	} else {
-		if ( $sent_orders > 0 && $last_ord_ts > $from_ts ) {
-			update_option( 'nexxi_zalo_last_scan_ts', $last_ord_ts, false );
-			update_option( 'nexxi_zalo_last_scan_time', wp_date( 'H:i:s - d/m/Y', $now_ts ), false );
-		}
-		// Schedule a fast retry in 2 minutes so remaining orders are delivered promptly.
-		update_option( 'nexxi_zalo_next_scan_ts', $now_ts + 120, false );
-		if ( ! empty( $errors ) ) {
-			update_option(
-				'nexxi_zalo_last_scan_error',
-				wp_date( 'H:i:s d/m/Y', $now_ts ) . ' — ' . implode( '; ', $errors ),
-				false
+		if ( $scan_until_ts < $from_ts ) {
+			if ( ! $force_manual ) {
+				$next_ts = nexxi_kids_get_next_aligned_scan_timestamp( $cfg, $now_ts );
+				update_option( 'nexxi_zalo_next_scan_ts', $next_ts, false );
+			}
+			return array(
+				'processed'        => 0,
+				'sent_orders'      => 0,
+				'skipped_zero_qty' => 0,
+				'skipped_hours'    => false,
+				'locked'           => false,
+				'window_str'       => wp_date( 'H:i', $from_ts ) . ' ➔ ' . wp_date( 'H:i - d/m/Y', $now_ts ),
+				'errors'           => array(),
 			);
 		}
+
+		// Determine if this scan is the morning summary of overnight/off-hours orders (e.g. 08:00 AM).
+		// Use a 60s buffer below $today_start so an 08:00 scan checkpoint saved with 15s grace (07:59:45)
+		// does not falsely classify the next daytime scan (e.g. 08:05/08:15) as overnight.
+		$is_overnight = false;
+		if ( '1' === (string) $cfg['active_hours_enabled'] ) {
+			$tz          = wp_timezone();
+			$now_dt      = ( new DateTimeImmutable( '@' . $now_ts ) )->setTimezone( $tz );
+			$start_min   = nexxi_kids_zalo_time_to_minutes( $cfg['active_start_time'], 480 );
+			$today_start = $now_dt->setTime( (int) floor( $start_min / 60 ), (int) ( $start_min % 60 ), 0 )->getTimestamp();
+			if ( $from_ts < ( $today_start - 60 ) && $now_ts >= $today_start ) {
+				$is_overnight = true;
+			}
+		}
+
+		$pending         = nexxi_kids_get_pending_zalo_orders( 200, $from_ts, $scan_until_ts );
+		$pending_count   = count( $pending );
+		$display_from_ts = $from_ts;
+		if ( (int) wp_date( 's', $display_from_ts ) >= 40 && ( (int) wp_date( 'i', $display_from_ts + 20 ) % 5 === 0 ) ) {
+			$display_from_ts += ( 60 - (int) wp_date( 's', $display_from_ts ) );
+		}
+		$window_str       = wp_date( 'H:i', $display_from_ts ) . ' ➔ ' . wp_date( 'H:i - d/m/Y', $now_ts );
+		$sent_orders      = 0;
+		$skipped_zero_qty = 0;
+		$last_ord_ts      = 0;
+		$errors           = array();
+
+		if ( $pending_count > 0 ) {
+			$batch_res        = nexxi_kids_send_zalo_batch_orders_notification( $pending, $from_ts, $scan_until_ts, $is_overnight, $now_ts );
+			$sent_orders      = (int) ( $batch_res['notified_orders'] ?? 0 );
+			$skipped_zero_qty = (int) ( $batch_res['skipped_zero_qty'] ?? 0 );
+			$last_ord_ts      = (int) ( $batch_res['last_order_ts'] ?? 0 );
+			$errors           = (array) ( $batch_res['errors'] ?? array() );
+		}
+
+		$handled_orders = $sent_orders + $skipped_zero_qty;
+
+		// Advance checkpoint strictly to $scan_until_ts (never $now_ts) so orders created in the trailing
+		// grace window [$scan_until_ts .. $now_ts] are guaranteed to be picked up in the next scan cycle.
+		if ( 0 === $pending_count || $handled_orders >= $pending_count ) {
+			update_option( 'nexxi_zalo_last_scan_ts', $scan_until_ts, false );
+			update_option( 'nexxi_zalo_last_scan_time', wp_date( 'H:i:s - d/m/Y', $now_ts ), false );
+			$next_ts = nexxi_kids_get_next_aligned_scan_timestamp( $cfg, $now_ts );
+			update_option( 'nexxi_zalo_next_scan_ts', $next_ts, false );
+			if ( ! empty( $errors ) ) {
+				update_option(
+					'nexxi_zalo_last_scan_error',
+					wp_date( 'H:i:s d/m/Y', $now_ts ) . ' — ' . implode( '; ', $errors ),
+					false
+				);
+			} else {
+				update_option( 'nexxi_zalo_last_scan_error', '', false );
+			}
+		} else {
+			if ( $sent_orders > 0 && $last_ord_ts > $from_ts ) {
+				update_option( 'nexxi_zalo_last_scan_ts', min( $last_ord_ts, $scan_until_ts ), false );
+				update_option( 'nexxi_zalo_last_scan_time', wp_date( 'H:i:s - d/m/Y', $now_ts ), false );
+			}
+			// Schedule a fast retry in 2 minutes so remaining orders are delivered promptly.
+			update_option( 'nexxi_zalo_next_scan_ts', $now_ts + 120, false );
+			if ( ! empty( $errors ) ) {
+				update_option(
+					'nexxi_zalo_last_scan_error',
+					wp_date( 'H:i:s d/m/Y', $now_ts ) . ' — ' . implode( '; ', $errors ),
+					false
+				);
+			}
+		}
+
+		return array(
+			'processed'        => $pending_count,
+			'sent_orders'      => $sent_orders,
+			'skipped_zero_qty' => $skipped_zero_qty,
+			'skipped_hours'    => false,
+			'locked'           => false,
+			'window_str'       => $window_str,
+			'errors'           => $errors,
+		);
+	} finally {
+		nexxi_kids_zalo_release_scan_lock();
 	}
-
-	delete_transient( $lock_key );
-
-	return array(
-		'processed'     => $pending_count,
-		'sent_orders'   => $sent_orders,
-		'skipped_hours' => false,
-		'window_str'    => $window_str,
-		'errors'        => $errors,
-	);
 }
 
 /**
  * Queue a newly placed order and either send immediately (if interval=0 and within active hours)
  * or leave for the next scheduled batch scan / 08:00 AM overnight summary.
  *
+ * Strictly skips `pending` orders mid-checkout so meta/notes are never written before payment
+ * transition completes, and deduplicates across checkout + status-transition hooks.
+ *
  * @param int|WC_Order $order_or_id Order ID or WC_Order object.
  */
 function nexxi_kids_handle_new_order_zalo_queue( $order_or_id ) {
+	static $processed_in_request = array();
+
 	$order = $order_or_id instanceof WC_Order ? $order_or_id : wc_get_order( (int) $order_or_id );
 	if ( ! $order instanceof WC_Order ) {
 		return;
 	}
-	if ( 'yes' === (string) $order->get_meta( '_nexxi_zalo_warehouse_notified' ) ) {
+
+	// Never call save_meta_data() or add_order_note() while the order is still `pending` mid-checkout.
+	if ( $order->has_status( 'pending' ) || ! $order->has_status( array( 'processing', 'on-hold', 'completed' ) ) ) {
+		return;
+	}
+
+	$order_id = (int) $order->get_id();
+	if ( $order_id > 0 && isset( $processed_in_request[ $order_id ] ) ) {
+		return;
+	}
+
+	// Prevent duplicate processing across checkout + order status transition hooks.
+	if (
+		'yes' === (string) $order->get_meta( '_nexxi_zalo_warehouse_notified' )
+		|| 'yes' === (string) $order->get_meta( '_nexxi_zalo_warehouse_queued_note' )
+	) {
 		return;
 	}
 
 	// Ensure scan checkpoint is initialized so this new order is included in the current window.
 	if ( (int) get_option( 'nexxi_zalo_last_scan_ts', 0 ) <= 0 ) {
-		update_option( 'nexxi_zalo_last_scan_ts', time() - 5, false );
+		update_option( 'nexxi_zalo_last_scan_ts', time() - 20, false );
 	}
-
-	$order->update_meta_data( '_nexxi_zalo_warehouse_pending', 'yes' );
-	$order->save_meta_data();
 
 	$cfg = nexxi_kids_zalo_notify_settings();
 	if ( '1' !== $cfg['enabled'] ) {
+		$order->update_meta_data( '_nexxi_zalo_warehouse_pending', 'yes' );
+		$order->save_meta_data();
 		return;
 	}
+
+	if ( $order_id > 0 ) {
+		$processed_in_request[ $order_id ] = true;
+	}
+
+	$order->update_meta_data( '_nexxi_zalo_warehouse_pending', 'yes' );
+	$order->update_meta_data( '_nexxi_zalo_warehouse_queued_note', 'yes' );
+	$order->save_meta_data();
 
 	$interval_min = (int) $cfg['scan_interval'];
 	$in_hours     = nexxi_kids_zalo_is_within_active_hours( $cfg );
@@ -1904,9 +2228,12 @@ function nexxi_kids_handle_new_order_zalo_queue( $order_or_id ) {
 	}
 }
 
-// Trigger automatically when a new order is placed on Checkout.
+// Trigger automatically when a new order is placed on Checkout or transitions to a fulfillable status.
 add_action( 'woocommerce_checkout_order_processed', 'nexxi_kids_handle_new_order_zalo_queue', 25, 1 );
 add_action( 'woocommerce_store_api_checkout_order_processed', 'nexxi_kids_handle_new_order_zalo_queue', 25, 1 );
+add_action( 'woocommerce_order_status_processing', 'nexxi_kids_handle_new_order_zalo_queue', 25, 1 );
+add_action( 'woocommerce_order_status_on-hold', 'nexxi_kids_handle_new_order_zalo_queue', 25, 1 );
+add_action( 'woocommerce_order_status_completed', 'nexxi_kids_handle_new_order_zalo_queue', 25, 1 );
 
 /**
  * Register custom WP-Cron intervals & background scanner for Zalo order notifications.
@@ -1931,6 +2258,10 @@ add_filter(
 add_action(
 	'nexxi_zalo_order_scan_cron_event',
 	static function () {
+		$next_ts = (int) get_option( 'nexxi_zalo_next_scan_ts', 0 );
+		if ( $next_ts > 0 && time() < $next_ts ) {
+			return;
+		}
 		nexxi_kids_run_zalo_order_scan( false );
 	}
 );
@@ -2323,6 +2654,17 @@ add_action(
 			$next_ts   = (int) get_option( 'nexxi_zalo_next_scan_ts', 0 );
 			$next_time = $next_ts > 0 ? wp_date( 'H:i - d/m/Y', $next_ts ) : '';
 
+			if ( ! empty( $scan_res['locked'] ) ) {
+				wp_send_json_success(
+					array(
+						'message'       => '⏳ Một đợt quét Zalo khác đang chạy đồng thời (đã khóa nguyên tử chống gửi trùng). Vui lòng đợi vài giây rồi thử lại.',
+						'pending_count' => $rem_count,
+						'last_scan'     => $last_time,
+						'next_scan'     => $next_time,
+					)
+				);
+			}
+
 			if ( $scan_res['processed'] <= 0 ) {
 				wp_send_json_success(
 					array(
@@ -2337,7 +2679,7 @@ add_action(
 			if ( $scan_res['sent_orders'] > 0 ) {
 				$msg = sprintf( '🚀 Đã tổng hợp và gửi thành công báo cáo %d đơn hàng mới phát sinh (%s) vào Group Zalo Kho!', $scan_res['sent_orders'], $scan_res['window_str'] ?? '' );
 				if ( ! empty( $scan_res['errors'] ) ) {
-					$msg .= ' (Còn ' . $rem_count . ' đơn chờ gửi tiếp: ' . implode( '; ', $scan_res['errors'] ) . ')';
+					$msg .= ' (Lưu ý: ' . implode( '; ', $scan_res['errors'] ) . ')';
 				}
 				wp_send_json_success(
 					array(
