@@ -42,11 +42,9 @@ add_action( 'init', static function () {
 	if ( ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 		return;
 	}
-	$purge_ver = '20261202_phase2_perf_seo_v64';
+	$purge_ver = '20261214_order_integrity_v65';
 	if ( get_option( 'nexxi_lscache_purge_ver' ) !== $purge_ver ) {
 		update_option( 'nexxi_lscache_purge_ver', $purge_ver, true );
-		delete_transient( 'nexxi_zalo_scan_running_lock' );
-		update_option( 'nexxi_zalo_next_scan_ts', time() - 5, false );
 		// Remove legacy multi-MB var_export PHP catalog file that caused PHP memory exhaustion during batch AJAX scans
 		$up_dir = wp_upload_dir();
 		if ( ! empty( $up_dir['basedir'] ) ) {
