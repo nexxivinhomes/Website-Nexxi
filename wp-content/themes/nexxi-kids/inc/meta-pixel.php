@@ -1949,6 +1949,7 @@ function nexxi_meta_capi_render_admin_page() {
 				</tbody>
 			</table>
 		</div>
+		<?php do_action( 'nexxi_meta_capi_admin_after_orders' ); ?>
 	</div>
 	<?php
 }
