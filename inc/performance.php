@@ -982,7 +982,7 @@ add_filter(
 	3
 );
 
-/** Loại trừ script đo lường quảng cáo & phân bổ đơn hàng khỏi Minify / Combine / Defer / Delay của LiteSpeed Cache. */
+/** Loại trừ script đo lường quảng cáo, CMP & phân bổ đơn hàng khỏi Minify / Combine / Defer / Delay của LiteSpeed Cache. */
 function nexxi_perf_append_tracking_js_excludes( $list ) {
 	$list    = is_array( $list ) ? $list : array();
 	$needles = array(
@@ -992,6 +992,11 @@ function nexxi_perf_append_tracking_js_excludes( $list ) {
 		'fbevents.js',
 		'fbq(',
 		'_nexxi_utm',
+		'nexxiConsent',
+		'nexxi-cmp',
+		'google_gtagjs',
+		'googletagmanager.com',
+		'data-nexxi-consent',
 	);
 	foreach ( $needles as $needle ) {
 		if ( ! in_array( $needle, $list, true ) ) {
@@ -1015,6 +1020,11 @@ add_filter(
 			'sourcebuster',
 			'fbevents.js',
 			'fbq(',
+			'nexxiConsent',
+			'nexxi-cmp',
+			'google_gtagjs',
+			'googletagmanager.com',
+			'data-nexxi-consent',
 		);
 		return array_values(
 			array_filter(

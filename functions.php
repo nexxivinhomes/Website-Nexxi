@@ -2,8 +2,8 @@
 /** NEXXI Kids theme setup and helpers. */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-define( 'NEXXI_KIDS_VERSION', '1.1.23' );
-foreach ( array( 'performance', 'privacy-compliance', 'meta-pixel', 'meta-catalog-feed', 'stitch-dom', 'stitch-data', 'stitch-components', 'stitch-home', 'stitch-shop', 'stitch-product', 'stitch-pages', 'stitch-blog', 'stitch', 'stitch-cart', 'stitch-account', 'setup-pages', 'customer-crm-admin', 'flash-sale-admin', 'bulk-discount-admin', 'combo-promo', 'order-integrity-guard', 'pancake-sync-admin', 'web-product-manager-admin', 'sku-seo-sync', 'zalo-order-notify', 'studio', 'studio-customizer' ) as $nexxi_kids_module ) {
+define( 'NEXXI_KIDS_VERSION', '1.1.24' );
+foreach ( array( 'performance', 'consent-manager', 'privacy-compliance', 'meta-pixel', 'meta-catalog-feed', 'stitch-dom', 'stitch-data', 'stitch-components', 'stitch-home', 'stitch-shop', 'stitch-product', 'stitch-pages', 'stitch-blog', 'stitch', 'stitch-cart', 'stitch-account', 'setup-pages', 'customer-crm-admin', 'flash-sale-admin', 'bulk-discount-admin', 'combo-promo', 'order-integrity-guard', 'pancake-sync-admin', 'web-product-manager-admin', 'sku-seo-sync', 'zalo-order-notify', 'studio', 'studio-customizer' ) as $nexxi_kids_module ) {
 	if ( 'pancake-sync-admin' === $nexxi_kids_module && defined( 'NEXXI_PANCAKE_SYNC_BOOTED_VER' ) ) {
 		continue;
 	}

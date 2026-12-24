@@ -2883,7 +2883,7 @@ add_action( 'woocommerce_created_customer', static function ( $customer_id ) {
 			$customer_id,
 			'nexxi_reg_consent_log',
 			array(
-				'version'     => '2.1',
+				'version'     => defined( 'NEXXI_CONSENT_POLICY_VERSION' ) ? NEXXI_CONSENT_POLICY_VERSION : '2.2',
 				'purpose'     => 'account_registration',
 				'accepted'    => true,
 				'accepted_at' => current_time( 'mysql' ),

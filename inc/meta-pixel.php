@@ -5,14 +5,16 @@
  * Giải quyết trọn bộ đo lường chuyển đổi chuẩn thương mại điện tử:
  * 1. Gắn mã cơ sở Meta Pixel (ưu tiên cao ở <head>, data-no-optimize/data-no-defer chống LiteSpeed JS Delay).
  * 2. Tự động khởi tạo & lưu giữ cookie first-party _fbc (từ ?fbclid=...) và _fbp ngay trên tên miền nexxi.vn
- *    bất chấp trình duyệt chặn quảng cáo (Cốc Cốc, Brave, AdBlock, Safari ITP).
+ *    bất chấp trình duyệt chặn quảng cáo (Cốc Cốc, Brave, AdBlock, Safari ITP) — CHỈ KHI có sự đồng ý Marketing hợp lệ
+ *    (Điều 9 & Điều 28 Khoản 8 Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15).
  * 3. Chống nhân đôi PageView / init nếu quản trị viên còn sót snippet cũ trong WPCode; chỉ nhường quyền cho
  *    plugin bên thứ 3 khi plugin đó thực sự đã cấu hình Pixel ID hợp lệ.
  * 4. Đồng bộ 100% event_id khử trùng lặp (Deduplication) giữa Browser Pixel và Server-Side CAPI cho:
  *    - ViewContent      (xem chi tiết sản phẩm)
  *    - AddToCart        (thêm giỏ hàng qua AJAX hoặc form Mua ngay)
  *    - InitiateCheckout (vào trang thanh toán)
- *    - Purchase         (đặt hàng thành công — bắn tức thì từ máy chủ qua CAPI + dự phòng trang cảm ơn + gửi bù 7 ngày)
+ *    - Purchase         (đặt hàng thành công — bắn tức thì từ máy chủ qua CAPI + dự phòng trang cảm ơn + gửi bù 7 ngày,
+ *                        tôn trọng tuyệt đối trạng thái đồng ý Marketing của từng đơn hàng)
  * 5. Bảo mật tuyệt đối cho kho Git Public: KHÔNG lưu cứng Access Token trong mã nguồn; đọc động từ hằng số
  *    wp-config.php (NEXXI_META_CAPI_TOKEN) hoặc wp_options trong trang quản trị WordPress.
  */
@@ -282,6 +284,9 @@ function nexxi_meta_capi_normalize_source_url( $url, $order = null, $fallback = 
  */
 function nexxi_meta_capi_bootstrap_first_party_cookies() {
 	if ( is_admin() || wp_doing_ajax() || defined( 'REST_REQUEST' ) || defined( 'DOING_CRON' ) ) {
+		return;
+	}
+	if ( ! function_exists( 'nexxi_has_marketing_consent' ) || ! nexxi_has_marketing_consent() ) {
 		return;
 	}
 	$now_ms         = (int) round( microtime( true ) * 1000 );
@@ -924,6 +929,16 @@ function nexxi_meta_capi_send_order_purchase( $order_or_id, $force = false ) {
 	if ( ! $order instanceof WC_Order ) {
 		return array( 'ok' => false, 'http_code' => 0, 'events_received' => 0, 'fbtrace_id' => '', 'error' => 'invalid_order' );
 	}
+	// Tôn trọng tuyệt đối quyền từ chối Marketing theo Điều 28 Khoản 8 Luật 91/2025/QH15 (kể cả khi $force = true).
+	if ( ! function_exists( 'nexxi_order_has_marketing_consent' ) || ! nexxi_order_has_marketing_consent( $order ) ) {
+		return array(
+			'ok'              => false,
+			'http_code'       => 0,
+			'events_received' => 0,
+			'fbtrace_id'      => '',
+			'error'           => 'no_marketing_consent',
+		);
+	}
 	if ( $order->has_status( array( 'failed', 'cancelled', 'refunded', 'trash', 'checkout-draft' ) ) ) {
 		return array( 'ok' => false, 'http_code' => 0, 'events_received' => 0, 'fbtrace_id' => '', 'error' => 'excluded_status' );
 	}
@@ -978,6 +993,12 @@ function nexxi_meta_capi_rescue_order_utm( $order ) {
 		$order = wc_get_order( absint( $order ) );
 	}
 	if ( ! $order instanceof WC_Order ) {
+		return;
+	}
+	$recorded_consent = (string) $order->get_meta( '_nexxi_consent_marketing', true );
+	$has_mkt          = ( function_exists( 'nexxi_order_has_marketing_consent' ) && nexxi_order_has_marketing_consent( $order ) )
+		|| ( '' === $recorded_consent && ! is_admin() && function_exists( 'nexxi_checkout_submitted_marketing_consent' ) && nexxi_checkout_submitted_marketing_consent() );
+	if ( ! $has_mkt ) {
 		return;
 	}
 	$utm = nexxi_meta_capi_get_rescued_utm();
@@ -1042,12 +1063,18 @@ add_action( 'woocommerce_checkout_create_order', 'nexxi_meta_capi_rescue_order_u
 add_action( 'woocommerce_checkout_order_created', 'nexxi_meta_capi_rescue_order_utm', 25, 1 );
 add_action( 'woocommerce_store_api_checkout_update_order_meta', 'nexxi_meta_capi_rescue_order_utm', 5, 1 );
 
-/** Ghi lại _fbp, _fbc, IP, User-Agent và URL đặt hàng chuẩn tuyệt đối vào Order Meta ngay lúc khởi tạo đơn hàng. */
+/** Ghi lại _fbp, _fbc, IP, User-Agent và URL đặt hàng chuẩn tuyệt đối vào Order Meta ngay lúc khởi tạo đơn hàng (chỉ khi có Marketing Consent). */
 function nexxi_meta_capi_attach_order_tracking_meta( $order ) {
 	if ( is_numeric( $order ) ) {
 		$order = wc_get_order( absint( $order ) );
 	}
 	if ( ! $order instanceof WC_Order ) {
+		return;
+	}
+	$recorded_consent = (string) $order->get_meta( '_nexxi_consent_marketing', true );
+	$has_mkt          = ( function_exists( 'nexxi_order_has_marketing_consent' ) && nexxi_order_has_marketing_consent( $order ) )
+		|| ( '' === $recorded_consent && ! is_admin() && function_exists( 'nexxi_checkout_submitted_marketing_consent' ) && nexxi_checkout_submitted_marketing_consent() );
+	if ( ! $has_mkt ) {
 		return;
 	}
 	$changed = false;
@@ -1084,16 +1111,23 @@ function nexxi_meta_capi_attach_order_tracking_meta( $order ) {
 add_action( 'woocommerce_checkout_create_order', 'nexxi_meta_capi_attach_order_tracking_meta', 20, 1 );
 add_action( 'woocommerce_store_api_checkout_update_order_meta', 'nexxi_meta_capi_attach_order_tracking_meta', 20, 1 );
 
-/** Đặt lịch bắn CAPI Purchase không chặn (non-blocking shutdown) ngay khi đơn hàng vừa tạo thành công hoặc chuyển trạng thái. */
+/** Đặt lịch bắn CAPI Purchase không chặn (non-blocking shutdown) ngay khi đơn hàng vừa tạo thành công hoặc chuyển trạng thái (chỉ khi đơn có Marketing Consent). */
 function nexxi_meta_capi_trigger_order_processed( $order_or_id ) {
 	if ( nexxi_meta_pixel_external_plugin_active() || '' === nexxi_meta_capi_get_token() ) {
 		return;
 	}
-	$order_id = $order_or_id instanceof WC_Order ? $order_or_id->get_id() : absint( $order_or_id );
+	$order = $order_or_id instanceof WC_Order ? $order_or_id : wc_get_order( absint( $order_or_id ) );
+	if ( ! $order instanceof WC_Order ) {
+		return;
+	}
+	if ( ! function_exists( 'nexxi_order_has_marketing_consent' ) || ! nexxi_order_has_marketing_consent( $order ) ) {
+		return;
+	}
+	$order_id = $order->get_id();
 	if ( $order_id <= 0 ) {
 		return;
 	}
-	nexxi_meta_capi_attach_order_tracking_meta( $order_id );
+	nexxi_meta_capi_attach_order_tracking_meta( $order );
 	nexxi_meta_capi_queue_job( static function () use ( $order_id ) {
 		nexxi_meta_capi_send_order_purchase( $order_id, false );
 	} );
@@ -1141,7 +1175,7 @@ function nexxi_meta_capi_run_auto_retry() {
 		array(
 			'limit'        => 25,
 			'type'         => 'shop_order',
-			'status'       => array( 'wc-processing', 'wc-completed' ),
+			'status'       => array( 'wc-processing', 'wc-completed', 'wc-on-hold' ),
 			'date_created' => '>' . ( time() - 48 * HOUR_IN_SECONDS ),
 			'orderby'      => 'date',
 			'order'        => 'ASC',
@@ -1152,6 +1186,9 @@ function nexxi_meta_capi_run_auto_retry() {
 			continue;
 		}
 		if ( '1' === (string) $ord->get_meta( '_nexxi_capi_purchase_sent', true ) ) {
+			continue;
+		}
+		if ( ! function_exists( 'nexxi_order_has_marketing_consent' ) || ! nexxi_order_has_marketing_consent( $ord ) ) {
 			continue;
 		}
 		nexxi_meta_capi_send_order_purchase( $ord, false );
@@ -1195,7 +1232,8 @@ function nexxi_meta_pixel_resolve_thankyou_order() {
 
 /**
  * Xây dựng mảng Advanced Matching + external_id đã băm SHA-256 một chiều cho Browser Pixel.
- * Chỉ kích hoạt trên trang động không cache (order-received đã xác thực hoặc phiên khách đã đăng nhập).
+ * Chỉ kích hoạt trên trang động không cache (order-received đã xác thực có Marketing Consent,
+ * hoặc phiên khách đã đăng nhập đã có Marketing Consent). Không đọc $_COOKIE trên trang tĩnh cache.
  *
  * @param WC_Order|null $order Đơn hàng đã xác thực (tùy chọn).
  * @return array<string,string>
@@ -1204,7 +1242,15 @@ function nexxi_meta_pixel_get_browser_adv_matching( $order = null ) {
 	if ( ! ( $order instanceof WC_Order ) ) {
 		$order = nexxi_meta_pixel_resolve_thankyou_order();
 	}
-	if ( ! ( $order instanceof WC_Order ) && ! is_user_logged_in() ) {
+	if ( $order instanceof WC_Order ) {
+		if ( ! function_exists( 'nexxi_order_has_marketing_consent' ) || ! nexxi_order_has_marketing_consent( $order ) ) {
+			return array();
+		}
+	} elseif ( is_user_logged_in() ) {
+		if ( ! function_exists( 'nexxi_has_marketing_consent' ) || ! nexxi_has_marketing_consent() ) {
+			return array();
+		}
+	} else {
 		return array();
 	}
 	$capi_ud = nexxi_meta_capi_build_user_data( $order instanceof WC_Order ? $order : null );
@@ -1224,12 +1270,14 @@ function nexxi_meta_pixel_get_browser_adv_matching( $order = null ) {
 }
 
 /**
- * Xuất mã cơ sở Meta Pixel ở đầu <head> (priority 2):
- * - Khởi tạo cookie first-party _fbc (bảo vệ _fbc trả phí 7 ngày), _nexxi_utm (cứu hộ UTM 7 ngày) và _fbp trên domain .nexxi.vn.
- * - Tích hợp Advanced Matching SHA-256 + external_id đồng bộ với CAPI trên trang order-received / tài khoản đăng nhập.
- * - Tích hợp bộ lọc thông minh ngay trong hàm fbq để:
- *   (a) Chặn gọi trùng fbq('init', pixelId) và fbq('track', 'PageView') từ snippet cũ trong WPCode.
- *   (b) Tự động tách trường event_id trong object tham số thành đối tượng {eventID: ...} chuẩn Meta cho AJAX AddToCart.
+ * Xuất mã cơ sở Meta Pixel ở đầu <head> (priority 2) theo kiến trúc Consent-First (LiteSpeed-Cache-Safe):
+ * - KHÔNG rẽ nhánh HTML theo $_COOKIE ở PHP trên trang cache tĩnh; KHÔNG xuất thẻ <noscript> tr?id=...
+ * - Xếp sẵn stub window.fbq & hàng đợi (init, PageView, ViewContent...) trong RAM (0 cookie, 0 network request).
+ * - CHỈ KHI window.nexxiConsent.onGrant('marketing', bootMetaPixel) kích hoạt:
+ *   1) Khởi tạo first-party _fbc (kèm lá chắn _nexxi_fbc_paid 7 ngày), _nexxi_utm và _fbp trực tiếp từ window.location.search
+ *      -> cứu 100% attribution click quảng cáo Nexxi-03.
+ *   2) Tải fbevents.js (đúng 1 lần) để tự động xả toàn bộ window.fbq.queue với eventID deduplication 1-1.
+ * - Khi window.nexxiConsent.onRevoke('marketing', ...) kích hoạt: chặn mọi track mới, xóa queue RAM, gọi consent revoke & xóa cookie.
  */
 function nexxi_meta_pixel_print_head() {
 	if ( is_admin() || wp_doing_ajax() || is_feed() || defined( 'REST_REQUEST' ) ) {
@@ -1243,126 +1291,192 @@ function nexxi_meta_pixel_print_head() {
 	}
 	define( 'NEXXI_META_PIXEL_PRINTED', true );
 	$raw_pixel_id = nexxi_meta_pixel_get_id();
-	$pixel_id     = esc_js( $raw_pixel_id );
+	$pixel_id_js  = wp_json_encode( $raw_pixel_id );
 	$adv_match    = nexxi_meta_pixel_get_browser_adv_matching();
-	$init_call    = "fbq('init', '{$pixel_id}');";
+	$adv_json_js  = 'null';
 	if ( ! empty( $adv_match ) ) {
 		$GLOBALS['nexxi_meta_pixel_head_adv_matched'] = true;
 		if ( ! headers_sent() ) {
 			nocache_headers();
 			@header( 'X-LiteSpeed-Cache-Control: no-cache' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 		}
-		$adv_json  = wp_json_encode( $adv_match, JSON_UNESCAPED_SLASHES );
-		$init_call = "fbq('init', '{$pixel_id}', {$adv_json});";
+		$adv_json_js = wp_json_encode( $adv_match, JSON_UNESCAPED_SLASHES );
 	}
 	?>
-<!-- Meta Pixel & First-Party Attribution Code -->
+<!-- Meta Pixel & First-Party Attribution Code (Consent-First) -->
 <script data-no-optimize="1" data-no-defer="1">
 !function(f,b,e,v,n,t,s){
-	var keepPaidFbc = '';
-	try {
-		var qs = f.location.search || '';
-		var sp = typeof URLSearchParams !== 'undefined' ? new URLSearchParams(qs) : null;
-		var gp = function(k) {
-			if (sp) return (sp.get(k) || '').trim();
-			var rx = new RegExp('[?&]' + k + '=([^&#]+)');
-			var mt = qs.match(rx);
-			return mt ? decodeURIComponent(mt[1].replace(/\+/g, ' ')).trim() : '';
-		};
-		var rawFbclid = gp('fbclid');
-		var fbclid = rawFbclid ? rawFbclid.replace(/[^A-Za-z0-9._\-]/g, '') : '';
-		var utmSource = gp('utm_source'), utmId = gp('utm_id'), utmCamp = gp('utm_campaign');
-		var hasPaid = !!(utmSource || utmId || utmCamp);
-		var sec = f.location.protocol === 'https:' ? '; Secure' : '';
+	var keepPaidFbc = '', fbLoaded = false, marketingRevoked = false, grantSubscribed = false;
+	var initPixelId = <?php echo $pixel_id_js; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>;
+	var initAdvMatch = <?php echo $adv_json_js; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>;
+	var inited = {}, pvSent = false;
+	var getCookieDomain = function() {
 		var host = (f.location.hostname || '').replace(/^www\./i, '');
 		var isLocal = !host || host === 'localhost' || /^\d+(\.\d+){3}$/.test(host) || host.indexOf(':') !== -1 || /\.(local|localhost|test|invalid)$/i.test(host);
-		var dom = (!isLocal && host.indexOf('.') > 0) ? '; domain=.' + host : '';
-		var setCk = function(k, val, ttlMs) {
-			var exp = new Date(Date.now() + (ttlMs || 7776e6)).toUTCString();
-			var base = k + '=' + val + '; expires=' + exp + '; path=/; SameSite=Lax' + sec;
-			if (dom) {
-				b.cookie = base + dom;
-				if ((b.cookie || '').indexOf(k + '=') === -1) b.cookie = base;
-			} else {
-				b.cookie = base;
-			}
-		};
-		var ckStr = b.cookie || '';
-		if (utmSource || utmId) {
-			var uObj = {};
-			['utm_source','utm_medium','utm_campaign','utm_content','utm_term','utm_id'].forEach(function(uk){
-				var uv = gp(uk);
-				if (uv) uObj[uk] = uv.slice(0, 150);
-			});
-			uObj.entry = (f.location.href || '').slice(0, 300);
-			uObj.ts = Math.floor(Date.now() / 1000);
-			setCk('_nexxi_utm', encodeURIComponent(JSON.stringify(uObj)), 6048e5);
+		return (!isLocal && host.indexOf('.') > 0) ? '; domain=.' + host : '';
+	};
+	var setCk = function(k, val, ttlMs) {
+		var sec = f.location.protocol === 'https:' ? '; Secure' : '';
+		var dom = getCookieDomain();
+		var exp = new Date(Date.now() + (ttlMs || 7776e6)).toUTCString();
+		var base = k + '=' + val + '; expires=' + exp + '; path=/; SameSite=Lax' + sec;
+		if (dom) {
+			b.cookie = base + dom;
+			if ((b.cookie || '').indexOf(k + '=') === -1) b.cookie = base;
+		} else {
+			b.cookie = base;
 		}
-		if (fbclid) {
-			var newFbc = 'fb.1.' + Date.now() + '.' + fbclid.replace(/\./g, '__DOT__');
-			if (hasPaid) {
-				setCk('_fbc', newFbc, 7776e6);
-				setCk('_nexxi_fbc_paid', '1', 6048e5);
-			} else {
-				var isPaidFlag = /(?:^|;\s*)_nexxi_fbc_paid=1(?:;|$)/.test(ckStr);
-				var oldM = ckStr.match(/(?:^|;\s*)_fbc=(fb\.1\.(\d+)\.[^;]+)/);
-				var oldTs = oldM ? parseInt(oldM[2], 10) : 0;
-				if (isPaidFlag && oldM && oldTs > 0 && (Date.now() - oldTs) <= 6048e5) {
-					keepPaidFbc = oldM[1];
-				} else {
+	};
+	var clearMarketingCookies = function() {
+		try {
+			var sec = f.location.protocol === 'https:' ? '; Secure' : '';
+			var dom = getCookieDomain();
+			var names = ['_fbp', '_fbc', '_nexxi_fbc_paid', '_nexxi_utm'];
+			for (var i = 0; i < names.length; i++) {
+				var base = names[i] + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; SameSite=Lax' + sec;
+				b.cookie = base;
+				if (dom) b.cookie = base + dom;
+			}
+		} catch (err) {}
+	};
+	var bootstrapFirstPartyCookies = function() {
+		try {
+			var qs = f.location.search || '';
+			var sp = typeof URLSearchParams !== 'undefined' ? new URLSearchParams(qs) : null;
+			var gp = function(k) {
+				if (sp) return (sp.get(k) || '').trim();
+				var rx = new RegExp('[?&]' + k + '=([^&#]+)');
+				var mt = qs.match(rx);
+				return mt ? decodeURIComponent(mt[1].replace(/\+/g, ' ')).trim() : '';
+			};
+			var rawFbclid = gp('fbclid');
+			var fbclid = rawFbclid ? rawFbclid.replace(/[^A-Za-z0-9._\-]/g, '') : '';
+			var utmSource = gp('utm_source'), utmId = gp('utm_id'), utmCamp = gp('utm_campaign');
+			var hasPaid = !!(utmSource || utmId || utmCamp);
+			var ckStr = b.cookie || '';
+			if (utmSource || utmId) {
+				var uObj = {};
+				['utm_source','utm_medium','utm_campaign','utm_content','utm_term','utm_id'].forEach(function(uk){
+					var uv = gp(uk);
+					if (uv) uObj[uk] = uv.slice(0, 150);
+				});
+				uObj.entry = (f.location.href || '').slice(0, 300);
+				uObj.ts = Math.floor(Date.now() / 1000);
+				setCk('_nexxi_utm', encodeURIComponent(JSON.stringify(uObj)), 6048e5);
+			}
+			if (fbclid) {
+				var newFbc = 'fb.1.' + Date.now() + '.' + fbclid.replace(/\./g, '__DOT__');
+				if (hasPaid) {
 					setCk('_fbc', newFbc, 7776e6);
+					setCk('_nexxi_fbc_paid', '1', 6048e5);
+				} else {
+					var isPaidFlag = /(?:^|;\s*)_nexxi_fbc_paid=1(?:;|$)/.test(ckStr);
+					var oldM = ckStr.match(/(?:^|;\s*)_fbc=(fb\.1\.(\d+)\.[^;]+)/);
+					var oldTs = oldM ? parseInt(oldM[2], 10) : 0;
+					if (isPaidFlag && oldM && oldTs > 0 && (Date.now() - oldTs) <= 6048e5) {
+						keepPaidFbc = oldM[1];
+					} else {
+						setCk('_fbc', newFbc, 7776e6);
+					}
 				}
 			}
-		}
-		if (!/(?:^|;\s*)_fbp=fb\./.test(ckStr)) {
-			setCk('_fbp', 'fb.1.' + Date.now() + '.' + Math.floor(1e9 + Math.random() * 9e9), 7776e6);
-		}
-	} catch (err) {}
-	if (f.fbq) return;
-	var inited = {}, pvSent = false;
-	n = f.fbq = function() {
-		var a = Array.prototype.slice.call(arguments);
-		if (a[0] === 'init' && a[1]) {
-			var isEmptyInit = !a[2] || (typeof a[2] === 'object' && Object.keys(a[2]).length === 0);
-			if (inited[a[1]] && isEmptyInit) return;
-			inited[a[1]] = 1;
-		} else if (a[0] === 'track' && a[1] === 'PageView') {
-			var hasEid = a[3] && typeof a[3] === 'object' && a[3].eventID;
-			if (pvSent && !hasEid) return;
-			pvSent = true;
-		} else if (a[0] === 'track' && a[2] && typeof a[2] === 'object' && a[2].event_id && !a[3]) {
-			var eid = a[2].event_id;
-			var clean = {};
-			for (var k in a[2]) {
-				if (Object.prototype.hasOwnProperty.call(a[2], k) && k !== 'event_id') clean[k] = a[2][k];
+			if (!/(?:^|;\s*)_fbp=fb\./.test(ckStr)) {
+				setCk('_fbp', 'fb.1.' + Date.now() + '.' + Math.floor(1e9 + Math.random() * 9e9), 7776e6);
 			}
-			a[2] = clean;
-			a[3] = { eventID: eid };
-		}
-		n.callMethod ? n.callMethod.apply(n, a) : n.queue.push(a);
+		} catch (err) {}
 	};
-	if (!f._fbq) f._fbq = n;
-	n.push = n; n.loaded = !0; n.version = '2.0'; n.queue = [];
-	t = b.createElement(e); t.async = !0; t.src = v;
-	if (keepPaidFbc) {
-		t.onload = function() {
-			try {
-				var expP = new Date(Date.now() + 7776e6).toUTCString();
-				var secP = f.location.protocol === 'https:' ? '; Secure' : '';
-				var hostP = (f.location.hostname || '').replace(/^www\./i, '');
-				var domP = (hostP && hostP !== 'localhost' && hostP.indexOf('.') > 0 && !/^\d+(\.\d+){3}$/.test(hostP)) ? '; domain=.' + hostP : '';
-				b.cookie = '_fbc=' + keepPaidFbc + '; expires=' + expP + '; path=/; SameSite=Lax' + secP + domP;
-			} catch (e2) {}
+	if (!f.fbq) {
+		n = f.fbq = function() {
+			var a = Array.prototype.slice.call(arguments);
+			if (marketingRevoked && a[0] !== 'consent') return;
+			if (a[0] === 'init' && a[1]) {
+				var isEmptyInit = !a[2] || (typeof a[2] === 'object' && Object.keys(a[2]).length === 0);
+				if (inited[a[1]] && isEmptyInit) return;
+				inited[a[1]] = 1;
+			} else if (a[0] === 'track' && a[1] === 'PageView') {
+				var hasEid = a[3] && typeof a[3] === 'object' && a[3].eventID;
+				if (pvSent && !hasEid) return;
+				pvSent = true;
+			} else if (a[0] === 'track' && a[2] && typeof a[2] === 'object' && a[2].event_id && !a[3]) {
+				var eid = a[2].event_id;
+				var clean = {};
+				for (var k in a[2]) {
+					if (Object.prototype.hasOwnProperty.call(a[2], k) && k !== 'event_id') clean[k] = a[2][k];
+				}
+				a[2] = clean;
+				a[3] = { eventID: eid };
+			}
+			n.callMethod ? n.callMethod.apply(n, a) : n.queue.push(a);
 		};
+		if (!f._fbq) f._fbq = n;
+		n.push = n; n.loaded = !0; n.version = '2.0'; n.queue = [];
+	} else {
+		n = f.fbq;
 	}
-	s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s);
+	if (initAdvMatch) {
+		f.fbq('init', initPixelId, initAdvMatch);
+	} else {
+		f.fbq('init', initPixelId);
+	}
+	f.fbq('track', 'PageView', {}, { eventID: 'nexxi_pv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10) });
+
+	var bootMetaPixel = function() {
+		grantSubscribed = false;
+		marketingRevoked = false;
+		bootstrapFirstPartyCookies();
+		if (fbLoaded) {
+			if (n && n.callMethod) {
+				try { n.callMethod('consent', 'grant'); } catch (e3) {}
+			}
+			return;
+		}
+		fbLoaded = true;
+		if (!inited[initPixelId]) {
+			if (initAdvMatch) {
+				f.fbq('init', initPixelId, initAdvMatch);
+			} else {
+				f.fbq('init', initPixelId);
+			}
+		}
+		if (!pvSent) {
+			f.fbq('track', 'PageView', {}, { eventID: 'nexxi_pv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10) });
+		}
+		t = b.createElement(e); t.async = !0; t.src = v;
+		if (keepPaidFbc) {
+			t.onload = function() {
+				try {
+					var expP = new Date(Date.now() + 7776e6).toUTCString();
+					var secP = f.location.protocol === 'https:' ? '; Secure' : '';
+					var domP = getCookieDomain();
+					b.cookie = '_fbc=' + keepPaidFbc + '; expires=' + expP + '; path=/; SameSite=Lax' + secP + domP;
+				} catch (e2) {}
+			};
+		}
+		s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s);
+	};
+	var subscribeGrant = function() {
+		if (!grantSubscribed && f.nexxiConsent && typeof f.nexxiConsent.onGrant === 'function') {
+			grantSubscribed = true;
+			f.nexxiConsent.onGrant('marketing', bootMetaPixel);
+		}
+	};
+	var revokeMetaPixel = function() {
+		marketingRevoked = true;
+		if (n && n.queue) n.queue = [];
+		inited = {};
+		pvSent = false;
+		if (n && n.callMethod) {
+			try { n.callMethod('consent', 'revoke'); } catch (e4) {}
+		}
+		clearMarketingCookies();
+		subscribeGrant();
+	};
+	subscribeGrant();
+	if (f.nexxiConsent && typeof f.nexxiConsent.onRevoke === 'function') {
+		f.nexxiConsent.onRevoke('marketing', revokeMetaPixel);
+	}
 }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
-<?php echo $init_call . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-fbq('track', 'PageView', {}, { eventID: 'nexxi_pv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10) });
 </script>
-<noscript><img height="1" width="1" style="display:none" aria-hidden="true" role="presentation"
-src="https://www.facebook.com/tr?id=<?php echo esc_attr( rawurlencode( $raw_pixel_id ) ); ?>&amp;ev=PageView&amp;noscript=1" alt=""
-/></noscript>
 <!-- End Meta Pixel Code -->
 	<?php
 }
@@ -1419,8 +1533,8 @@ function nexxi_meta_pixel_capture_add_to_cart( $cart_item_key, $product_id, $qua
 		WC()->session->set( 'nexxi_fbq_atc_queue', $queue );
 	}
 
-	// Gửi Server-Side CAPI AddToCart ở nền (shutdown) nếu đã cấu hình Access Token.
-	if ( '' !== nexxi_meta_capi_get_token() ) {
+	// Gửi Server-Side CAPI AddToCart ở nền (shutdown) CHỈ KHI đã cấu hình Access Token VÀ có Marketing Consent.
+	if ( '' !== nexxi_meta_capi_get_token() && function_exists( 'nexxi_has_marketing_consent' ) && nexxi_has_marketing_consent() ) {
 		$user_data  = nexxi_meta_capi_build_user_data();
 		$source_url = nexxi_meta_capi_normalize_source_url( (string) wp_get_referer(), null, (string) $product->get_permalink() );
 		$now_ts     = time();
@@ -1501,11 +1615,16 @@ function nexxi_meta_pixel_print_ecommerce_events() {
 		}
 	}
 
-	// C. Purchase trên trang hoàn tất đơn hàng (order-received) — đồng bộ eventID nexxi_order_{id} & external_id với CAPI
+	// C. Purchase trên trang hoàn tất đơn hàng (order-received) — đồng bộ eventID nexxi_order_{id} & external_id với CAPI (chỉ khi đơn có Marketing Consent)
 	$purchase_adv_match = array();
 	if ( function_exists( 'is_order_received_page' ) && is_order_received_page() ) {
 		$order = nexxi_meta_pixel_resolve_thankyou_order();
-		if ( $order && ! $order->has_status( array( 'failed', 'cancelled', 'trash' ) ) ) {
+		if (
+			$order
+			&& ! $order->has_status( array( 'failed', 'cancelled', 'trash' ) )
+			&& function_exists( 'nexxi_order_has_marketing_consent' )
+			&& nexxi_order_has_marketing_consent( $order )
+		) {
 			$purchase_oid       = (int) $order->get_id();
 			$purchase_adv_match = nexxi_meta_pixel_get_browser_adv_matching( $order );
 			$calls[]            = array(
@@ -1557,8 +1676,8 @@ function nexxi_meta_pixel_print_ecommerce_events() {
 			array( 'eventID' => $ic_eid ),
 		);
 
-		// Bắn đồng thời InitiateCheckout qua Server-Side CAPI (chống gửi lặp khi F5 liên tục trong 60 giây).
-		if ( '' !== nexxi_meta_capi_get_token() ) {
+		// Bắn đồng thời InitiateCheckout qua Server-Side CAPI CHỈ KHI có Marketing Consent (chống gửi lặp khi F5 liên tục trong 60 giây).
+		if ( '' !== nexxi_meta_capi_get_token() && function_exists( 'nexxi_has_marketing_consent' ) && nexxi_has_marketing_consent() ) {
 			$already_ic = false;
 			$ic_sig     = md5( wp_json_encode( $ic_data['content_ids'] ) . '|' . $rounded_val );
 			if ( WC()->session ) {
@@ -1599,7 +1718,7 @@ function nexxi_meta_pixel_print_ecommerce_events() {
 		} elseif ( 'Purchase' === $c[0] && ! empty( $c[3] ) ) {
 			$ev_opts  = wp_json_encode( $c[2], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
 			$guard_id = wp_json_encode( 'nexxi_fbq_pur_' . (int) $c[3] );
-			echo "(function(){var k={$guard_id},done=false;try{done=!!(window.localStorage&&localStorage.getItem(k))||!!(window.sessionStorage&&sessionStorage.getItem(k));}catch(e){}if(!done){window.fbq('track',{$ev_name},{$ev_data},{$ev_opts});try{if(window.localStorage)localStorage.setItem(k,'1');if(window.sessionStorage)sessionStorage.setItem(k,'1');}catch(e){}}})();\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			echo "(function(){var k={$guard_id},fire=function(){var done=false;try{done=!!(window.localStorage&&localStorage.getItem(k))||!!(window.sessionStorage&&sessionStorage.getItem(k));}catch(e){}if(!done){window.fbq('track',{$ev_name},{$ev_data},{$ev_opts});try{if(window.localStorage)localStorage.setItem(k,'1');if(window.sessionStorage)sessionStorage.setItem(k,'1');}catch(e){}}};if(window.nexxiConsent&&typeof window.nexxiConsent.onGrant==='function'){window.nexxiConsent.onGrant('marketing',fire);}})();\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		} elseif ( ! empty( $c[2] ) && is_array( $c[2] ) ) {
 			$ev_opts = wp_json_encode( $c[2], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
 			echo "window.fbq('track', {$ev_name}, {$ev_data}, {$ev_opts});\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -1729,18 +1848,20 @@ function nexxi_meta_capi_render_admin_page() {
 			$notice_html = '<div class="notice notice-success"><p><strong>✅ Đã ngừng kích hoạt plugin rỗng "Meta for WooCommerce" và làm mới bộ nhớ đệm!</strong></p></div>';
 		}
 
-		// 3. Gửi bù 1 đơn hàng cụ thể lên Meta CAPI
+		// 3. Gửi bù 1 đơn hàng cụ thể lên Meta CAPI (vẫn chặn cứng nếu đơn không có Marketing Consent)
 		if ( 'send_single_order' === $action && ! empty( $_POST['target_order_id'] ) ) {
 			$oid = absint( $_POST['target_order_id'] );
 			$res = nexxi_meta_capi_send_order_purchase( $oid, true );
 			if ( $res['ok'] ) {
 				$notice_html = '<div class="notice notice-success"><p><strong>✅ Đã gửi sự kiện Purchase của đơn #' . (int) $oid . ' lên Meta CAPI thành công!</strong> (<code>event_id: nexxi_order_' . (int) $oid . '</code>, <code>fbtrace_id: ' . esc_html( $res['fbtrace_id'] ) . '</code>).</p></div>';
+			} elseif ( 'no_marketing_consent' === (string) $res['error'] ) {
+				$notice_html = '<div class="notice notice-warning"><p><strong>🚫 Đã chặn gửi đơn #' . (int) $oid . ':</strong> Khách hàng chưa đồng ý / đã từ chối chia sẻ dữ liệu Marketing (tuân thủ Điều 28 Khoản 8 Luật 91/2025/QH15).</p></div>';
 			} else {
 				$notice_html = '<div class="notice notice-error"><p><strong>❌ Không thể gửi đơn #' . (int) $oid . ':</strong> ' . esc_html( $res['error'] ) . '</p></div>';
 			}
 		}
 
-		// 4. Gửi bù toàn bộ đơn chưa gửi trong 7 ngày gần nhất
+		// 4. Gửi bù toàn bộ đơn chưa gửi trong 7 ngày gần nhất (tự động bỏ qua các đơn khách từ chối Marketing)
 		if ( 'backfill_7d' === $action && function_exists( 'wc_get_orders' ) ) {
 			$orders = wc_get_orders( array(
 				'limit'        => 25,
@@ -1750,15 +1871,20 @@ function nexxi_meta_capi_render_admin_page() {
 				'orderby'      => 'date',
 				'order'        => 'ASC',
 			) );
-			$sent_cnt = 0;
-			$skip_cnt = 0;
-			$fail_cnt = 0;
+			$sent_cnt       = 0;
+			$skip_cnt       = 0;
+			$no_consent_cnt = 0;
+			$fail_cnt       = 0;
 			foreach ( $orders as $ord ) {
 				if ( ! $ord instanceof WC_Order ) {
 					continue;
 				}
 				if ( '1' === (string) $ord->get_meta( '_nexxi_capi_purchase_sent', true ) ) {
 					$skip_cnt++;
+					continue;
+				}
+				if ( ! function_exists( 'nexxi_order_has_marketing_consent' ) || ! nexxi_order_has_marketing_consent( $ord ) ) {
+					$no_consent_cnt++;
 					continue;
 				}
 				$r = nexxi_meta_capi_send_order_purchase( $ord, false );
@@ -1768,7 +1894,7 @@ function nexxi_meta_capi_render_admin_page() {
 					$fail_cnt++;
 				}
 			}
-			$notice_html = '<div class="notice ' . ( $fail_cnt > 0 ? 'notice-warning' : 'notice-success' ) . '"><p><strong>📤 Hoàn tất quét gửi bù đơn hàng 7 ngày qua:</strong> Đã gửi mới thành công <strong>' . (int) $sent_cnt . '</strong> đơn, bỏ qua <strong>' . (int) $skip_cnt . '</strong> đơn đã gửi trước đó' . ( $fail_cnt > 0 ? ', lỗi <strong>' . (int) $fail_cnt . '</strong> đơn' : '' ) . '.</p></div>';
+			$notice_html = '<div class="notice ' . ( $fail_cnt > 0 ? 'notice-warning' : 'notice-success' ) . '"><p><strong>📤 Hoàn tất quét gửi bù đơn hàng 7 ngày qua:</strong> Đã gửi mới thành công <strong>' . (int) $sent_cnt . '</strong> đơn, bỏ qua <strong>' . (int) $skip_cnt . '</strong> đơn đã gửi trước đó' . ( $no_consent_cnt > 0 ? ', chặn tuân thủ <strong>' . (int) $no_consent_cnt . '</strong> đơn khách từ chối Marketing' : '' ) . ( $fail_cnt > 0 ? ', lỗi <strong>' . (int) $fail_cnt . '</strong> đơn' : '' ) . '.</p></div>';
 		}
 	}
 
@@ -1907,12 +2033,13 @@ function nexxi_meta_capi_render_admin_page() {
 							if ( ! $ord instanceof WC_Order ) {
 								continue;
 							}
-							$oid      = $ord->get_id();
-							$dt       = $ord->get_date_created();
-							$sent     = '1' === (string) $ord->get_meta( '_nexxi_capi_purchase_sent', true );
-							$fbtrace  = (string) $ord->get_meta( '_nexxi_capi_purchase_fbtrace', true );
-							$log      = $ord->get_meta( '_nexxi_capi_purchase_log', true );
-							$err_last = is_array( $log ) && ! empty( $log['error'] ) ? (string) $log['error'] : '';
+							$oid             = $ord->get_id();
+							$dt              = $ord->get_date_created();
+							$sent            = '1' === (string) $ord->get_meta( '_nexxi_capi_purchase_sent', true );
+							$has_mkt_consent = function_exists( 'nexxi_order_has_marketing_consent' ) && nexxi_order_has_marketing_consent( $ord );
+							$fbtrace         = (string) $ord->get_meta( '_nexxi_capi_purchase_fbtrace', true );
+							$log             = $ord->get_meta( '_nexxi_capi_purchase_log', true );
+							$err_last        = is_array( $log ) && ! empty( $log['error'] ) ? (string) $log['error'] : '';
 							?>
 							<tr>
 								<td><strong>#<?php echo esc_html( $ord->get_order_number() ); ?></strong> <span style="color:#64748b;font-size:12px;">(<?php echo esc_html( wc_get_order_status_name( $ord->get_status() ) ); ?>)</span></td>
@@ -1927,6 +2054,8 @@ function nexxi_meta_capi_render_admin_page() {
 										<?php if ( '' !== $fbtrace ) : ?>
 											<br><small style="color:#64748b;">trace: <code><?php echo esc_html( $fbtrace ); ?></code></small>
 										<?php endif; ?>
+									<?php elseif ( ! $has_mkt_consent ) : ?>
+										<span style="color:#64748b;font-weight:600;">🚫 Khách từ chối Marketing</span>
 									<?php elseif ( '' !== $err_last ) : ?>
 										<span style="color:#b91c1c;font-weight:600;">❌ Lỗi: <?php echo esc_html( $err_last ); ?></span>
 									<?php else : ?>
@@ -1938,7 +2067,7 @@ function nexxi_meta_capi_render_admin_page() {
 										<?php wp_nonce_field( 'nexxi_meta_capi_admin_action', 'nexxi_meta_capi_nonce' ); ?>
 										<input type="hidden" name="nexxi_meta_capi_action" value="send_single_order">
 										<input type="hidden" name="target_order_id" value="<?php echo (int) $oid; ?>">
-										<button type="submit" class="button button-small" <?php disabled( ! $has_token ); ?>>
+										<button type="submit" class="button button-small" <?php disabled( ! $has_token || ! $has_mkt_consent ); ?><?php echo ! $has_mkt_consent ? ' title="' . esc_attr( 'Đơn hàng chưa có sự đồng ý Marketing (Điều 28 Khoản 8 Luật 91/2025/QH15)' ) . '"' : ''; ?>>
 											<?php echo $sent ? '↻ Gửi lại' : '📤 Gửi CAPI'; ?>
 										</button>
 									</form>
@@ -1954,9 +2083,9 @@ function nexxi_meta_capi_render_admin_page() {
 	<?php
 }
 
-/** Tự động làm mới LiteSpeed Cache 1 lần khi bản nâng cấp Meta CAPI v21.0 được kích hoạt. */
+/** Tự động làm mới LiteSpeed Cache 1 lần khi bản nâng cấp Meta CAPI Consent-First được kích hoạt. */
 add_action( 'init', static function () {
-	$ver = '20261107_meta_capi_v21_3';
+	$ver = '20261224_meta_capi_consent_v21_4';
 	if ( get_option( 'nexxi_meta_capi_lscache_ver' ) !== $ver ) {
 		update_option( 'nexxi_meta_capi_lscache_ver', $ver, true );
 		do_action( 'litespeed_purge_all' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound

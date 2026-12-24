@@ -27,6 +27,11 @@ add_filter( 'litespeed_optm_js_defer_exc', static function ( $list ) {
 	$list[] = 'fbevents.js';
 	$list[] = 'connect.facebook.net';
 	$list[] = '3331438223710770';
+	$list[] = 'nexxiConsent';
+	$list[] = 'nexxi-cmp';
+	$list[] = 'google_gtagjs';
+	$list[] = 'googletagmanager.com';
+	$list[] = 'data-nexxi-consent';
 	return $list;
 }, 999 );
 add_filter( 'litespeed_optm_css_exc', static function ( $list ) {
@@ -41,7 +46,7 @@ add_action( 'init', static function () {
 	if ( ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 		return;
 	}
-	$purge_ver = '20261224_p01_p1_privacy_v69';
+	$purge_ver = '20261224_p2b_cmp_checkout_v70';
 	if ( get_option( 'nexxi_lscache_purge_ver' ) !== $purge_ver ) {
 		update_option( 'nexxi_lscache_purge_ver', $purge_ver, true );
 		// Remove legacy multi-MB var_export PHP catalog file that caused PHP memory exhaustion during batch AJAX scans
@@ -865,7 +870,7 @@ function nexxi_kids_stitch_login_forms( $html ) {
 	return $html;
 }
 
-/** Default-check the WooCommerce Terms & Conditions checkbox on Checkout (and preserve manual user toggle across AJAX refreshes). */
+/** Require explicit opt-in on Checkout Terms & Conditions checkbox (never pre-ticked; preserve user's active check across AJAX refreshes). */
 add_filter( 'woocommerce_terms_is_checked_default', static function () {
 	if ( isset( $_POST['post_data'] ) && is_string( $_POST['post_data'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
 		$parsed_post = array();
@@ -874,54 +879,121 @@ add_filter( 'woocommerce_terms_is_checked_default', static function () {
 			return ! empty( $parsed_post['terms'] );
 		}
 	}
-	return true;
+	return false;
 }, 999 );
 
-/** Ensure Terms checkbox stays checked by default on Checkout load & after WooCommerce updated_checkout AJAX unless manually unchecked. */
+/** Standardized Terms & Privacy checkbox text on Checkout (explicit 18+ and order-processing consent). */
+add_filter( 'woocommerce_get_terms_and_conditions_checkbox_text', static function () {
+	$terms_url = esc_url( nexxi_kids_page_url( 'dieu-khoan-su-dung' ) );
+	$priv_url  = esc_url( nexxi_kids_page_url( 'chinh-sach-bao-mat' ) );
+	return 'Tôi xác nhận từ đủ 18 tuổi trở lên và đã đọc, đồng ý với <a href="' . $terms_url . '" target="_blank" rel="noopener">Điều khoản sử dụng</a> &amp; <a href="' . $priv_url . '" target="_blank" rel="noopener">Chính sách bảo mật thông tin</a> của NEXXI để xử lý đơn hàng.';
+}, 99 );
+
+/** Neutral 18+ notice + optional un-prechecked Marketing consent checkbox on Checkout. */
+add_action( 'woocommerce_review_order_before_submit', static function () {
+	$priv_url = esc_url( nexxi_kids_page_url( 'chinh-sach-bao-mat' ) );
+	$mkt_checked = false;
+	if ( isset( $_POST['post_data'] ) && is_string( $_POST['post_data'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$parsed_post = array();
+		parse_str( wp_unslash( $_POST['post_data'] ), $parsed_post ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$mkt_checked = ! empty( $parsed_post['nexxi_checkout_marketing_consent'] );
+	} elseif ( ! empty( $_POST['nexxi_checkout_marketing_consent'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$mkt_checked = true;
+	}
+	echo '<p class="nexxi-checkout-adult-notice font-label-sm text-label-sm text-on-surface-variant mb-3 leading-relaxed" style="font-size:12.5px;color:#475569;margin:0 0 12px;">'
+		. 'Đơn hàng trên website nexxi.vn chỉ áp dụng cho khách hàng <strong>từ đủ 18 tuổi trở lên</strong>. Vui lòng đọc và tích xác nhận ô đồng ý Điều khoản &amp; Chính sách bảo mật bên dưới trước khi đặt hàng.'
+		. '</p>';
+	echo '<div id="nexxi-checkout-mkt-optin-wrap" style="margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#fffaf7;border:1px solid #f0d7ce;">'
+		. '<label for="nexxi-checkout-mkt-optin" style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:12.5px;line-height:1.5;color:#334155;margin:0;">'
+		. '<input type="checkbox" id="nexxi-checkout-mkt-optin" name="nexxi_checkout_marketing_consent" value="1"' . ( $mkt_checked ? ' checked="checked"' : '' ) . ' style="margin-top:3px;width:16px;height:16px;accent-color:#ae3115;flex-shrink:0;">'
+		. '<span>Tôi đồng ý cho NEXXI sử dụng dữ liệu đo lường &amp; tối ưu quảng cáo (Meta Pixel/CAPI, phân tích chuyển đổi) theo <a href="' . $priv_url . '" target="_blank" rel="noopener" style="color:#ae3115;text-decoration:underline;font-weight:600;">Chính sách bảo mật</a> (tùy chọn, không bắt buộc để đặt hàng).</span>'
+		. '</label>'
+		. '</div>';
+}, 5 );
+
+/** Fallback mandatory un-prechecked Terms & Privacy checkbox if WooCommerce native terms checkbox is disabled in WC Settings. */
+add_action( 'woocommerce_review_order_before_submit', static function () {
+	if ( function_exists( 'wc_terms_and_conditions_checkbox_enabled' ) && wc_terms_and_conditions_checkbox_enabled() ) {
+		return;
+	}
+	$terms_checked = false;
+	if ( isset( $_POST['post_data'] ) && is_string( $_POST['post_data'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$parsed_post = array();
+		parse_str( wp_unslash( $_POST['post_data'] ), $parsed_post ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$terms_checked = ! empty( $parsed_post['terms'] );
+	} elseif ( ! empty( $_POST['terms'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$terms_checked = true;
+	}
+	$terms_url = esc_url( nexxi_kids_page_url( 'dieu-khoan-su-dung' ) );
+	$priv_url  = esc_url( nexxi_kids_page_url( 'chinh-sach-bao-mat' ) );
+	echo '<p class="form-row validate-required nexxi-fallback-terms" style="margin:0 0 12px;">'
+		. '<label class="woocommerce-form__label woocommerce-form__label-for-checkbox checkbox" for="terms" style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:13px;line-height:1.5;color:#1b1c1a;">'
+		. '<input type="checkbox" class="woocommerce-form__input woocommerce-form__input-checkbox input-checkbox" name="terms" id="terms" value="1"' . ( $terms_checked ? ' checked="checked"' : '' ) . ' style="margin-top:3px;width:16px;height:16px;accent-color:#ae3115;flex-shrink:0;">'
+		. '<span>Tôi xác nhận từ đủ 18 tuổi trở lên và đã đọc, đồng ý với <a href="' . $terms_url . '" target="_blank" rel="noopener" style="color:#ae3115;text-decoration:underline;font-weight:600;">Điều khoản sử dụng</a> &amp; <a href="' . $priv_url . '" target="_blank" rel="noopener" style="color:#ae3115;text-decoration:underline;font-weight:600;">Chính sách bảo mật thông tin</a> của NEXXI để xử lý đơn hàng. <abbr class="required" title="bắt buộc">*</abbr></span>'
+		. '</label>'
+		. '<input type="hidden" name="terms-field" value="1">'
+		. '</p>';
+}, 15 );
+
+/** Validate fallback Terms & Privacy checkbox when WooCommerce native terms validation is disabled. */
+add_action( 'woocommerce_checkout_process', static function () {
+	if ( function_exists( 'wc_terms_and_conditions_checkbox_enabled' ) && wc_terms_and_conditions_checkbox_enabled() ) {
+		return;
+	}
+	if ( empty( $_POST['terms'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		wc_add_notice(
+			'Vui lòng tích xác nhận từ đủ 18 tuổi và đồng ý với Điều khoản sử dụng & Chính sách bảo mật thông tin trước khi đặt hàng.',
+			'error'
+		);
+	}
+}, 15 );
+
+/** Sync Checkout optional marketing opt-in box with window.nexxiConsent (hide if already opted in via CMP banner). */
 add_action( 'wp_footer', static function () {
 	if ( ! function_exists( 'is_checkout' ) || ! is_checkout() || ( function_exists( 'is_wc_endpoint_url' ) && is_wc_endpoint_url( 'order-received' ) ) ) {
 		return;
 	}
 	?>
-	<script data-no-optimize="1" data-no-defer="1">
-	(function(){
-		var userToggledTerms = false;
-		function ensureTermsChecked() {
-			if (userToggledTerms) return;
-			var boxes = document.querySelectorAll('form.checkout input#terms, form.checkout input[name="terms"]');
-			for (var i = 0; i < boxes.length; i++) {
-				if (!boxes[i].checked) {
-					boxes[i].checked = true;
+	<script id="nexxi-checkout-consent-sync" data-no-optimize="1" data-no-defer="1">
+	(function(w, d) {
+		var toggledFromCheckout = false;
+		function syncCheckoutMktBox() {
+			var wrap = d.getElementById('nexxi-checkout-mkt-optin-wrap');
+			if (!wrap || !w.nexxiConsent) return;
+			var box = d.getElementById('nexxi-checkout-mkt-optin');
+			if (w.nexxiConsent.has('marketing') && !toggledFromCheckout && !(box && box.checked)) {
+				wrap.style.display = 'none';
+			} else {
+				wrap.style.display = '';
+				if (box && toggledFromCheckout) {
+					box.checked = !!w.nexxiConsent.has('marketing');
 				}
 			}
 		}
-		document.addEventListener('change', function(e) {
+		d.addEventListener('change', function(e) {
 			var t = e.target;
-			if (t && (t.id === 'terms' || t.name === 'terms')) {
-				userToggledTerms = true;
+			if (t && t.id === 'nexxi-checkout-mkt-optin' && w.nexxiConsent) {
+				toggledFromCheckout = true;
+				w.nexxiConsent.set({
+					analytics: w.nexxiConsent.has('analytics'),
+					marketing: !!t.checked,
+					source: 'checkout_optin'
+				});
 			}
 		}, true);
-		if (document.readyState === 'loading') {
-			document.addEventListener('DOMContentLoaded', ensureTermsChecked);
+		w.addEventListener('nexxi:consent-updated', syncCheckoutMktBox);
+		if (d.readyState === 'loading') {
+			d.addEventListener('DOMContentLoaded', syncCheckoutMktBox);
 		} else {
-			ensureTermsChecked();
+			syncCheckoutMktBox();
 		}
-		if (window.jQuery) {
-			window.jQuery(document.body).on('init_checkout updated_checkout', ensureTermsChecked);
+		if (w.jQuery) {
+			w.jQuery(d.body).on('init_checkout updated_checkout', syncCheckoutMktBox);
 		}
-	})();
+	})(window, document);
 	</script>
 	<?php
 }, 30 );
-
-/** 18+ Adult Purchaser notice above WooCommerce Place Order button on Checkout. */
-add_action( 'woocommerce_review_order_before_submit', static function () {
-	$priv_url  = esc_url( nexxi_kids_page_url( 'chinh-sach-bao-mat' ) );
-	$terms_url = esc_url( nexxi_kids_page_url( 'dieu-khoan-su-dung' ) );
-	echo '<p class="nexxi-checkout-adult-notice font-label-sm text-label-sm text-on-surface-variant mb-3 leading-relaxed" style="font-size:12.5px;color:#475569;margin:0 0 12px;">'
-		. 'Bằng việc đặt hàng, Quý khách xác nhận mình <strong>từ đủ 18 tuổi trở lên</strong> và đồng ý với <a href="' . $priv_url . '" target="_blank" rel="noopener" style="color:#ae3115;text-decoration:underline;">Chính sách bảo mật</a> &amp; <a href="' . $terms_url . '" target="_blank" rel="noopener" style="color:#ae3115;text-decoration:underline;">Điều khoản mua hàng</a> của NEXXI.'
-		. '</p>';
-}, 5 );
 
 /** Clarify Adult-Operated Retail & Wholesale E-Commerce positioning in Homepage Meta Description & Schema JSON-LD. */
 function nexxi_kids_front_compliance_description( $desc ) {
