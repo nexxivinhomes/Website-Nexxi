@@ -32,6 +32,8 @@ function nexxi_privacy_tracking_order_meta_keys() {
 		'_nexxi_fbc_paid',
 		'_nexxi_utm',
 		'_nexxi_capi_purchase_log',
+		'_nexxi_event_source_url',
+		'_nexxi_capi_purchase_fbtrace',
 	);
 }
 
@@ -107,10 +109,11 @@ function nexxi_privacy_export_customer_profile( $email_address, $page = 1 ) {
 		'nexxi_member_points'     => 'Điểm thành viên NEXXI Club',
 		'nexxi_points_history'    => 'Lịch sử tích điểm NEXXI Club',
 		'nexxi_email_verified'    => 'Trạng thái xác thực email',
-		'nexxi_email_verified_at' => 'Thời điểm xác thực email',
-		'nexxi_reg_consent_log'   => 'Nhật ký đồng ý đăng ký tài khoản',
-		'_nexxi_wishlist'         => 'Danh sách sản phẩm yêu thích',
-		'nexxi_customer_note'     => 'Ghi chú chăm sóc khách hàng',
+		'nexxi_email_verified_at'  => 'Thời điểm xác thực email',
+		'nexxi_reg_consent_log'    => 'Nhật ký đồng ý đăng ký tài khoản',
+		'nexxi_cookie_consent_log' => 'Nhật ký tùy chọn Cookie & quyền riêng tư',
+		'_nexxi_wishlist'          => 'Danh sách sản phẩm yêu thích',
+		'nexxi_customer_note'      => 'Ghi chú chăm sóc khách hàng',
 	);
 
 	$data_points = array();
@@ -175,12 +178,16 @@ function nexxi_privacy_export_order_tracking_meta( $email_address, $page = 1 ) {
 	);
 
 	$meta_labels = array(
-		'_nexxi_client_ip'     => 'Địa chỉ IP lúc đặt hàng',
-		'_nexxi_client_ua'     => 'Trình duyệt / Thiết bị (User-Agent)',
-		'_nexxi_fbp'           => 'Mã định danh phiên quảng cáo (_fbp)',
-		'_nexxi_fbc'           => 'Mã nhấp chuột quảng cáo (_fbc)',
-		'_nexxi_utm'           => 'Thông số nguồn chiến dịch (UTM)',
-		'_nexxi_points_earned' => 'Điểm NEXXI Club tích lũy từ đơn hàng',
+		'_nexxi_client_ip'            => 'Địa chỉ IP lúc đặt hàng',
+		'_nexxi_client_ua'            => 'Trình duyệt / Thiết bị (User-Agent)',
+		'_nexxi_fbp'                  => 'Mã định danh phiên quảng cáo (_fbp)',
+		'_nexxi_fbc'                  => 'Mã nhấp chuột quảng cáo (_fbc)',
+		'_nexxi_utm'                  => 'Thông số nguồn chiến dịch (UTM)',
+		'_nexxi_points_earned'        => 'Điểm NEXXI Club tích lũy từ đơn hàng',
+		'_nexxi_checkout_consent_log' => 'Nhật ký đồng ý Điều khoản & Chính sách bảo mật khi đặt hàng',
+		'_nexxi_consent_marketing'    => 'Trạng thái đồng ý Cookie Quảng cáo & Tiếp thị khi đặt hàng',
+		'_nexxi_consent_analytics'    => 'Trạng thái đồng ý Cookie Phân tích & Đo lường khi đặt hàng',
+		'_nexxi_consent_source'       => 'Nguồn ghi nhận tùy chọn đồng ý trên đơn hàng',
 	);
 
 	$export_items = array();
@@ -310,6 +317,11 @@ function nexxi_privacy_erase_customer_profile( $email_address, $page = 1 ) {
 		$messages[]     = 'Nhật ký đồng ý đăng ký tài khoản (nexxi_reg_consent_log) được lưu giữ để chứng minh sự đồng ý hợp pháp của chủ thể dữ liệu theo Điều 9 Khoản 3 Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15.';
 	}
 
+	if ( metadata_exists( 'user', $user->ID, 'nexxi_cookie_consent_log' ) ) {
+		$items_retained = true;
+		$messages[]     = 'Nhật ký tùy chọn Cookie & quyền riêng tư (nexxi_cookie_consent_log) được lưu giữ để chứng minh sự đồng ý hợp pháp của chủ thể dữ liệu theo Điều 9 Khoản 3 Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15.';
+	}
+
 	return array(
 		'items_removed'  => $items_removed,
 		'items_retained' => $items_retained,
@@ -357,13 +369,18 @@ function nexxi_privacy_erase_order_tracking_meta( $email_address, $page = 1 ) {
 		array( '_nexxi_created_account_phone' )
 	);
 
-	$has_orders = false;
+	$has_orders            = false;
+	$has_checkout_consent  = false;
 	foreach ( (array) $orders as $order ) {
 		if ( ! $order instanceof WC_Order ) {
 			continue;
 		}
 		$has_orders = true;
 		$changed    = false;
+
+		if ( $order->meta_exists( '_nexxi_checkout_consent_log' ) ) {
+			$has_checkout_consent = true;
+		}
 
 		foreach ( $exact_keys as $meta_key ) {
 			if ( $order->meta_exists( $meta_key ) ) {
@@ -390,6 +407,11 @@ function nexxi_privacy_erase_order_tracking_meta( $email_address, $page = 1 ) {
 	if ( $has_orders ) {
 		$items_retained = true;
 		$messages[]     = 'Đã xóa dữ liệu kỹ thuật và phân bổ quảng cáo trên đơn hàng. Dữ liệu hóa đơn và giá trị giao dịch cơ bản được lưu giữ theo thời hạn bắt buộc của Luật Thương mại điện tử số 122/2025/QH15 và Luật Kế toán (ngoại lệ lưu giữ theo Điều 14 Khoản 2 Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15).';
+	}
+
+	if ( $has_checkout_consent ) {
+		$items_retained = true;
+		$messages[]     = 'Nhật ký đồng ý khi đặt hàng (_nexxi_checkout_consent_log) được lưu giữ để chứng minh sự đồng ý hợp pháp của chủ thể dữ liệu theo Điều 9 Khoản 3 Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15.';
 	}
 
 	return array(
@@ -449,7 +471,9 @@ function nexxi_privacy_run_daily_tracking_meta_cleanup() {
 				"SELECT DISTINCT o.id
 				 FROM {$hpos_orders} o
 				 INNER JOIN {$hpos_meta} m ON m.order_id = o.id
-				 WHERE o.date_created_gmt < %s
+				 WHERE o.date_created_gmt IS NOT NULL
+				   AND o.date_created_gmt > '0000-00-00 00:00:00'
+				   AND o.date_created_gmt < %s
 				   AND (m.meta_key IN ({$placeholders}) OR m.meta_key LIKE %s)
 				 ORDER BY o.id ASC
 				 LIMIT %d",
