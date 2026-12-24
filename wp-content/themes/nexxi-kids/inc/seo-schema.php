@@ -1898,10 +1898,19 @@ function nexxi_kids_filter_wpseo_schema_organization( $data, $context = null ) {
 		return $data;
 	}
 
-	$data['name'] = 'NEXXI Kids Fashion';
+	$data['name']      = 'NEXXI Kids Fashion';
+	$data['legalName'] = 'HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN';
+	$data['taxID']     = '079177011195';
 	if ( empty( $data['url'] ) ) {
 		$data['url'] = home_url( '/' );
 	}
+
+	$data['address'] = array(
+		'@type'           => 'PostalAddress',
+		'streetAddress'   => '40 Phan Chu Trinh, Phường Tân Sơn Nhì',
+		'addressLocality' => 'Thành phố Hồ Chí Minh',
+		'addressCountry'  => 'VN',
+	);
 
 	$data['telephone'] = '+84-942-958-091';
 	$data['email']     = 'nexxivinhomes@gmail.com';

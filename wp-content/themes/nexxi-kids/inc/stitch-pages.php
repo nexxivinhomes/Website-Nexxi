@@ -51,14 +51,19 @@ function nexxi_kids_legal_route_guard() {
 		return;
 	}
 	$req_path = isset( $_SERVER['REQUEST_URI'] ) ? trim( (string) wp_parse_url( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ), PHP_URL_PATH ), '/' ) : '';
+	if ( 'chinh-sach-cookie' === $req_path ) {
+		wp_safe_redirect( home_url( '/chinh-sach-bao-mat/#cookie' ), 301 );
+		exit;
+	}
 	$aliases  = array(
-		'privacy-policy'       => 'chinh-sach-bao-mat',
-		'privacy'              => 'chinh-sach-bao-mat',
-		'terms-of-service'     => 'dieu-khoan-su-dung',
-		'terms-and-conditions' => 'dieu-khoan-su-dung',
-		'terms'                => 'dieu-khoan-su-dung',
-		'dieu-khoan-dich-vu'   => 'dieu-khoan-su-dung',
-		'quy-che-hoat-dong'    => 'dieu-khoan-su-dung',
+		'privacy-policy'            => 'chinh-sach-bao-mat',
+		'privacy'                   => 'chinh-sach-bao-mat',
+		'chinh-sach-quyen-rieng-tu' => 'chinh-sach-bao-mat',
+		'terms-of-service'          => 'dieu-khoan-su-dung',
+		'terms-and-conditions'      => 'dieu-khoan-su-dung',
+		'terms'                     => 'dieu-khoan-su-dung',
+		'dieu-khoan-dich-vu'        => 'dieu-khoan-su-dung',
+		'quy-che-hoat-dong'         => 'dieu-khoan-su-dung',
 	);
 	if ( isset( $aliases[ $req_path ] ) ) {
 		wp_safe_redirect( home_url( '/' . $aliases[ $req_path ] . '/' ), 301 );
@@ -369,22 +374,34 @@ function nexxi_kids_about_main( $post = null ) {
 
 /** Contact page: info cards, form, editor content and map. */
 function nexxi_kids_contact_body( $post ) {
+	$legal_name = nexxi_kids_setting( 'nexxi_kids_legal_name' );
+	$tax_id = nexxi_kids_setting( 'nexxi_kids_tax_id' );
 	$hotline = nexxi_kids_setting( 'nexxi_kids_hotline' );
 	$email = nexxi_kids_setting( 'nexxi_kids_email' );
 	$address = nexxi_kids_setting( 'nexxi_kids_address' );
 	$hours = nexxi_kids_setting( 'nexxi_kids_hours' );
 	$chat = nexxi_kids_setting( 'nexxi_kids_chat_url' );
 	$map = nexxi_kids_setting( 'nexxi_kids_map_embed' );
-	$cards = array(
-		array( 'call', 'Hotline tư vấn', $hotline, nexxi_kids_tel( $hotline ) ),
-	);
+	$cards = array();
+	if ( $legal_name || $tax_id || $address ) {
+		$legal_lines = array();
+		if ( $legal_name ) { $legal_lines[] = $legal_name; }
+		if ( $tax_id ) { $legal_lines[] = 'MST: ' . $tax_id; }
+		if ( $address ) { $legal_lines[] = 'Địa chỉ: ' . $address; }
+		$cards[] = array(
+			'storefront',
+			'Thông tin đơn vị & Trụ sở',
+			implode( "\n", $legal_lines ),
+			( $address && ! $map ) ? 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( $address ) : '',
+		);
+	}
+	$cards[] = array( 'call', 'Hotline tư vấn', $hotline, nexxi_kids_tel( $hotline ) );
 	if ( $hours ) { $cards[] = array( 'schedule', 'Giờ mở cửa', $hours, '' ); }
 	if ( $chat ) {
 		$zalo_label = false !== stripos( $chat, 'zalo.me' ) ? 'Zalo: ' . $hotline : 'Nhắn tin trực tuyến';
 		$cards[] = array( 'forum', 'Nhắn tin Zalo', $zalo_label, $chat );
 	}
 	if ( $email ) { $cards[] = array( 'mail', 'Email', $email, 'mailto:' . $email ); }
-	if ( $address ) { $cards[] = array( 'storefront', 'Cửa hàng', $address, $map ? '' : 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( $address ) ); }
 
 	$status = isset( $_GET['nexxi_contact'] ) ? sanitize_key( wp_unslash( $_GET['nexxi_contact'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$notice = '';
@@ -415,11 +432,12 @@ function nexxi_kids_contact_body( $post ) {
 </div>
 <label class="block"><span class="block font-label-md text-label-md text-primary mb-1">Email</span><input class="<?php echo esc_attr( $input ); ?>" type="email" name="nexxi_email" maxlength="120" autocomplete="email"></label>
 <label class="block"><span class="block font-label-md text-label-md text-primary mb-1">Chủ đề</span><select class="<?php echo esc_attr( $input ); ?>" name="nexxi_topic"><option>Tư vấn chọn size</option><option>Đơn hàng &amp; giao hàng</option><option>Hỗ trợ đổi hàng 15 ngày</option><option>Hợp tác</option><option>Khác</option></select></label>
-<label class="block"><span class="block font-label-md text-label-md text-primary mb-1">Lời nhắn *</span><textarea class="<?php echo esc_attr( $input ); ?>" name="nexxi_message" rows="5" required maxlength="3000" placeholder="Bé nhà mình 2 tuổi, nặng 13kg, cao 90cm..."></textarea></label>
+<label class="block"><span class="block font-label-md text-label-md text-primary mb-1">Lời nhắn *</span><textarea class="<?php echo esc_attr( $input ); ?>" name="nexxi_message" rows="5" required maxlength="3000" placeholder="Mẹ cần tư vấn chọn size trang phục, kiểm tra trạng thái đơn hàng hoặc hỗ trợ đổi mẫu trong 15 ngày..."></textarea></label>
 <label class="hidden" aria-hidden="true">Website<input type="text" name="nexxi_website" tabindex="-1" autocomplete="off"></label>
 <input type="hidden" name="action" value="nexxi_contact"><input type="hidden" name="nexxi_return" value="<?php echo esc_url( get_permalink( $post ) ); ?>">
 <?php wp_nonce_field( 'nexxi_contact', 'nexxi_contact_nonce' ); ?>
 <button class="bg-secondary-container hover:bg-secondary text-on-secondary px-space-xl py-3.5 rounded-full font-label-lg text-label-lg font-bold transition-all shadow-[0_12px_28px_-6px_rgba(253,106,73,0.4)] inline-flex items-center gap-space-xs" type="submit"><span class="material-symbols-outlined text-[20px]">send</span> Gửi cho NEXXI</button>
+<p class="font-body-sm text-body-sm text-outline leading-relaxed">Thông tin liên hệ của bạn chỉ được NEXXI sử dụng để phản hồi yêu cầu tư vấn/hỗ trợ đơn hàng theo <a class="text-secondary underline hover:text-primary transition-colors" href="<?php echo esc_url( nexxi_kids_page_url( 'chinh-sach-bao-mat' ) ); ?>">Chính sách bảo mật thông tin</a>.</p>
 </form>
 </div>
 <?php

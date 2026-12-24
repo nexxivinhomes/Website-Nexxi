@@ -329,12 +329,14 @@ if ( ! function_exists( 'nexxi_kids_blog_guide_url' ) ) {
 /** Store contact settings (Customizer → NEXXI – Thông tin cửa hàng). */
 function nexxi_kids_setting( $key ) {
 	$defaults = array(
-		'nexxi_kids_hotline'   => '0942 958 091',
-		'nexxi_kids_email'     => get_option( 'admin_email' ),
-		'nexxi_kids_address'   => '',
-		'nexxi_kids_hours'     => '8h - 17h',
-		'nexxi_kids_chat_url'  => 'https://zalo.me/0942958091',
-		'nexxi_kids_map_embed' => '',
+		'nexxi_kids_legal_name' => 'HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN',
+		'nexxi_kids_tax_id'     => '079177011195',
+		'nexxi_kids_hotline'    => '0942 958 091',
+		'nexxi_kids_email'      => 'nexxivinhomes@gmail.com',
+		'nexxi_kids_address'    => '40 Phan Chu Trinh, Phường Tân Sơn Nhì, Thành phố Hồ Chí Minh',
+		'nexxi_kids_hours'      => '8h - 17h',
+		'nexxi_kids_chat_url'   => 'https://zalo.me/0942958091',
+		'nexxi_kids_map_embed'  => '',
 	);
 	$legacy = array(
 		'nexxi_kids_hotline'  => array( '1900 8888', '1900 6886', '19008888', '19006886' ),
@@ -350,12 +352,14 @@ function nexxi_kids_setting( $key ) {
 function nexxi_kids_customize_store( $customizer ) {
 	$customizer->add_section( 'nexxi_kids_store', array( 'title' => __( 'NEXXI – Thông tin cửa hàng', 'nexxi-kids' ), 'priority' => 30 ) );
 	$fields = array(
-		'nexxi_kids_hotline'   => array( __( 'Hotline', 'nexxi-kids' ), 'text', 'sanitize_text_field' ),
-		'nexxi_kids_email'     => array( __( 'Email liên hệ', 'nexxi-kids' ), 'email', 'sanitize_email' ),
-		'nexxi_kids_address'   => array( __( 'Địa chỉ cửa hàng', 'nexxi-kids' ), 'textarea', 'sanitize_textarea_field' ),
-		'nexxi_kids_hours'     => array( __( 'Giờ mở cửa', 'nexxi-kids' ), 'text', 'sanitize_text_field' ),
-		'nexxi_kids_chat_url'  => array( __( 'Link chat tư vấn (Zalo / Messenger)', 'nexxi-kids' ), 'url', 'esc_url_raw' ),
-		'nexxi_kids_map_embed' => array( __( 'Link nhúng Google Maps (src của iframe)', 'nexxi-kids' ), 'url', 'esc_url_raw' ),
+		'nexxi_kids_legal_name' => array( __( 'Tên đơn vị / Hộ kinh doanh', 'nexxi-kids' ), 'text', 'sanitize_text_field' ),
+		'nexxi_kids_tax_id'     => array( __( 'Mã số thuế', 'nexxi-kids' ), 'text', 'sanitize_text_field' ),
+		'nexxi_kids_hotline'    => array( __( 'Hotline', 'nexxi-kids' ), 'text', 'sanitize_text_field' ),
+		'nexxi_kids_email'      => array( __( 'Email liên hệ', 'nexxi-kids' ), 'email', 'sanitize_email' ),
+		'nexxi_kids_address'    => array( __( 'Địa chỉ cửa hàng', 'nexxi-kids' ), 'textarea', 'sanitize_textarea_field' ),
+		'nexxi_kids_hours'      => array( __( 'Giờ mở cửa', 'nexxi-kids' ), 'text', 'sanitize_text_field' ),
+		'nexxi_kids_chat_url'   => array( __( 'Link chat tư vấn (Zalo / Messenger)', 'nexxi-kids' ), 'url', 'esc_url_raw' ),
+		'nexxi_kids_map_embed'  => array( __( 'Link nhúng Google Maps (src của iframe)', 'nexxi-kids' ), 'url', 'esc_url_raw' ),
 	);
 	foreach ( $fields as $key => $field ) {
 		$customizer->add_setting( $key, array( 'default' => '', 'sanitize_callback' => $field[2] ) );

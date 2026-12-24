@@ -1,11 +1,11 @@
 <?php
 /**
- * NEXXI Customer & Order Management Suite (WP Admin + Storefront Baby Profile Integration).
+ * NEXXI Customer & Order Management Suite (WP Admin CRM).
  *
  * Provides a top-level "Quản lý khách hàng" menu placed directly above "Khuyến mãi shop", with 2 submenus:
  *  1. 👤 Quản lý khách hàng (nexxi-customer-manager):
  *     - Full CRUD (Add, Edit, Delete single/bulk customer accounts)
- *     - Aggregated view: Total Orders, Total Spent, NEXXI Club Join Date, Baby's Birthday, etc.
+ *     - Aggregated view: Total Orders, Total Spent, NEXXI Club Join Date, etc.
  *  2. 📦 Quản lý đơn hàng (nexxi-order-manager):
  *     - Order list management with search, status tabs & date filters
  *     - Single-row quick status switching
@@ -203,7 +203,7 @@ function nexxi_kids_render_crm_top_nav( $active_slug ) {
 	$tabs = array(
 		'nexxi-customer-manager' => array(
 			'label' => '👤 1. Quản lý khách hàng',
-			'desc'  => 'Tài khoản khách hàng, Tổng đơn đã đặt, Tổng tiền chi tiêu, Ngày tham gia & Sinh nhật của bé',
+			'desc'  => 'Tài khoản khách hàng, Tổng đơn đã đặt, Tổng tiền chi tiêu & Ngày tham gia NEXXI Club',
 		),
 		'nexxi-order-manager'    => array(
 			'label' => '📦 2. Quản lý đơn hàng',
@@ -282,9 +282,6 @@ function nexxi_kids_handle_customer_manager_post() {
 		$ward          = isset( $_POST['ward'] ) ? sanitize_text_field( wp_unslash( $_POST['ward'] ) ) : '';
 		$city          = isset( $_POST['city'] ) ? sanitize_text_field( wp_unslash( $_POST['city'] ) ) : '';
 		$joined_date   = isset( $_POST['club_joined_date'] ) ? sanitize_text_field( wp_unslash( $_POST['club_joined_date'] ) ) : '';
-		$baby_name     = isset( $_POST['baby_name'] ) ? sanitize_text_field( wp_unslash( $_POST['baby_name'] ) ) : '';
-		$baby_birthday = isset( $_POST['baby_birthday'] ) ? sanitize_text_field( wp_unslash( $_POST['baby_birthday'] ) ) : '';
-		$baby_gender   = isset( $_POST['baby_gender'] ) ? sanitize_text_field( wp_unslash( $_POST['baby_gender'] ) ) : '';
 		$spent_adjust  = isset( $_POST['manual_spent_adjust'] ) ? max( 0.0, (float) str_replace( array( '.', ',' ), '', sanitize_text_field( wp_unslash( $_POST['manual_spent_adjust'] ) ) ) ) : 0.0;
 		$cust_note     = isset( $_POST['customer_note'] ) ? sanitize_textarea_field( wp_unslash( $_POST['customer_note'] ) ) : '';
 
@@ -309,6 +306,9 @@ function nexxi_kids_handle_customer_manager_post() {
 				add_settings_error( 'nexxi_crm', 'update_err', $res->get_error_message(), 'error' );
 				return;
 			}
+			if ( '' !== trim( $password ) ) {
+				delete_user_meta( $edit_uid, 'nexxi_auto_created_phone_pass' );
+			}
 			$target_uid = $edit_uid;
 		} else {
 			// Create new customer account
@@ -320,7 +320,7 @@ function nexxi_kids_handle_customer_manager_post() {
 			if ( username_exists( $login ) ) {
 				$login = $email . '_' . strtolower( wp_generate_password( 4, false, false ) );
 			}
-			$pass_to_use = '' !== trim( $password ) ? trim( $password ) : ( '' !== $phone ? preg_replace( '/\s+/', '', $phone ) : wp_generate_password( 10, false ) );
+			$pass_to_use = '' !== trim( $password ) ? trim( $password ) : wp_generate_password( 16, true, false );
 			$new_id      = wp_insert_user(
 				array(
 					'user_login'   => $login,
@@ -357,9 +357,6 @@ function nexxi_kids_handle_customer_manager_post() {
 		if ( '' !== $joined_date ) {
 			update_user_meta( $target_uid, 'nexxi_club_joined_date', $joined_date );
 		}
-		update_user_meta( $target_uid, 'nexxi_baby_name', $baby_name );
-		update_user_meta( $target_uid, 'nexxi_baby_birthday', $baby_birthday );
-		update_user_meta( $target_uid, 'nexxi_baby_gender', $baby_gender );
 		update_user_meta( $target_uid, 'nexxi_manual_spent_adjust', $spent_adjust );
 		update_user_meta( $target_uid, 'nexxi_customer_note', $cust_note );
 
@@ -419,7 +416,6 @@ add_action( 'admin_init', 'nexxi_kids_handle_customer_manager_post' );
 
 function nexxi_kids_customer_manager_admin_page() {
 	$search        = isset( $_GET['s_cust'] ) ? sanitize_text_field( wp_unslash( $_GET['s_cust'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	$filter_bmonth = isset( $_GET['f_bmonth'] ) ? absint( $_GET['f_bmonth'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$sort_by       = isset( $_GET['sort_by'] ) ? sanitize_key( wp_unslash( $_GET['sort_by'] ) ) : 'joined_desc'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$edit_uid      = isset( $_GET['edit_customer'] ) ? absint( $_GET['edit_customer'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$is_new_form   = isset( $_GET['new_customer'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -432,12 +428,10 @@ function nexxi_kids_customer_manager_admin_page() {
 		)
 	);
 
-	$cur_month = (int) wp_date( 'n' );
-	$rows      = array();
+	$rows              = array();
 	$kpi_total_members = 0;
 	$kpi_total_orders  = 0;
 	$kpi_total_spent   = 0.0;
-	$kpi_bday_month    = 0;
 
 	// 1 truy vấn SQL cho số đơn & chi tiêu của toàn bộ khách hàng trong danh sách.
 	nexxi_kids_prime_customer_order_stats( wp_list_pluck( $all_users, 'ID' ) );
@@ -459,35 +453,18 @@ function nexxi_kids_customer_manager_admin_page() {
 		$joined_custom = (string) get_user_meta( $uid, 'nexxi_club_joined_date', true );
 		$joined_raw    = $joined_custom ? $joined_custom : $u->user_registered;
 		$joined_ts     = $joined_raw ? strtotime( $joined_raw ) : time();
-
-		$baby_name  = (string) get_user_meta( $uid, 'nexxi_baby_name', true );
-		$baby_bday  = (string) get_user_meta( $uid, 'nexxi_baby_birthday', true );
-		$baby_gen   = (string) get_user_meta( $uid, 'nexxi_baby_gender', true );
-		$cust_note  = (string) get_user_meta( $uid, 'nexxi_customer_note', true );
-		$bday_month = 0;
-		if ( '' !== $baby_bday ) {
-			$bts = strtotime( $baby_bday );
-			if ( $bts ) {
-				$bday_month = (int) gmdate( 'n', $bts );
-			}
-		}
+		$cust_note     = (string) get_user_meta( $uid, 'nexxi_customer_note', true );
 
 		$kpi_total_members++;
 		$kpi_total_orders += (int) $stats['order_count'];
 		$kpi_total_spent  += (float) $stats['total_spent'];
-		if ( $bday_month === $cur_month ) {
-			$kpi_bday_month++;
-		}
 
 		// Apply filters
 		if ( '' !== $search ) {
-			$hay = strtolower( $full_name . ' ' . $u->user_email . ' ' . $phone . ' ' . $baby_name . ' ' . $city );
+			$hay = strtolower( $full_name . ' ' . $u->user_email . ' ' . $phone . ' ' . $city );
 			if ( false === strpos( $hay, strtolower( $search ) ) ) {
 				continue;
 			}
-		}
-		if ( $filter_bmonth > 0 && $bday_month !== $filter_bmonth ) {
-			continue;
 		}
 
 		$rows[] = array(
@@ -501,10 +478,6 @@ function nexxi_kids_customer_manager_admin_page() {
 			'total_spent' => (float) $stats['total_spent'],
 			'joined_ts'   => $joined_ts,
 			'joined_str'  => wp_date( 'd/m/Y', $joined_ts ),
-			'baby_name'   => $baby_name,
-			'baby_bday'   => $baby_bday,
-			'baby_gender' => $baby_gen,
-			'bday_month'  => $bday_month,
 			'note'        => $cust_note,
 		);
 	}
@@ -547,11 +520,6 @@ function nexxi_kids_customer_manager_admin_page() {
 				<strong style="color:#0b6b2f;"><?php echo esc_html( nexxi_kids_money( $kpi_total_spent ) ); ?></strong>
 				<span>Tổng giá trị đơn hàng đã mua</span>
 			</div>
-			<div class="nexxi-crm-kpi">
-				<small>🎂 Sinh nhật của bé tháng <?php echo (int) $cur_month; ?></small>
-				<strong style="color:#9d174d;"><?php echo (int) $kpi_bday_month; ?> bé</strong>
-				<span><a href="<?php echo esc_url( admin_url( 'admin.php?page=nexxi-customer-manager&f_bmonth=' . $cur_month ) ); ?>">Lọc danh sách bé sinh nhật tháng này &rarr;</a></span>
-			</div>
 		</div>
 
 		<?php
@@ -573,9 +541,6 @@ function nexxi_kids_customer_manager_admin_page() {
 			} elseif ( '' === $e_joined ) {
 				$e_joined = wp_date( 'Y-m-d' );
 			}
-			$e_bname  = $e_uid ? (string) get_user_meta( $e_uid, 'nexxi_baby_name', true ) : '';
-			$e_bbday  = $e_uid ? (string) get_user_meta( $e_uid, 'nexxi_baby_birthday', true ) : '';
-			$e_bgen   = $e_uid ? (string) get_user_meta( $e_uid, 'nexxi_baby_gender', true ) : '';
 			$e_spent  = $e_uid ? (float) get_user_meta( $e_uid, 'nexxi_manual_spent_adjust', true ) : 0.0;
 			$e_note   = $e_uid ? (string) get_user_meta( $e_uid, 'nexxi_customer_note', true ) : '';
 			?>
@@ -605,8 +570,8 @@ function nexxi_kids_customer_manager_admin_page() {
 							<input type="text" name="phone" class="nexxi-crm-input" value="<?php echo esc_attr( $e_phone ); ?>" placeholder="VD: 0942958091">
 						</div>
 						<div class="nexxi-form-field">
-							<label><?php echo $e_uid > 0 ? 'Đặt mật khẩu mới (Để trống nếu giữ nguyên)' : 'Mật khẩu (Để trống = tự lấy SĐT làm mật khẩu)'; ?></label>
-							<input type="text" name="password" class="nexxi-crm-input" value="" placeholder="<?php echo $e_uid > 0 ? 'Nhập nếu muốn đổi mật khẩu...' : 'Mặc định là Số điện thoại'; ?>">
+							<label><?php echo $e_uid > 0 ? 'Đặt mật khẩu mới (Để trống nếu giữ nguyên)' : 'Mật khẩu (Để trống = tự tạo mật khẩu ngẫu nhiên bảo mật)'; ?></label>
+							<input type="text" name="password" class="nexxi-crm-input" value="" placeholder="<?php echo $e_uid > 0 ? 'Nhập nếu muốn đổi mật khẩu...' : 'Để trống để hệ thống tạo mật khẩu mạnh ngẫu nhiên'; ?>">
 						</div>
 
 						<div class="nexxi-form-field">
@@ -618,23 +583,6 @@ function nexxi_kids_customer_manager_admin_page() {
 							<input type="number" name="manual_spent_adjust" min="0" step="any" class="nexxi-crm-input" value="<?php echo esc_attr( (int) $e_spent ); ?>" placeholder="0">
 						</div>
 
-						<div class="nexxi-form-field">
-							<label>👶 Tên của bé</label>
-							<input type="text" name="baby_name" class="nexxi-crm-input" value="<?php echo esc_attr( $e_bname ); ?>" placeholder="VD: Bé Bắp / Bé Sóc">
-						</div>
-						<div class="nexxi-form-field">
-							<label>🎂 Ngày sinh nhật của bé</label>
-							<input type="date" name="baby_birthday" class="nexxi-crm-input" value="<?php echo esc_attr( $e_bbday ); ?>">
-						</div>
-						<div class="nexxi-form-field">
-							<label>🎀 Giới tính của bé</label>
-							<select name="baby_gender" class="nexxi-crm-select">
-								<option value="" <?php selected( $e_bgen, '' ); ?>>-- Chọn giới tính --</option>
-								<option value="girl" <?php selected( $e_bgen, 'girl' ); ?>>👧 Bé gái</option>
-								<option value="boy" <?php selected( $e_bgen, 'boy' ); ?>>👦 Bé trai</option>
-								<option value="both" <?php selected( $e_bgen, 'both' ); ?>>👧👦 Có cả bé trai &amp; bé gái</option>
-							</select>
-						</div>
 						<div class="nexxi-form-field">
 							<label>🏠 Địa chỉ nhận hàng (Số nhà, Đường)</label>
 							<input type="text" name="address_1" class="nexxi-crm-input" value="<?php echo esc_attr( $e_addr1 ); ?>" placeholder="Số nhà, tên đường...">
@@ -648,8 +596,8 @@ function nexxi_kids_customer_manager_admin_page() {
 							<input type="text" name="city" class="nexxi-crm-input" value="<?php echo esc_attr( $e_city ); ?>" placeholder="Tỉnh / Thành phố">
 						</div>
 						<div class="nexxi-form-field" style="grid-column: span 2;">
-							<label>📝 Ghi chú chăm sóc khách hàng (Sở thích, chiều cao/cân nặng của bé...)</label>
-							<input type="text" name="customer_note" class="nexxi-crm-input" value="<?php echo esc_attr( $e_note ); ?>" placeholder="VD: Bé 18kg cao 105cm, mẹ thích tông pastel...">
+							<label>📝 Ghi chú chăm sóc khách hàng (Giao hàng, size sản phẩm ưu tiên...)</label>
+							<input type="text" name="customer_note" class="nexxi-crm-input" value="<?php echo esc_attr( $e_note ); ?>" placeholder="Ghi chú giao hàng hoặc size sản phẩm ưu tiên (VD: Size 6, giao giờ hành chính)...">
 						</div>
 					</div>
 
@@ -666,20 +614,14 @@ function nexxi_kids_customer_manager_admin_page() {
 			<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
 				<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex:1;">
 					<input type="hidden" name="page" value="nexxi-customer-manager">
-					<input type="search" name="s_cust" value="<?php echo esc_attr( $search ); ?>" class="nexxi-crm-input" style="min-width:260px;" placeholder="🔍 Tìm tên khách, SĐT, email, tên bé...">
-					<select name="f_bmonth" class="nexxi-crm-select">
-						<option value="0">-- Tháng sinh nhật của bé --</option>
-						<?php for ( $m = 1; $m <= 12; $m++ ) : ?>
-							<option value="<?php echo (int) $m; ?>" <?php selected( $filter_bmonth, $m ); ?>>🎂 Sinh nhật tháng <?php echo (int) $m; ?></option>
-						<?php endfor; ?>
-					</select>
+					<input type="search" name="s_cust" value="<?php echo esc_attr( $search ); ?>" class="nexxi-crm-input" style="min-width:260px;" placeholder="🔍 Tìm tên khách, SĐT, email, tỉnh/thành phố...">
 					<select name="sort_by" class="nexxi-crm-select">
 						<option value="joined_desc" <?php selected( $sort_by, 'joined_desc' ); ?>>Sắp xếp: Mới tham gia</option>
 						<option value="spent_desc" <?php selected( $sort_by, 'spent_desc' ); ?>>Sắp xếp: Chi tiêu cao nhất</option>
 						<option value="orders_desc" <?php selected( $sort_by, 'orders_desc' ); ?>>Sắp xếp: Nhiều đơn nhất</option>
 					</select>
 					<button type="submit" class="nexxi-crm-btn nexxi-crm-btn--navy">Lọc danh sách</button>
-					<?php if ( '' !== $search || $filter_bmonth > 0 ) : ?>
+					<?php if ( '' !== $search ) : ?>
 						<a href="<?php echo esc_url( admin_url( 'admin.php?page=nexxi-customer-manager' ) ); ?>" class="nexxi-crm-btn nexxi-crm-btn--ghost">Xóa lọc</a>
 					<?php endif; ?>
 				</form>
@@ -710,13 +652,12 @@ function nexxi_kids_customer_manager_admin_page() {
 								<th>Tổng đơn đã đặt</th>
 								<th>Tổng tiền chi tiêu</th>
 								<th>Tham gia NEXXI Club</th>
-								<th>Sinh nhật của bé</th>
 								<th style="text-align:right;">Thao tác</th>
 							</tr>
 						</thead>
 						<tbody>
 							<?php if ( empty( $rows ) ) : ?>
-								<tr><td colspan="7" style="text-align:center;padding:30px;color:#64748b;">Chưa có khách hàng nào khớp điều kiện lọc.</td></tr>
+								<tr><td colspan="6" style="text-align:center;padding:30px;color:#64748b;">Chưa có khách hàng nào khớp điều kiện lọc.</td></tr>
 							<?php else : ?>
 								<?php foreach ( $rows as $r ) : ?>
 									<tr>
@@ -755,26 +696,6 @@ function nexxi_kids_customer_manager_admin_page() {
 												echo esc_html( $days . ' ngày đồng hành' );
 												?>
 											</div>
-										</td>
-										<td>
-											<?php if ( '' !== $r['baby_name'] || '' !== $r['baby_bday'] ) : ?>
-												<div style="font-weight:700;color:#031444;">
-													<?php
-													$g_icon = 'girl' === $r['baby_gender'] ? '👧 ' : ( 'boy' === $r['baby_gender'] ? '👦 ' : '👶 ' );
-													echo esc_html( $g_icon . ( $r['baby_name'] ? $r['baby_name'] : 'Bé yêu' ) );
-													?>
-												</div>
-												<?php if ( '' !== $r['baby_bday'] ) : ?>
-													<div style="font-size:12px;color:#475569;">
-														🎂 <?php echo esc_html( wp_date( 'd/m/Y', strtotime( $r['baby_bday'] ) ) ); ?>
-													</div>
-													<?php if ( $r['bday_month'] === $cur_month ) : ?>
-														<span class="nexxi-crm-badge" style="background:#fce7f3;color:#9d174d;margin-top:2px;">🎉 Sinh nhật tháng này!</span>
-													<?php endif; ?>
-												<?php endif; ?>
-											<?php else : ?>
-												<span style="color:#94a3b8;font-size:12px;">Chưa cập nhật</span>
-											<?php endif; ?>
 										</td>
 										<td style="text-align:right;white-space:nowrap;">
 											<a href="<?php echo esc_url( admin_url( 'admin.php?page=nexxi-customer-manager&edit_customer=' . $r['uid'] ) ); ?>" class="nexxi-crm-btn nexxi-crm-btn--ghost" style="padding:5px 11px;font-size:12px;">✏️ Sửa</a>
@@ -1140,36 +1061,3 @@ function nexxi_kids_order_manager_admin_page() {
 	</div>
 	<?php
 }
-
-/* ==========================================================================
- * 6. CUSTOMER ACCOUNT DASHBOARD: BABY BIRTHDAY PROFILE SAVER
- * ========================================================================== */
-
-/**
- * Handle saving Baby Birthday & Baby Name from customer's My Account dashboard.
- */
-add_action(
-	'template_redirect',
-	static function () {
-		if ( ! is_user_logged_in() || empty( $_POST['nexxi_save_baby_profile'] ) ) {
-			return;
-		}
-		if ( ! isset( $_POST['nexxi_baby_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['nexxi_baby_nonce'] ) ), 'nexxi_save_baby' ) ) {
-			return;
-		}
-		$uid   = get_current_user_id();
-		$bname = isset( $_POST['baby_name'] ) ? sanitize_text_field( wp_unslash( $_POST['baby_name'] ) ) : '';
-		$bbday = isset( $_POST['baby_birthday'] ) ? sanitize_text_field( wp_unslash( $_POST['baby_birthday'] ) ) : '';
-		$bgen  = isset( $_POST['baby_gender'] ) ? sanitize_key( wp_unslash( $_POST['baby_gender'] ) ) : '';
-
-		update_user_meta( $uid, 'nexxi_baby_name', $bname );
-		update_user_meta( $uid, 'nexxi_baby_birthday', $bbday );
-		update_user_meta( $uid, 'nexxi_baby_gender', $bgen );
-
-		if ( function_exists( 'wc_add_notice' ) ) {
-			wc_add_notice( 'Đã cập nhật thông tin & ngày sinh nhật của bé thành công!', 'success' );
-		}
-		wp_safe_redirect( wc_get_page_permalink( 'myaccount' ) );
-		exit;
-	}
-);

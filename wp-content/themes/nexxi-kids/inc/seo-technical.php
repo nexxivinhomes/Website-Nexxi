@@ -378,6 +378,11 @@ function nexxi_seo_build_authoritative_llms_txt() {
 	$lines[] = '';
 	$lines[] = '> Thương hiệu thời trang trẻ em thiết kế nội địa Việt Nam mang cảm hứng Hàn Quốc tại ' . $home_url . ' (dải size tiêu chuẩn 1–16 từ 8–55kg, chủ lực 12–45kg và có dòng size đại tùy mẫu): đầm bé gái, chân váy, set phối, áo polo và đồ bộ bé trai chất vải mềm thoáng. Ưu đãi chính thức trên website: Giảm giá 40%, Freeship cho toàn bộ đơn hàng, Đổi trả trong vòng 15 ngày, Mua 2 sản phẩm giảm thêm 5%, Mua 3 sản phẩm giảm thêm 7%, Mua 4 sản phẩm giảm thêm 10%.';
 	$lines[] = '';
+	$lines[] = '- **Đơn vị chủ quản:** HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN';
+	$lines[] = '- **Mã số thuế (MST):** 079177011195';
+	$lines[] = '- **Địa chỉ trụ sở:** 40 Phan Chu Trinh, Phường Tân Sơn Nhì, Thành phố Hồ Chí Minh';
+	$lines[] = '- **Hotline/Zalo:** 0942 958 091 | **Email:** nexxivinhomes@gmail.com';
+	$lines[] = '';
 
 	// 1. Trang Chính & Chính Sách (8 trang sống).
 	$lines[] = '## Trang Chính & Chính Sách';
@@ -389,7 +394,7 @@ function nexxi_seo_build_authoritative_llms_txt() {
 		'doi-tra'            => array( 'Chính Sách Đổi Hàng 15 Ngày', 'Điều kiện, chi phí minh bạch và quy trình đổi size/đổi mẫu trong vòng 15 ngày.' ),
 		'van-chuyen'         => array( 'Chính Sách Vận Chuyển', 'Miễn phí vận chuyển (Freeship) cho toàn bộ đơn hàng trên toàn quốc, hỗ trợ đồng kiểm COD.' ),
 		'lien-he'            => array( 'Liên Hệ Với NEXXI', 'Hotline/Zalo tư vấn size 0942 958 091 (8h00–17h00 hằng ngày).' ),
-		'chinh-sach-bao-mat' => array( 'Chính Sách Bảo Mật', 'Cam kết bảo vệ dữ liệu khách hàng theo Nghị định 13/2023/NĐ-CP.' ),
+		'chinh-sach-bao-mat' => array( 'Chính Sách Bảo Mật Thông Tin & Quyền Riêng Tư', 'Cam kết bảo vệ dữ liệu cá nhân theo Luật số 91/2025/QH15 và Nghị định 356/2025/NĐ-CP.' ),
 		'dieu-khoan-su-dung' => array( 'Điều Khoản Sử Dụng', 'Quy định giao dịch trực tuyến minh bạch trên nexxi.vn.' ),
 	);
 	foreach ( $static_pages as $slug => $meta ) {
@@ -2246,8 +2251,8 @@ function nexxi_seo_static_page_meta( $slug ) {
 			'desc'  => 'Chính sách vận chuyển toàn quốc của NEXXI Kids: miễn phí giao hàng, đóng gói chỉn chu, hỗ trợ kiểm tra đơn hàng và giao nhanh tận nơi cho phụ huynh.',
 		),
 		'chinh-sach-bao-mat' => array(
-			'title' => 'Chính Sách Bảo Mật Thông Tin Khách Hàng | NEXXI Kids',
-			'desc'  => 'Chính sách bảo mật dữ liệu khách hàng tại NEXXI Kids: cam kết an toàn thông tin phụ huynh và đối tác 18+, tuyệt đối không thu thập dữ liệu trẻ em.',
+			'title' => 'Chính Sách Bảo Mật Thông Tin & Quyền Riêng Tư | NEXXI Kids',
+			'desc'  => 'Chính sách bảo mật thông tin và bảo vệ dữ liệu cá nhân tại NEXXI Kids theo Luật số 91/2025/QH15 và Nghị định 356/2025/NĐ-CP, minh bạch quyền chủ thể dữ liệu.',
 		),
 		'dieu-khoan-su-dung' => array(
 			'title' => 'Điều Khoản Sử Dụng & Mua Hàng Trực Tuyến | NEXXI Kids',

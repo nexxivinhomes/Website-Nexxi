@@ -1,7 +1,8 @@
 <?php
 /**
  * Content pages the theme links to (header, footer, account, Studio):
- * Giới thiệu, Liên hệ, Đổi trả, Vận chuyển, Yêu thích.
+ * Giới thiệu, Liên hệ, Đổi trả, Vận chuyển, Chính sách bảo mật & quyền riêng tư,
+ * Điều khoản sử dụng, Yêu thích.
  *
  * Runs once per version in wp-admin and ONLY creates pages whose slug does
  * not exist yet (any status, including drafts and trash). Existing pages are
@@ -9,124 +10,350 @@
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-const NEXXI_KIDS_PAGES_VERSION = '3';
+const NEXXI_KIDS_PAGES_VERSION = '4';
 
 function nexxi_kids_default_pages() {
 	return array(
 		'gioi-thieu' => array(
-			'title'   => 'NEXXI – Phong cách khác, giá trị khác',
-			'content' => '<p><strong>Một bộ trang phục đẹp để bé tự tin. Một lựa chọn chu đáo để ba mẹ an tâm.</strong></p>
-<p>NEXXI là thương hiệu thời trang trẻ em nội địa Việt Nam, mang cảm hứng Hàn Quốc vào những thiết kế dành cho bé trai và bé gái. Chúng tôi hướng đến sự hài hòa giữa vẻ ngoài đáng yêu, tính ứng dụng và mức giá phù hợp với gia đình Việt.</p>
-<p>Với NEXXI, trang phục cần đẹp khi nhìn và thoải mái khi mặc, để bé tự nhiên vui chơi, khám phá và thể hiện nét riêng mỗi ngày.</p>
-<h2>Câu chuyện của NEXXI</h2>
-<p>Trẻ em có cách cảm nhận thế giới rất riêng. Một ngày đi học, một buổi dạo phố hay một chuyến đi cùng gia đình đều có thể trở thành kỷ niệm đáng nhớ. NEXXI mong muốn đồng hành trong những khoảnh khắc ấy bằng các thiết kế dễ mặc, dễ phối và gần gũi với cuộc sống của bé.</p>
-<p>Mang tinh thần “Phong cách khác, giá trị khác”, chúng tôi xây dựng dấu ấn từ sự chỉn chu trong từng lựa chọn: chất liệu mềm mại, phom dáng gọn gàng, chi tiết vừa đủ và phong cách Hàn Quốc đáng yêu, năng động.</p>
-<p>Giá trị của một bộ trang phục còn nằm ở cảm giác bé muốn mặc thêm lần nữa, sự thuận tiện khi ba mẹ phối đồ và niềm vui khi tìm được món đồ phù hợp với con.</p>
-<h2>Những điều NEXXI chú trọng</h2>
-<h3>Thoải mái trong từng chuyển động</h3>
-<p>NEXXI chú trọng lựa chọn chất liệu mềm mại và thiết kế dễ mặc, hướng đến sự dễ chịu trong sinh hoạt hằng ngày. Mỗi bộ trang phục cần tạo không gian để bé vận động và vui chơi tự nhiên.</p>
-<h3>Phong cách có nét riêng</h3>
-<p>Lấy cảm hứng từ thời trang Hàn Quốc, NEXXI kết hợp phom dáng tối giản với những điểm nhấn đáng yêu, năng động. Các thiết kế hướng đến vẻ ngoài chỉn chu nhưng vẫn giữ được sự hồn nhiên đúng lứa tuổi.</p>
-<h3>Đa dạng để ba mẹ dễ lựa chọn</h3>
-<p>Từ quần áo, đầm váy đến áo khoác và chân váy, NEXXI mang đến nhiều lựa chọn cho bé trai và bé gái. Dải sản phẩm có kích cỡ dành cho bé từ 12–45 kg, giúp ba mẹ tìm trang phục theo từng giai đoạn phát triển và nhu cầu sử dụng.</p>
-<h3>Giá trị phù hợp với gia đình Việt</h3>
-<p>Chúng tôi hướng đến mức giá phải chăng, đi cùng sự chăm chút về thiết kế và chất lượng, để ba mẹ có thêm lựa chọn khi xây dựng tủ đồ cho con.</p>
-<h2>Đồng hành cùng khách hàng và đối tác</h2>
-<p>NEXXI cung cấp sản phẩm bán lẻ và bán sỉ trên toàn quốc.</p>
-<p>Với khách hàng, chúng tôi chú trọng sự rõ ràng trong thông tin sản phẩm và hỗ trợ lựa chọn trang phục phù hợp. Với đối tác, NEXXI đề cao uy tín, trách nhiệm và sự tin cậy trong quá trình hợp tác.</p>
-<p>Chúng tôi tin rằng mối quan hệ lâu dài được xây dựng từ sự chỉn chu trong sản phẩm và cách phục vụ mỗi ngày.</p>
-<h2>Cùng NEXXI chọn phong cách cho bé</h2>
-<p>Dù là trang phục đi học, đi chơi hay dành cho những dịp đặc biệt, NEXXI mong được cùng ba mẹ chọn những bộ đồ giúp bé thoải mái và tự tin thể hiện nét riêng.</p>
-<blockquote>NEXXI – Phong cách khác, giá trị khác.</blockquote>',
+			'title'   => 'Giới Thiệu NEXXI Kids',
+			'content' => '<h2>Câu chuyện bắt đầu từ chiếc áo đầu tiên của con</h2>
+<p><strong>Giới thiệu NEXXI Kids</strong> bắt đầu từ mong muốn rất giản dị của những người làm cha mẹ: tìm được bộ quần áo vừa xinh xắn, vừa êm dịu cho làn da non nớt của bé. Là thương hiệu thời trang trẻ em nội địa Việt Nam mang cảm hứng Hàn Quốc, chúng tôi tuyển chọn kỹ các dòng vải cotton co giãn 4 chiều, kate mềm nhẹ, đũi linen thoáng mát và thử nghiệm giặt thực tế trước khi đưa vào sản xuất.</p>
+
+<h2>Điều NEXXI Kids luôn giữ gìn</h2>
+<ul>
+<li><strong>An toàn và êm dịu:</strong> Bề mặt vải mềm mịn, thoáng khí, nhuộm màu bền đẹp và thân thiện khi bé mặc hằng ngày.</li>
+<li><strong>Vừa vặn từng giai đoạn:</strong> Dải mã size từ 1 đến 16 được xây dựng theo phom dáng thực tế của trẻ em Việt Nam để ba mẹ dễ dàng chọn đồ cho bé đi học, đi chơi hay dự tiệc.</li>
+<li><strong>Tận tâm sau bán hàng:</strong> Hỗ trợ <a href="/doi-tra/">đổi trả trong vòng 15 ngày</a> cùng chính sách <a href="/van-chuyen/">Freeship cho toàn bộ đơn hàng</a> trên phạm vi toàn quốc Việt Nam.</li>
+</ul>
+
+<h2>6 ưu đãi mua sắm chính thức tại website nexxi.vn</h2>
+<p>Khi đặt mua trực tiếp trên website <strong>https://nexxi.vn</strong>, Quý phụ huynh và Đối tác được áp dụng đồng bộ 6 ưu đãi chính thức:</p>
+<ul>
+<li><strong>Giảm giá lên đến 40%</strong> theo chương trình niêm yết trên từng sản phẩm.</li>
+<li><strong>Freeship cho toàn bộ đơn hàng</strong> giao nhận nội địa Việt Nam.</li>
+<li><strong>Đổi trả trong vòng 15 ngày</strong> kể từ ngày nhận hàng.</li>
+<li><strong>Mua 2 sản phẩm giảm thêm 5%.</strong></li>
+<li><strong>Mua 3 sản phẩm giảm thêm 7%.</strong></li>
+<li><strong>Mua 4 sản phẩm giảm thêm 10%.</strong></li>
+</ul>
+<p>Mời ba mẹ khám phá các bộ sưu tập đang mở bán tại <a href="/cua-hang/">cửa hàng NEXXI Kids</a>.</p>
+
+<h2>Thông tin đơn vị chủ quản &amp; cam kết minh bạch pháp lý</h2>
+<ul>
+<li><strong>Đơn vị sở hữu và vận hành:</strong> HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN</li>
+<li><strong>Loại hình pháp lý:</strong> Hộ kinh doanh</li>
+<li><strong>Mã số thuế (MST):</strong> 079177011195</li>
+<li><strong>Địa chỉ trụ sở chính:</strong> 40 Phan Chu Trinh, Phường Tân Sơn Nhì, Thành phố Hồ Chí Minh</li>
+<li><strong>Phạm vi hoạt động:</strong> Bán hàng và giao nhận nội địa trong lãnh thổ Việt Nam</li>
+<li><strong>Hotline / Zalo:</strong> 0942 958 091 (8h00 – 17h00 hằng ngày) | <strong>Email:</strong> nexxivinhomes@gmail.com</li>
+<li><strong>Chứng nhận thông báo Bộ Công Thương:</strong> <a href="https://online.gov.vn/nen-tang/7e10ce7d-19e7-47bc-a785-5cf68d3a1247" target="_blank" rel="noopener noreferrer">Tra cứu hồ sơ website thương mại điện tử trên online.gov.vn</a></li>
+</ul>
+<p>Mọi hoạt động giao dịch và bảo vệ thông tin khách hàng trên website tuân thủ đầy đủ <a href="/dieu-khoan-su-dung/">Điều khoản sử dụng &amp; mua hàng</a> và <a href="/chinh-sach-bao-mat/">Chính sách bảo mật thông tin &amp; quyền riêng tư</a> theo pháp luật Việt Nam hiện hành.</p>
+<blockquote><p>&ldquo;Mỗi đường may là một lời hứa nâng niu nụ cười của bé.&rdquo;</p></blockquote>',
 		),
 		'lien-he' => array(
 			'title'   => 'Liên Hệ Với NEXXI',
-			'content' => '<h2>Câu hỏi thường gặp</h2>
-<h3>Bao lâu thì mẹ nhận được hàng?</h3><p>Nội thành TP.HCM: 1–2 ngày làm việc, các tỉnh thành khác: 3–5 ngày làm việc.</p>
-<h3>Bé mặc không vừa thì làm sao?</h3><p>Ba mẹ được hỗ trợ đổi size hoặc đổi mẫu trong vòng 15 ngày kể từ khi nhận hàng, sản phẩm còn nguyên tem mác.</p>
-<h3>NEXXI có kiểm hàng trước khi thanh toán không?</h3><p>Có, ba mẹ được mở kiện hàng kiểm tra sản phẩm trước khi thanh toán cho shipper.</p>',
+			'content' => '<p>Quý phụ huynh và Đối tác cần <strong>liên hệ NEXXI Kids</strong> để tư vấn chọn mã size trang phục phù hợp, kiểm tra tình trạng đơn hàng, yêu cầu đổi trả trong vòng 15 ngày hoặc giải đáp quyền về dữ liệu cá nhân vui lòng liên hệ trực tiếp theo thông tin chính thức bên dưới.</p>
+
+<h2>Thông tin đơn vị chủ quản &amp; kênh hỗ trợ chính thức</h2>
+<ul>
+<li><strong>Đơn vị vận hành:</strong> HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN</li>
+<li><strong>Mã số thuế (MST):</strong> 079177011195</li>
+<li><strong>Địa chỉ trụ sở:</strong> 40 Phan Chu Trinh, Phường Tân Sơn Nhì, Thành phố Hồ Chí Minh</li>
+<li><strong>Phạm vi phục vụ:</strong> Bán hàng và giao nhận nội địa trong lãnh thổ Việt Nam</li>
+<li><strong>Hotline / Zalo hỗ trợ:</strong> <strong>0942 958 091</strong> (8h00 – 17h00 hằng ngày)</li>
+<li><strong>Email chăm sóc khách hàng &amp; dữ liệu cá nhân:</strong> <strong>nexxivinhomes@gmail.com</strong></li>
+<li><strong>Chứng nhận thông báo Bộ Công Thương:</strong> <a href="https://online.gov.vn/nen-tang/7e10ce7d-19e7-47bc-a785-5cf68d3a1247" target="_blank" rel="noopener noreferrer">Tra cứu trên Cổng thông tin điện tử Bộ Công Thương (online.gov.vn)</a></li>
+</ul>
+<p><strong>Lưu ý về bảo vệ thông tin khi gửi liên hệ:</strong> Thông tin Quý khách cung cấp qua biểu mẫu liên hệ, Hotline/Zalo hoặc Email chỉ được sử dụng để phản hồi yêu cầu tư vấn mã size trang phục và hỗ trợ đơn hàng; Quý khách không cần cung cấp thông tin định danh cá nhân của trẻ em. Mọi dữ liệu cá nhân được bảo vệ theo <a href="/chinh-sach-bao-mat/">Chính sách bảo mật thông tin &amp; quyền riêng tư</a> tuân thủ Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15.</p>
+
+<h2>Câu hỏi thường gặp</h2>
+<h3>Bao lâu thì tôi nhận được hàng?</h3>
+<p>Đơn hàng nội địa giao dự kiến từ 1–2 ngày làm việc tại nội thành TP.HCM và 3–5 ngày làm việc tại các tỉnh thành khác trên toàn quốc. Website áp dụng <strong>Freeship cho toàn bộ đơn hàng</strong> (xem thêm <a href="/van-chuyen/">Chính sách vận chuyển</a>).</p>
+<h3>Trang phục mặc chưa vừa mã size thì làm sao?</h3>
+<p>Quý khách được hỗ trợ đổi mã size hoặc đổi mẫu trong vòng 15 ngày kể từ khi nhận hàng với sản phẩm còn nguyên tem mác, chưa qua giặt tẩy (xem chi tiết tại <a href="/doi-tra/">Chính sách đổi trả 15 ngày</a>).</p>
+<h3>NEXXI có hỗ trợ kiểm hàng trước khi thanh toán không?</h3>
+<p>Có, Quý khách được mở kiện hàng đồng kiểm đúng mẫu mã, đúng mã size và đủ số lượng trước khi thanh toán cho nhân viên giao hàng (COD).</p>
+<h3>Website nexxi.vn hiện áp dụng những ưu đãi chính thức nào?</h3>
+<p>Đơn hàng đặt mua trực tiếp tại <a href="/cua-hang/">cửa hàng NEXXI Kids</a> được áp dụng đồng bộ 6 ưu đãi chính thức: <strong>Giảm giá lên đến 40%</strong>, <strong>Freeship cho toàn bộ đơn hàng</strong>, <strong>Đổi trả trong vòng 15 ngày</strong>, <strong>Mua 2 sản phẩm giảm thêm 5%</strong>, <strong>Mua 3 sản phẩm giảm thêm 7%</strong> và <strong>Mua 4 sản phẩm giảm thêm 10%</strong>.</p>',
 		),
 		'doi-tra' => array(
-			'title'   => 'Chính Sách Đổi Hàng 15 Ngày',
-			'content' => '<h2>Hỗ trợ đổi size, đổi mẫu trong vòng 15 ngày</h2>
-<p>Kể từ ngày nhận hàng, ba mẹ có 15 ngày để đổi size hoặc đổi sang mẫu khác. NEXXI hỗ trợ đổi trả linh hoạt trong vòng 15 ngày hoặc hoàn tiền theo quy định nếu sản phẩm có lỗi sản xuất hay chưa giống mô tả.</p>
-<h3>Điều kiện đổi hàng</h3><ul><li>Sản phẩm còn nguyên tem mác, chưa qua giặt tẩy.</li><li>Không có mùi lạ, vết bẩn hoặc hư hỏng do sử dụng.</li><li>Kèm hóa đơn hoặc mã đơn hàng.</li></ul>
-<h3>Quy trình</h3><ol><li>Liên hệ hotline/Zalo 0942 958 091 hoặc gửi lời nhắn tại trang Liên hệ.</li><li>Đóng gói sản phẩm cần đổi theo hướng dẫn của tư vấn viên NEXXI.</li><li>Nhận sản phẩm đổi mới (Nội thành TP.HCM: 1–2 ngày làm việc, các tỉnh thành khác: 3–5 ngày làm việc).</li></ol>',
+			'title'   => 'Chính Sách Đổi Trả 15 Ngày',
+			'content' => '<p><strong>Chính sách đổi trả 15 ngày</strong> tại NEXXI Kids (do <strong>HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN</strong> vận hành tại Việt Nam) giúp ba mẹ an tâm khi đặt mua trang phục trẻ em trực tuyến. Kể từ ngày nhận hàng, Quý khách có trọn 15 ngày để đổi mã size hoặc đổi sang mẫu khác phù hợp.</p>
+<p>Nếu sản phẩm nhận được phát sinh lỗi từ nhà sản xuất hoặc giao chưa đúng mẫu, đúng cỡ như mô tả, NEXXI hỗ trợ đổi sản phẩm mới hoặc hoàn tiền đầy đủ giá trị sản phẩm.</p>
+
+<h2>1. Điều kiện áp dụng đổi trả trong vòng 15 ngày</h2>
+<p>Để quá trình hỗ trợ diễn ra thuận tiện, sản phẩm gửi đổi cần đáp ứng các tiêu chí đơn giản sau:</p>
+<ul>
+<li><strong>Thời hạn áp dụng:</strong> Yêu cầu đổi trả được tiếp nhận trong vòng 15 ngày kể từ ngày đơn hàng giao thành công trong phạm vi nội địa Việt Nam.</li>
+<li><strong>Tình trạng sản phẩm:</strong> Trang phục còn nguyên nhãn mác, chưa qua giặt ủi, chưa chỉnh sửa và không có mùi lạ hay vết bẩn.</li>
+<li><strong>Thông tin xác nhận:</strong> Ba mẹ cung cấp số điện thoại đặt hàng, mã đơn hàng hoặc hình ảnh thực tế của sản phẩm khi phát sinh lỗi sản xuất.</li>
+</ul>
+
+<h2>2. Quy định chi phí vận chuyển và bảo toàn 6 ưu đãi chính thức</h2>
+<p>Mọi chi phí phát sinh trong <strong>chính sách đổi trả 15 ngày</strong> được NEXXI phân định minh bạch theo từng trường hợp:</p>
+<ul>
+<li><strong>Lỗi sản xuất hoặc giao nhầm đơn:</strong> Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan chi trả toàn bộ phí vận chuyển hai chiều khi đổi mới hoặc hoàn tiền đầy đủ giá trị hàng hóa.</li>
+<li><strong>Đổi size hoặc đổi mẫu theo nhu cầu:</strong> Ba mẹ dễ dàng đổi sang mã size khác trong bảng quy đổi kích cỡ của NEXXI. Tư vấn viên sẽ thông báo rõ mức phí gửi hàng trước khi xác nhận.</li>
+<li><strong>Bảo toàn 6 ưu đãi chính thức trên website https://nexxi.vn:</strong> Đơn hàng trực tuyến áp dụng đồng bộ <strong>Giảm giá lên đến 40%</strong>, <strong>Freeship cho toàn bộ đơn hàng</strong>, <strong>Đổi trả trong vòng 15 ngày</strong>, <strong>Mua 2 sản phẩm giảm thêm 5%</strong>, <strong>Mua 3 sản phẩm giảm thêm 7%</strong> và <strong>Mua 4 sản phẩm giảm thêm 10%</strong>. Quyền lợi mức giảm theo số lượng vẫn được giữ nguyên khi đổi mã size trên cùng đơn hàng.</li>
+</ul>
+
+<h2>3. Quy trình đổi trả 4 bước đơn giản &amp; địa chỉ tiếp nhận</h2>
+<ol>
+<li><strong>Liên hệ hỗ trợ:</strong> Nhắn tin qua Hotline/Zalo <strong>0942 958 091</strong> (8h00 – 17h00), Email <strong>nexxivinhomes@gmail.com</strong> hoặc gửi yêu cầu tại trang <a href="/lien-he/">Liên hệ NEXXI Kids</a>.</li>
+<li><strong>Xác nhận sản phẩm đổi:</strong> Tư vấn viên kiểm tra tồn kho mã size mới phù hợp và hướng dẫn gửi hàng về địa chỉ tiếp nhận đổi trả chính thức của <strong>HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN</strong> (MST: <strong>079177011195</strong>) tại: <strong>40 Phan Chu Trinh, Phường Tân Sơn Nhì, Thành phố Hồ Chí Minh</strong>.</li>
+<li><strong>Đóng gói gọn gàng:</strong> Ba mẹ đóng gói sản phẩm còn nguyên tem mác theo hướng dẫn của bộ phận chăm sóc khách hàng.</li>
+<li><strong>Nhận hàng mới hoặc hoàn tiền:</strong> Thời gian giao hàng đổi mới dự kiến từ 1–2 ngày làm việc tại nội thành TP.HCM và 3–5 ngày làm việc tại các tỉnh thành khác trên toàn quốc (xem thêm <a href="/van-chuyen/">Chính sách vận chuyển</a>).</li>
+</ol>
+
+<h2>4. Quy định hoàn tiền &amp; bảo vệ thông tin tài khoản ngân hàng</h2>
+<p>Trường hợp hoàn tiền do lỗi sản xuất hoặc hết mã size thay thế, bộ phận kế toán sẽ xử lý chuyển khoản ngân hàng minh bạch sau khi kho kiểm nhận hàng hoàn.</p>
+<p><strong>Lưu ý bảo vệ dữ liệu cá nhân nhạy cảm:</strong> Thông tin tài khoản ngân hàng (số tài khoản, tên chủ tài khoản, tên ngân hàng) mà Quý khách cung cấp để nhận hoàn tiền thuộc nhóm <strong>dữ liệu cá nhân nhạy cảm theo Điều 4 Khoản 10 Nghị định số 356/2025/NĐ-CP</strong>. Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan chỉ sử dụng thông tin này cho mục đích đối soát, chuyển khoản hoàn tiền theo đúng yêu cầu của Quý khách, bảo mật nghiêm ngặt theo <a href="/chinh-sach-bao-mat/">Chính sách bảo mật thông tin &amp; quyền riêng tư</a> và xóa khỏi hồ sơ chăm sóc khách hàng trong vòng 30 ngày sau khi hoàn tất giao dịch hoàn tiền (chứng từ giao dịch ngân hàng được lưu trữ riêng theo thời hạn quy định của pháp luật kế toán, thuế).</p>
+<p>Mời ba mẹ tham khảo thêm tại <a href="/cua-hang/">cửa hàng NEXXI Kids</a> hoặc <a href="/dieu-khoan-su-dung/">Điều khoản sử dụng &amp; mua hàng</a>.</p>',
 		),
 		'van-chuyen' => array(
 			'title'   => 'Chính Sách Vận Chuyển',
-			'content' => '<h2>Phí giao hàng</h2>
-<p><strong>NEXXI miễn phí ship toàn quốc</strong> cho các đơn hàng đặt mua tại website.</p>
-<h2>Thời gian giao hàng</h2><ul><li>Nội thành TP.HCM: 1–2 ngày làm việc.</li><li>Các tỉnh thành khác: 3–5 ngày làm việc.</li></ul>
-<h2>Đóng gói</h2><p>Mỗi đơn hàng đều được NEXXI kiểm tra kỹ lưỡng và đóng gói chỉn chu trước khi giao đến tay ba mẹ và bé yêu.</p>',
+			'content' => '<p><strong>Chính sách vận chuyển</strong> của NEXXI Kids áp dụng cho toàn bộ đơn hàng bán lẻ và bán sỉ giao nhận <strong>nội địa trong lãnh thổ Việt Nam</strong> đặt mua trực tiếp trên website <strong>https://nexxi.vn</strong> (không áp dụng giao hàng xuyên biên giới). Mọi kiện hàng đều được kiểm tra kỹ đường may, đúng mẫu, đúng mã size và đóng gói chỉn chu trước khi bàn giao cho đối tác vận chuyển.</p>
+
+<h2>1. Phí giao hàng và 6 ưu đãi mua sắm chính thức</h2>
+<p>Khách hàng đặt mua trang phục trên website <strong>https://nexxi.vn</strong> không phát sinh cước phí vận chuyển ở bất kỳ giá trị đơn hàng nội địa nào. NEXXI áp dụng đồng bộ 6 chương trình ưu đãi chính thức trên toàn hệ thống:</p>
+<ul>
+<li><strong>Freeship cho toàn bộ đơn hàng:</strong> Miễn phí vận chuyển toàn quốc trong phạm vi Việt Nam cho mọi đơn đặt mua trực tiếp trên website.</li>
+<li><strong>Giảm giá lên đến 40%:</strong> Mức giá ưu đãi hiển thị minh bạch trên từng sản phẩm đang mở bán.</li>
+<li><strong>Ưu đãi mua nhiều giảm thêm:</strong> Mua 2 sản phẩm giảm thêm 5%, Mua 3 sản phẩm giảm thêm 7%, Mua 4 sản phẩm giảm thêm 10%.</li>
+<li><strong>Hỗ trợ sau bán hàng:</strong> Áp dụng <a href="/doi-tra/">Chính sách đổi trả trong vòng 15 ngày</a> linh hoạt trên toàn quốc.</li>
+</ul>
+
+<h2>2. Thời gian giao hàng dự kiến nội địa Việt Nam</h2>
+<p>Thời gian nhận hàng được tính theo ngày làm việc sau khi đơn hàng được xác nhận thành công:</p>
+<ul>
+<li><strong>Nội thành Thành phố Hồ Chí Minh:</strong> Thời gian giao dự kiến từ 1 đến 2 ngày làm việc.</li>
+<li><strong>Các tỉnh thành khác trên toàn quốc Việt Nam:</strong> Thời gian giao dự kiến từ 3 đến 5 ngày làm việc.</li>
+<li><strong>Khu vực tuyến huyện, hải đảo hoặc dịp cao điểm:</strong> Thời gian vận chuyển có thể chênh lệch nhẹ tùy lịch phân tuyến của đơn vị vận chuyển địa phương và điều kiện thời tiết.</li>
+</ul>
+
+<h2>3. Quyền đồng kiểm khi nhận hàng và xử lý sự cố</h2>
+<ul>
+<li><strong>Đồng kiểm COD minh bạch:</strong> Quý khách có quyền mở kiện hàng kiểm tra đúng mẫu mã, màu sắc, kích cỡ và số lượng sản phẩm trước khi thanh toán cho nhân viên giao hàng.</li>
+<li><strong>Hỗ trợ khi kiện hàng phát sinh sự cố:</strong> Nếu bao bì bên ngoài bị rách, ướt hoặc thiếu sản phẩm bên trong, Quý khách vui lòng giữ nguyên hiện trạng kiện hàng và liên hệ ngay Hotline/Zalo <strong>0942 958 091</strong> (8h00 – 17h00) hoặc Email <strong>nexxivinhomes@gmail.com</strong>.</li>
+<li><strong>Phối hợp xử lý kịp thời:</strong> Bộ phận chăm sóc khách hàng tại trang <a href="/lien-he/">Liên hệ NEXXI Kids</a> sẽ đối chiếu đơn hàng và phối hợp xử lý bổ sung hoặc đổi mới trong thời gian sớm.</li>
+</ul>
+
+<h2>4. Đơn vị vận hành &amp; bảo mật thông tin giao nhận</h2>
+<p>Hoạt động bán hàng và điều phối vận chuyển trên <strong>https://nexxi.vn</strong> do <strong>HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN</strong> (MST: <strong>079177011195</strong>; Địa chỉ: <strong>40 Phan Chu Trinh, Phường Tân Sơn Nhì, Thành phố Hồ Chí Minh</strong>) trực tiếp vận hành. Thông tin người nhận (họ tên, số điện thoại, địa chỉ giao hàng) chỉ được chia sẻ trong phạm vi cần thiết cho đối tác vận chuyển nội địa Việt Nam để hoàn tất việc giao kiện hàng theo đúng quy định tại <a href="/chinh-sach-bao-mat/">Chính sách bảo mật thông tin &amp; quyền riêng tư</a>.</p>
+<p>Mời ba mẹ tiếp tục khám phá các thiết kế mới tại <a href="/cua-hang/">cửa hàng NEXXI Kids</a>.</p>',
 		),
 		'chinh-sach-bao-mat' => array(
-			'title'   => 'Chính Sách Bảo Mật Thông Tin & Dữ Liệu Khách Hàng',
-			'content' => '<p><strong>Cập nhật hiệu lực:</strong> Tháng 11/2026 — Áp dụng cho toàn bộ hoạt động thương mại điện tử trên website <strong>https://nexxi.vn</strong> (Thương hiệu <strong>NEXXI – Nexxi Kids Fashion</strong>).</p>
+			'title'   => 'Chính Sách Bảo Mật Thông Tin & Quyền Riêng Tư (Bảo Vệ Dữ Liệu Cá Nhân)',
+			'content' => '<p><strong>Phiên bản 2.0 — Hiệu lực từ ngày 24/12/2026.</strong> Chính sách này áp dụng cho toàn bộ hoạt động thương mại điện tử nội địa Việt Nam trên website <strong>https://nexxi.vn</strong> (Thương hiệu <strong>NEXXI – Nexxi Kids Fashion</strong>), do <strong>HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN</strong> sở hữu và vận hành.</p>
 
-<h2>1. Phạm vi áp dụng &amp; Đối tượng khách hàng (Từ đủ 18 tuổi trở lên)</h2>
-<p>Website thương mại điện tử <strong>https://nexxi.vn</strong> chuyên kinh doanh <strong>bán lẻ và bán sỉ các sản phẩm trang phục, quần áo may mặc</strong>. Mọi hoạt động giao dịch, đăng ký tài khoản, nhận bản tin và đặt mua hàng hóa trên website <strong>chỉ dành riêng cho khách hàng là người trưởng thành từ đủ 18 tuổi trở lên</strong> có đầy đủ năng lực hành vi dân sự (bao gồm phụ huynh, người giám hộ hợp pháp mua sắm cho gia đình, người mua quà tặng và đối tác đại lý sỉ).</p>
-
-<h2>2. Cam kết bảo vệ trẻ em &amp; Không thu thập dữ liệu trẻ em dưới 13 tuổi</h2>
-<p>Tuân thủ nghiêm ngặt quy định pháp luật Việt Nam về bảo vệ dữ liệu cá nhân (Nghị định 13/2023/NĐ-CP) và các tiêu chuẩn quốc tế về bảo vệ quyền riêng tư trực tuyến của trẻ em (bao gồm Điều khoản Công cụ Kinh doanh của Meta &amp; nguyên tắc COPPA):</p>
+<h2>1. Thông tin đơn vị kiểm soát dữ liệu, căn cứ pháp lý &amp; phạm vi áp dụng</h2>
+<p><strong>Đơn vị sở hữu website, Bên kiểm soát và xử lý dữ liệu cá nhân:</strong></p>
 <ul>
-<li>Website <strong>https://nexxi.vn KHÔNG hướng tới đối tượng trẻ em tự truy cập hoặc tự thực hiện giao dịch</strong>, không cung cấp trò chơi hay nội dung giải trí dành cho trẻ em.</li>
-<li>NEXXI <strong>tuyệt đối không thu thập, không lưu trữ và không chia sẻ dữ liệu định danh cá nhân (PII) của trẻ em dưới 13 tuổi</strong> cho bất kỳ bên thứ ba hay nền tảng quảng cáo nào.</li>
-<li>Công cụ bảng quy đổi kích cỡ trang phục (cân nặng/chiều cao tham khảo) trên website hoạt động hoàn toàn cục bộ trên trình duyệt của phụ huynh để tra cứu size quần áo, <strong>không lưu trữ trên máy chủ và không gửi đi bất kỳ dữ liệu nào</strong>.</li>
-<li>Nếu phát hiện bất kỳ thông tin cá nhân nào do người dưới 18 tuổi/trẻ em dưới 13 tuổi tự ý gửi lên khi chưa có sự đồng ý của cha mẹ hoặc người giám hộ hợp pháp, NEXXI sẽ xóa bỏ ngay lập tức khỏi hệ thống.</li>
+<li><strong>Tên đầy đủ:</strong> HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN</li>
+<li><strong>Loại hình pháp lý:</strong> Hộ kinh doanh</li>
+<li><strong>Mã số thuế (MST):</strong> 079177011195</li>
+<li><strong>Địa chỉ trụ sở chính:</strong> 40 Phan Chu Trinh, Phường Tân Sơn Nhì, Thành phố Hồ Chí Minh</li>
+<li><strong>Phạm vi kinh doanh:</strong> Chỉ bán hàng và giao nhận nội địa trong lãnh thổ Việt Nam, không bán hàng xuyên biên giới.</li>
+<li><strong>Thông báo website thương mại điện tử với Bộ Công Thương:</strong> <a href="https://online.gov.vn/nen-tang/7e10ce7d-19e7-47bc-a785-5cf68d3a1247" target="_blank" rel="noopener noreferrer">Hồ sơ công bố chính thức trên Cổng thông tin quản lý hoạt động thương mại điện tử (online.gov.vn)</a></li>
+<li><strong>Kênh tiếp nhận liên hệ &amp; yêu cầu về dữ liệu cá nhân:</strong> Hotline/Zalo <strong>0942 958 091</strong> (8h00 – 17h00 hằng ngày) | Email: <strong>nexxivinhomes@gmail.com</strong></li>
+</ul>
+<p><strong>Căn cứ pháp lý áp dụng:</strong> Chính sách bảo mật thông tin và quyền riêng tư này được xây dựng tuân thủ <strong>Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15</strong>, <strong>Nghị định số 356/2025/NĐ-CP</strong> quy định chi tiết một số điều của Luật Bảo vệ dữ liệu cá nhân, <strong>Luật Bảo vệ quyền lợi người tiêu dùng số 19/2023/QH15</strong>, <strong>Luật Thương mại điện tử số 122/2025/QH15</strong>, <strong>Nghị định số 52/2013/NĐ-CP</strong> (sửa đổi, bổ sung tại Nghị định số 85/2021/NĐ-CP), <strong>Luật An ninh mạng số 116/2025/QH15</strong>, <strong>Luật Dữ liệu số 60/2024/QH15</strong> và <strong>Nghị định số 91/2020/NĐ-CP</strong> về chống tin nhắn rác, thư điện tử rác, cuộc gọi rác.</p>
+<p><strong>Đối tượng áp dụng:</strong> Website <strong>https://nexxi.vn</strong> chuyên kinh doanh bán lẻ và bán sỉ trang phục may mặc trong lãnh thổ Việt Nam. Mọi hoạt động đăng ký tài khoản, đặt mua hàng hóa, liên hệ hỗ trợ và nhận bản tin trên website chỉ dành cho khách hàng là cá nhân từ đủ 18 tuổi trở lên có đầy đủ năng lực hành vi dân sự (phụ huynh, người giám hộ hợp pháp mua sắm cho gia đình, người mua quà tặng) hoặc tổ chức, đối tác kinh doanh hợp pháp tại Việt Nam.</p>
+
+<h2>2. Phân loại dữ liệu cá nhân thu thập (Dữ liệu cơ bản &amp; Dữ liệu nhạy cảm)</h2>
+<p>Tuân thủ phân loại tại <strong>Điều 3 và Điều 4 Nghị định số 356/2025/NĐ-CP</strong>, dữ liệu cá nhân phát sinh khi Quý khách tương tác trên <strong>https://nexxi.vn</strong> được phân tách rõ ràng thành 02 nhóm:</p>
+<h3>a) Dữ liệu cá nhân cơ bản (Điều 3 Nghị định 356/2025/NĐ-CP)</h3>
+<ul>
+<li><strong>Thông tin định danh &amp; liên hệ của người mua trưởng thành (18+):</strong> Họ và tên người mua/người nhận hàng, số điện thoại liên hệ, địa chỉ email, địa chỉ giao nhận hàng hóa tại Việt Nam.</li>
+<li><strong>Thông tin tài khoản &amp; giao dịch:</strong> Tên đăng nhập, mật khẩu (được mã hóa một chiều trên hệ thống), lịch sử đơn hàng, lịch sử đổi trả hàng hóa, điểm tích lũy chương trình thành viên NEXXI Club, nội dung đánh giá sản phẩm và lời nhắn yêu cầu tư vấn gửi qua trang <a href="/lien-he/">Liên hệ</a>.</li>
+<li><strong>Thông tin kỹ thuật phiên truy cập:</strong> Địa chỉ IP, loại thiết bị, trình duyệt, thời gian truy cập và nguồn giới thiệu đơn hàng.</li>
+</ul>
+<h3>b) Dữ liệu cá nhân nhạy cảm (Điều 4 Nghị định 356/2025/NĐ-CP)</h3>
+<ul>
+<li><strong>Thông tin tài khoản ngân hàng phục vụ hoàn tiền (Điều 4 Khoản 10):</strong> Số tài khoản, tên chủ tài khoản và tên ngân hàng do khách hàng chủ động cung cấp khi phát sinh yêu cầu chuyển khoản hoàn tiền theo <a href="/doi-tra/">Chính sách đổi trả 15 ngày</a>. Thông tin này chỉ được sử dụng cho mục đích đối soát và chuyển khoản hoàn tiền, không sử dụng cho bất kỳ mục đích quảng cáo nào.</li>
+<li><strong>Dữ liệu theo dõi hành vi sử dụng dịch vụ trên không gian mạng (Điều 4 Khoản 11):</strong> Thông tin hành vi duyệt trang, xem sản phẩm, thêm vào giỏ hàng, nguồn truy cập và sự kiện chuyển đổi mua sắm được ghi nhận qua Cookie và các công cụ đo lường, phân tích thương mại điện tử được công khai minh bạch tại Mục 6.</li>
+</ul>
+<p><strong>Hậu quả khi không cung cấp thông tin:</strong> Họ tên, số điện thoại và địa chỉ giao hàng là thông tin bắt buộc để xác nhận đơn hàng và thực hiện giao nhận nội địa; nếu không cung cấp, Hộ kinh doanh không thể xử lý và giao hàng hóa. Các thông tin tùy chọn (như đăng ký nhận bản tin khuyến mãi, gửi đánh giá sản phẩm hoặc chấp nhận Cookie đo lường/quảng cáo) hoàn toàn không bắt buộc và việc từ chối không làm ảnh hưởng đến quyền đặt mua hàng hóa cơ bản của Quý khách.</p>
+
+<h2>3. Mục đích, căn cứ pháp lý và phạm vi sử dụng dữ liệu cá nhân</h2>
+<p>Dữ liệu cá nhân của Quý khách được thu thập và sử dụng đúng phạm vi cho từng mục đích cụ thể sau:</p>
+<ul>
+<li><strong>Thực hiện hợp đồng mua bán &amp; nghĩa vụ pháp lý (Điều 19 Khoản 1 điểm d Luật 91/2025/QH15):</strong> Xác nhận đơn hàng, đóng gói, vận chuyển nội địa toàn quốc, hỗ trợ đồng kiểm COD, thực hiện đổi trả trong vòng 15 ngày, chuyển khoản hoàn tiền, giải quyết khiếu nại và lưu trữ chứng từ giao dịch, kế toán, thuế theo quy định pháp luật.</li>
+<li><strong>Quản trị tài khoản &amp; chương trình thành viên NEXXI Club (Điều 9 Luật 91/2025/QH15):</strong> Cung cấp tính năng tra cứu lịch sử mua hàng, quản lý sổ địa chỉ giao nhận, danh sách sản phẩm yêu thích và ghi nhận điểm thưởng thành viên khi khách hàng chủ động đăng ký và sử dụng tài khoản.</li>
+<li><strong>Hỗ trợ tư vấn &amp; chăm sóc khách hàng (Điều 9 Luật 91/2025/QH15):</strong> Tiếp nhận và giải đáp yêu cầu tư vấn chọn mã size trang phục, kiểm tra trạng thái đơn hàng, đổi size hoặc hợp tác phân phối qua Hotline/Zalo và Email.</li>
+<li><strong>Đo lường hiệu quả thương mại điện tử, tối ưu trải nghiệm &amp; quảng cáo trực tuyến (Điều 9 &amp; Điều 28 Khoản 8 Luật 91/2025/QH15):</strong> Phân tích lưu lượng truy cập, đo lường hiệu quả chiến dịch bán hàng và tối ưu hiển thị quảng cáo phù hợp với nhu cầu của người mua trưởng thành trên cơ sở tuân thủ quyền lựa chọn và cơ chế từ chối của chủ thể dữ liệu.</li>
+<li><strong>Gửi thông báo khuyến mãi &amp; bản tin ưu đãi (Điều 28 Khoản 3–5 Luật 91/2025/QH15 &amp; Nghị định 91/2020/NĐ-CP):</strong> Chỉ gửi email hoặc tin nhắn giới thiệu chương trình ưu đãi chính thức (như Giảm giá lên đến 40%, ưu đãi mua nhiều giảm thêm) khi có sự đồng ý trước của khách hàng; tần suất dự kiến từ 02 đến 04 lượt mỗi tháng hoặc vào các dịp sự kiện mua sắm lớn, bằng hình thức thư điện tử/tin nhắn có sẵn tùy chọn từ chối nhận tin miễn phí.</li>
 </ul>
 
-<h2>3. Thông tin khách hàng trưởng thành (18+) được thu thập &amp; Mục đích sử dụng</h2>
-<p>Khi Quý phụ huynh / đối tác (18+) đặt hàng hoặc liên hệ hỗ trợ tại <strong>https://nexxi.vn</strong>, chúng tôi chỉ thu thập các thông tin giao dịch cần thiết của người mua hàng trưởng thành:</p>
+<h2>4. Nguyên tắc lấy sự đồng ý và cơ chế rút lại sự đồng ý</h2>
 <ul>
-<li><strong>Thông tin thu thập:</strong> Họ và tên người mua/người nhận hàng (18+), Số điện thoại liên hệ giao hàng, Địa chỉ email (nếu có), Địa chỉ nhận hàng và Lịch sử đơn hàng.</li>
-<li><strong>Mục đích sử dụng:</strong> Xác nhận đơn hàng, vận chuyển hàng hóa toàn quốc, hỗ trợ đổi size/đổi mẫu trong vòng 15 ngày, giải quyết khiếu nại và gửi thông báo trạng thái đơn hàng.</li>
+<li><strong>Nguyên tắc lấy sự đồng ý (Điều 9 Khoản 2–4 Luật 91/2025/QH15 &amp; Điều 17 Luật 19/2023/QH15):</strong> Trước hoặc tại thời điểm thu thập dữ liệu, NEXXI công khai đầy đủ chính sách này để Quý khách biết rõ loại dữ liệu, mục đích xử lý, danh tính bên kiểm soát cùng quyền và nghĩa vụ của mình. Sự đồng ý được thiết lập rõ ràng, tự nguyện, tách bạch cho từng mục đích ở định dạng có thể in, sao chép hoặc kiểm chứng (lưu nhật ký đồng ý). Hộ kinh doanh không sử dụng ô đánh dấu tích sẵn cho các mục đích tùy chọn, không đặt điều kiện buộc đồng ý nhận quảng cáo mới được mua hàng và không coi sự im lặng hay không phản hồi là sự đồng ý.</li>
+<li><strong>Cơ chế rút lại sự đồng ý (Điều 10 Luật 91/2025/QH15):</strong> Quý khách có quyền rút lại sự đồng ý bất kỳ lúc nào thông qua tùy chọn cài đặt quyền riêng tư/Cookie, liên kết hủy đăng ký trong email/tin nhắn quảng cáo, cập nhật trong trang <a href="/tai-khoan/">Tài khoản</a>, hoặc gửi yêu cầu qua Hotline/Zalo <strong>0942 958 091</strong> / Email <strong>nexxivinhomes@gmail.com</strong>. Việc rút lại sự đồng ý không làm ảnh hưởng đến tính hợp pháp của các hoạt động xử lý đã thực hiện trước thời điểm rút đồng ý. NEXXI sẽ ngừng xử lý và thông báo cho các bên liên quan thực hiện đúng thời hạn quy định tại Mục 9.</li>
 </ul>
 
-<h2>4. Cookie &amp; Công cụ đo lường hiệu quả thương mại điện tử</h2>
-<p>Website sử dụng Cookie tiêu chuẩn và các công cụ phân tích, đo lường hiệu quả thương mại điện tử (như Google Tag và Meta Pixel) nhằm thống kê lưu lượng truy cập và ghi nhận các sự kiện mua sắm tiêu chuẩn của người mua trưởng thành (xem sản phẩm, thêm vào giỏ hàng, thanh toán). Các công cụ này tuyệt đối không được gắn trên khu vực quản lý hồ sơ tài khoản cá nhân và không thu thập dữ liệu nhạy cảm hay thông tin của trẻ em. Quý khách có thể tùy chỉnh hoặc từ chối Cookie bất cứ lúc nào trong phần cài đặt trình duyệt.</p>
-
-<h2>5. Bảo mật, Lưu trữ &amp; Quyền của chủ thể dữ liệu</h2>
+<h2>5. Chính sách bảo vệ dữ liệu cá nhân của trẻ em (Người dưới 16 tuổi)</h2>
+<p>Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan tuân thủ nghiêm ngặt quy định bảo vệ trẻ em theo <strong>Luật Trẻ em năm 2016</strong>, <strong>Điều 24 Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15</strong> (xác định trẻ em là <strong>người dưới 16 tuổi</strong>), đồng thời đáp ứng chuẩn mực quốc tế về không hướng tới trẻ em dưới 13 tuổi theo Điều khoản Công cụ Kinh doanh của Meta và nguyên tắc COPPA:</p>
 <ul>
-<li>Thông tin đơn hàng của Quý khách được bảo vệ bằng kết nối mã hóa SSL (HTTPS) và chỉ chia sẻ trong phạm vi tối thiểu cho đơn vị vận chuyển để giao kiện hàng đến đúng địa chỉ.</li>
-<li>Quý khách có toàn quyền yêu cầu kiểm tra, cập nhật, điều chỉnh hoặc xóa bỏ thông tin cá nhân của mình khỏi hệ thống NEXXI bất cứ lúc nào.</li>
-<li><strong>Kênh tiếp nhận yêu cầu về dữ liệu &amp; quyền riêng tư:</strong> Hotline/Zalo <strong>0942 958 091</strong> (8h – 17h) hoặc Email <strong>nexxivinhomes@gmail.com</strong>.</li>
+<li>Website <strong>https://nexxi.vn</strong> không hướng tới đối tượng trẻ em tự truy cập, không cung cấp trò chơi hay nội dung giải trí dành cho trẻ em và không cho phép trẻ em tự đăng ký tài khoản hay tự đặt mua hàng hóa.</li>
+<li><strong>Không thu thập và không lưu trữ hồ sơ dữ liệu cá nhân của trẻ em trên website:</strong> Hệ thống website đã loại bỏ hoàn toàn các biểu mẫu lưu trữ hồ sơ sinh nhật, tên, ngày sinh hay giới tính của trẻ em trong khu vực tài khoản khách hàng; trang <a href="/lien-he/">Liên hệ</a> không yêu cầu cung cấp thông tin tuổi, chiều cao hay cân nặng định danh của trẻ em.</li>
+<li>Công cụ bảng quy đổi mã size trang phục trên website hoạt động hoàn toàn cục bộ trên trình duyệt của phụ huynh để tham khảo kích cỡ quần áo, không truyền và không lưu trữ dữ liệu nhập liệu về máy chủ.</li>
+<li><strong>Nguyên tắc đồng ý kép đối với trẻ em từ đủ 07 tuổi trở lên (Điều 24 Khoản 2 Luật 91/2025/QH15):</strong> Người đại diện theo pháp luật thay mặt trẻ em thực hiện các quyền của chủ thể dữ liệu cá nhân (trừ trường hợp quy định tại Khoản 1 Điều 19 Luật 91/2025/QH15). Trường hợp phát sinh bất kỳ hoạt động xử lý nào nhằm công bố, tiết lộ thông tin về đời sống riêng tư, bí mật cá nhân của trẻ em (ví dụ đăng tải hình ảnh phản hồi có thể nhận diện trẻ em) đối với <strong>trẻ em từ đủ 07 tuổi trở lên</strong>, bắt buộc phải có <strong>sự đồng ý đồng thời của cả trẻ em và người đại diện theo pháp luật</strong>.</li>
+<li><strong>Ngừng xử lý và xóa bỏ dữ liệu (Điều 24 Khoản 3 Luật 91/2025/QH15):</strong> NEXXI ngừng xử lý và xóa bỏ ngay dữ liệu cá nhân của trẻ em khi người đã đồng ý rút lại sự đồng ý, khi phát hiện dữ liệu do trẻ em dưới 16 tuổi (hoặc người dưới 18 tuổi) tự gửi mà chưa có sự đồng ý hợp pháp của cha mẹ/người giám hộ, hoặc khi có yêu cầu của cơ quan nhà nước có thẩm quyền.</li>
 </ul>
+
+<h2 id="cookie">6. Chính sách Cookie, công cụ đo lường, quảng cáo hành vi và quyền từ chối</h2>
+<p>Để vận hành giỏ hàng, đo lường hiệu quả thương mại điện tử và tối ưu dịch vụ, website <strong>https://nexxi.vn</strong> sử dụng các nhóm Cookie và công cụ phân tích được công khai trung thực sau đây:</p>
+<ul>
+<li><strong>Cookie thiết yếu:</strong> Duy trì phiên đăng nhập, trạng thái giỏ hàng WooCommerce, bảo mật biểu mẫu và ghi nhớ thiết lập tùy chọn của người dùng.</li>
+<li><strong>Công cụ phân tích &amp; đo lường hiệu năng thương mại điện tử:</strong> <strong>Google Tag (GT-NNXM2DLF)</strong>, <strong>Jetpack / WooCommerce Analytics (stats.wp.com)</strong> và <strong>WooCommerce Order Attribution (sourcebuster)</strong> để thống kê lượt truy cập, nguồn giới thiệu đơn hàng và hiệu năng vận hành website.</li>
+<li><strong>Công cụ đo lường chuyển đổi &amp; quảng cáo trực tuyến:</strong> <strong>Meta Pixel</strong> và <strong>Meta Conversions API (CAPI)</strong> nhằm ghi nhận các sự kiện mua sắm tiêu chuẩn (xem sản phẩm, thêm vào giỏ hàng, hoàn tất đơn hàng) phục vụ đo lường hiệu quả quảng cáo và phân phối quảng cáo phù hợp cho khách hàng trưởng thành (18+).</li>
+<li><strong>Phạm vi kỹ thuật hiện hành:</strong> Hệ thống hiện không chạy Meta Pixel trên khu vực tài khoản cá nhân; các công cụ phân tích nền tảng như Google Tag, Jetpack/WooCommerce Analytics và ghi nhận nguồn truy cập có thể hoạt động trên phạm vi toàn bộ các trang của website trừ khi khách hàng áp dụng cơ chế từ chối bên dưới.</li>
+</ul>
+<p><strong>Quyền từ chối Cookie, từ chối chia sẻ dữ liệu và ngừng nhận quảng cáo (Điều 28 Khoản 8 &amp; Điều 29 Khoản 3–4 Luật 91/2025/QH15):</strong></p>
+<ul>
+<li>Quý khách có thể từ chối hoặc xóa Cookie không thiết yếu, bật chế độ &ldquo;Không theo dõi&rdquo; (Do Not Track) trực tiếp trong cài đặt trình duyệt hoặc thông qua công cụ tùy chọn Cookie/quyền riêng tư trên website.</li>
+<li>Quý khách có thể quản lý hoặc tắt quảng cáo cá nhân hóa tại cài đặt quảng cáo của Google (Google Ad Settings) và Meta (Meta Ad Preferences).</li>
+<li>Quý khách có toàn quyền yêu cầu <strong>từ chối chia sẻ dữ liệu cá nhân cho mục đích đo lường, quảng cáo (bao gồm cả việc gửi sự kiện phía máy chủ qua Meta CAPI)</strong> hoặc <strong>ngừng nhận tin nhắn/email quảng cáo</strong> bằng cách liên hệ Hotline/Zalo <strong>0942 958 091</strong> hoặc Email <strong>nexxivinhomes@gmail.com</strong>.</li>
+</ul>
+
+<h2>7. Tổ chức, cá nhân tiếp cận dữ liệu và việc chuyển dữ liệu xuyên biên giới</h2>
+<p><strong>Cam kết không mua bán dữ liệu cá nhân:</strong> Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan nghiêm cấm và không thực hiện hành vi mua, bán dữ liệu cá nhân của khách hàng dưới mọi hình thức theo <strong>Điều 7 Khoản 6 Luật 91/2025/QH15</strong>.</p>
+<p><strong>Lưu trữ dữ liệu gốc tại Việt Nam:</strong> Hộ kinh doanh chỉ phục vụ giao dịch bán hàng và giao nhận nội địa Việt Nam; toàn bộ cơ sở dữ liệu website và hồ sơ đơn hàng gốc của <strong>https://nexxi.vn</strong> được lưu trữ trên hạ tầng máy chủ đặt tại Việt Nam do nhà cung cấp <strong>Mắt Bão</strong> vận hành.</p>
+<p><strong>Danh sách các tổ chức, cá nhân có thể tiếp cận thông tin (Điều 69 Nghị định 52/2013/NĐ-CP &amp; Điều 17 Luật 91/2025/QH15):</strong></p>
+<ul>
+<li><strong>Nhân sự nội bộ được phân quyền của Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan:</strong> Bộ phận xử lý đơn hàng, đóng gói giao vận, kế toán và chăm sóc khách hàng trong phạm vi nhiệm vụ được giao.</li>
+<li><strong>Đơn vị vận chuyển nội địa Việt Nam:</strong> Các đối tác giao nhận chuyển phát nội địa để vận chuyển kiện hàng đến đúng địa chỉ người nhận và thu hộ COD (chỉ tiếp cận họ tên, số điện thoại, địa chỉ giao hàng và giá trị thu hộ).</li>
+<li><strong>Nền tảng quản lý bán hàng &amp; thông báo vận hành:</strong> Nền tảng quản lý đơn hàng <strong>Pancake POS</strong> (pos.pages.fm) và kênh thông báo trạng thái đơn hàng qua <strong>Zalo</strong> phục vụ điều phối kho vận và chăm sóc đơn hàng.</li>
+<li><strong>Ngân hàng thương mại tại Việt Nam:</strong> Tiếp cận thông tin giao dịch chuyển khoản khi khách hàng thanh toán chuyển khoản hoặc nhận hoàn tiền đổi trả.</li>
+<li><strong>Đơn vị hạ tầng lưu trữ &amp; thư điện tử chăm sóc khách hàng:</strong> Nhà cung cấp máy chủ đặt tại Việt Nam (<strong>Mắt Bão</strong>) và hộp thư chăm sóc khách hàng qua dịch vụ <strong>Google Gmail</strong>.</li>
+<li><strong>Đối tác công cụ phân tích, đo lường &amp; quảng cáo:</strong> <strong>Meta Platforms, Inc.</strong> (Meta Pixel &amp; Meta Conversions API), <strong>Google LLC</strong> (Google Tag) và <strong>Automattic Inc.</strong> (Jetpack / WooCommerce Analytics).</li>
+<li><strong>Cơ quan nhà nước có thẩm quyền:</strong> Cung cấp theo yêu cầu hợp pháp bằng văn bản của cơ quan có thẩm quyền tại Việt Nam.</li>
+</ul>
+<p><strong>Minh bạch về chuyển dữ liệu cá nhân xuyên biên giới (Điều 12 &amp; Điều 20 Luật 91/2025/QH15):</strong> Mặc dù hoạt động kinh doanh chỉ phục vụ giao dịch nội địa Việt Nam và dữ liệu đơn hàng gốc lưu trữ tại máy chủ Việt Nam (Mắt Bão), Quý khách được thông báo công khai rằng một số nền tảng công nghệ, hộp thư điện tử, phân tích và đo lường quảng cáo bên thứ ba nêu trên (<strong>Meta Platforms, Inc., Google LLC, Automattic Inc.</strong>) vận hành máy chủ toàn cầu đặt ngoài lãnh thổ Việt Nam. Theo <strong>Điều 12 Khoản 1 Luật 91/2025/QH15</strong>, dữ liệu cá nhân sau khi được mã hóa hoặc băm (như email, số điện thoại, họ tên băm bằng chuẩn SHA-256 khi gửi qua Meta Conversions API) vẫn là dữ liệu cá nhân. Hộ kinh doanh tuân thủ quy định tại <strong>Điều 12 và Điều 20 Luật 91/2025/QH15</strong> cùng <strong>Nghị định 356/2025/NĐ-CP</strong>, sử dụng truyền tải mã hóa SSL/TLS và thực hiện đầy đủ nghĩa vụ đánh giá tác động chuyển dữ liệu cá nhân xuyên biên giới theo quy định pháp luật hiện hành.</p>
+
+<h2>8. Thời gian lưu trữ, xóa, hủy và khử nhận dạng dữ liệu cá nhân</h2>
+<p>Dữ liệu cá nhân chỉ được lưu trữ trong thời gian phù hợp với mục đích xử lý và yêu cầu của pháp luật Việt Nam (<strong>Điều 3 Khoản 3, Điều 14, Điều 28 Khoản 8 điểm b Luật 91/2025/QH15; Luật Thương mại điện tử 122/2025/QH15</strong>):</p>
+<ul>
+<li><strong>Thông tin đơn hàng &amp; giao dịch thương mại điện tử:</strong> Lưu trữ tối thiểu <strong>01 năm</strong> đến <strong>03 năm</strong> kể từ thời điểm hoàn tất giao dịch để phục vụ đổi trả, giải quyết tranh chấp và nghĩa vụ lưu trữ giao dịch thương mại điện tử; chứng từ kế toán, hóa đơn, hồ sơ thuế lưu trữ từ <strong>05 năm đến 10 năm</strong> theo Luật Kế toán và pháp luật về thuế.</li>
+<li><strong>Tài khoản thành viên &amp; điểm tích lũy NEXXI Club:</strong> Lưu trữ trong thời gian tài khoản hoạt động hoặc đến khi chủ thể dữ liệu yêu cầu xóa; tài khoản không có tương tác liên tục trong <strong>24 tháng</strong> sẽ được rà soát thông báo trước khi xóa hoặc khử nhận dạng.</li>
+<li><strong>Thông tin liên hệ tư vấn &amp; giải quyết khiếu nại:</strong> Lưu trữ tối đa <strong>12 tháng</strong> kể từ khi hoàn tất hỗ trợ hoặc xử lý xong khiếu nại.</li>
+<li><strong>Thông tin tài khoản ngân hàng hoàn tiền:</strong> Xóa khỏi hồ sơ chăm sóc khách hàng trong vòng <strong>30 ngày</strong> sau khi hoàn tất giao dịch chuyển khoản hoàn tiền (chứng từ giao dịch ngân hàng được lưu riêng theo thời hạn kế toán/thuế).</li>
+<li><strong>Dữ liệu Cookie, phân tích hành vi &amp; quảng cáo:</strong> Lưu trữ theo vòng đời kỹ thuật của từng loại Cookie (từ hết phiên truy cập đến tối đa <strong>90–180 ngày</strong>) và được ngừng thu thập, xóa hoặc hủy khi không còn cần thiết hoặc khi chủ thể dữ liệu rút lại sự đồng ý.</li>
+</ul>
+<p><strong>Nguyên tắc xóa, hủy &amp; khử nhận dạng (Điều 14 Luật 91/2025/QH15):</strong> Dữ liệu cá nhân được xóa hoặc hủy an toàn khi chủ thể dữ liệu yêu cầu hợp lệ, khi hoàn thành mục đích xử lý, khi hết thời hạn lưu trữ, theo thỏa thuận hoặc theo quyết định của cơ quan nhà nước có thẩm quyền. NEXXI áp dụng biện pháp kỹ thuật ngăn ngừa cố ý khôi phục trái phép sau khi xóa và không tái nhận dạng trái phép đối với dữ liệu đã khử nhận dạng. Trong một số trường hợp theo <strong>Điều 14 Khoản 2 và Điều 19 Luật 91/2025/QH15</strong> (như nghĩa vụ lưu chứng từ thuế/kế toán, lưu trữ dữ liệu thương mại điện tử hoặc phục vụ giải quyết tranh chấp đang diễn ra), việc xóa một phần dữ liệu có thể chưa thực hiện ngay và NEXXI sẽ giải thích rõ căn cứ pháp lý cho Quý khách.</p>
+
+<h2>9. Quyền, nghĩa vụ của chủ thể dữ liệu và thời hạn giải quyết yêu cầu</h2>
+<h3>a) 06 nhóm quyền của chủ thể dữ liệu cá nhân (Điều 4 Khoản 1 Luật 91/2025/QH15)</h3>
+<ol>
+<li><strong>Quyền được biết:</strong> Được thông báo minh bạch về toàn bộ hoạt động xử lý dữ liệu cá nhân của mình.</li>
+<li><strong>Quyền đồng ý, không đồng ý hoặc rút lại sự đồng ý:</strong> Tự do lựa chọn đồng ý, từ chối hoặc rút lại sự đồng ý đối với từng mục đích xử lý dữ liệu.</li>
+<li><strong>Quyền xem, chỉnh sửa hoặc yêu cầu chỉnh sửa:</strong> Tự truy cập, xem và cập nhật thông tin tài khoản, sổ địa chỉ trực tiếp tại trang <a href="/tai-khoan/">Tài khoản</a> hoặc yêu cầu NEXXI chỉnh sửa thông tin chưa chính xác.</li>
+<li><strong>Quyền yêu cầu cung cấp, xóa, hạn chế xử lý và phản đối xử lý:</strong> Yêu cầu cung cấp bản sao dữ liệu cá nhân, yêu cầu xóa dữ liệu, hạn chế phạm vi xử lý hoặc phản đối xử lý dữ liệu cho mục đích quảng cáo, tiếp thị.</li>
+<li><strong>Quyền khiếu nại, tố cáo, khởi kiện và yêu cầu bồi thường thiệt hại:</strong> Thực hiện quyền khiếu nại, tố cáo, khởi kiện và đòi bồi thường thiệt hại theo quy định pháp luật khi quyền về dữ liệu cá nhân bị xâm phạm.</li>
+<li><strong>Quyền yêu cầu cơ quan, tổ chức thực hiện biện pháp bảo vệ:</strong> Yêu cầu cơ quan có thẩm quyền hoặc Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan áp dụng các biện pháp bảo vệ dữ liệu cá nhân theo quy định pháp luật.</li>
+</ol>
+<h3>b) Nghĩa vụ của chủ thể dữ liệu cá nhân (Điều 4 Khoản 2 Luật 91/2025/QH15)</h3>
+<p>Chủ thể dữ liệu có nghĩa vụ tự bảo vệ dữ liệu cá nhân và mật khẩu tài khoản của mình; tôn trọng, bảo vệ dữ liệu cá nhân của người khác; cung cấp thông tin chính xác, đầy đủ khi giao dịch và đồng ý xử lý; tuân thủ pháp luật về bảo vệ dữ liệu cá nhân và không lợi dụng việc thực hiện quyền để xâm phạm quyền, lợi ích hợp pháp của tổ chức, cá nhân khác.</p>
+<h3>c) Thời hạn tiếp nhận và giải quyết yêu cầu theo Điều 5 Nghị định 356/2025/NĐ-CP</h3>
+<p>Để bảo đảm an toàn thông tin, trước khi giải quyết yêu cầu gửi qua Hotline/Zalo <strong>0942 958 091</strong> hoặc Email <strong>nexxivinhomes@gmail.com</strong>, NEXXI sẽ xác minh danh tính chủ thể dữ liệu qua thông tin đặt hàng/tài khoản đã đăng ký và thực hiện đúng 04 mốc thời hạn tại <strong>Điều 5 Nghị định 356/2025/NĐ-CP</strong>:</p>
+<ul>
+<li><strong>Phản hồi sơ bộ về trình tự, thủ tục và tiếp nhận yêu cầu:</strong> Trong thời hạn tối đa <strong>02 ngày làm việc</strong> kể từ ngày nhận được yêu cầu.</li>
+<li><strong>Thực hiện yêu cầu xem, chỉnh sửa hoặc cung cấp dữ liệu cá nhân:</strong> Trong thời hạn tối đa <strong>10 ngày</strong> (hoặc <strong>15 ngày</strong> nếu có liên quan đến bên xử lý/bên thứ ba; trường hợp phức tạp được gia hạn tối đa 01 lần không quá <strong>10 ngày</strong> và thông báo rõ lý do).</li>
+<li><strong>Thực hiện yêu cầu rút lại sự đồng ý, hạn chế xử lý hoặc phản đối xử lý dữ liệu cá nhân:</strong> Trong thời hạn tối đa <strong>15 ngày</strong> (hoặc <strong>20 ngày</strong> nếu có liên quan đến bên xử lý/bên thứ ba; trường hợp phức tạp được gia hạn tối đa 01 lần không quá <strong>15 ngày</strong> và thông báo rõ lý do).</li>
+<li><strong>Thực hiện yêu cầu xóa dữ liệu cá nhân:</strong> Trong thời hạn tối đa <strong>20 ngày</strong> (hoặc <strong>30 ngày</strong> nếu có liên quan đến bên xử lý/bên thứ ba).</li>
+</ul>
+
+<h2>10. Biện pháp bảo vệ an toàn dữ liệu và cam kết thông báo sự cố (24 giờ / 72 giờ)</h2>
+<p>Tuân thủ <strong>Điều 18 và Điều 37 Luật 91/2025/QH15</strong> cùng <strong>Luật An ninh mạng số 116/2025/QH15</strong>, NEXXI áp dụng đồng bộ các biện pháp bảo vệ gồm: mã hóa đường truyền HTTPS/TLS trên toàn website, tường lửa bảo vệ hệ thống (WAF) ngăn chặn truy cập và thu thập dữ liệu trái phép, phân quyền truy cập nội bộ theo nhu cầu công việc tối thiểu, sao lưu dự phòng và rà soát bảo mật định kỳ.</p>
+<p><strong>Cam kết thông báo sự cố an toàn thông tin và vi phạm bảo vệ dữ liệu cá nhân:</strong></p>
+<ul>
+<li><strong>Thông báo trong thời hạn 24 giờ (Điều 19 Khoản 2 Luật Bảo vệ quyền lợi người tiêu dùng số 19/2023/QH15):</strong> Trường hợp hệ thống thông tin bị tấn công làm phát sinh nguy cơ mất an toàn thông tin của người tiêu dùng, Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan thực hiện thông báo cho cơ quan quản lý nhà nước có thẩm quyền trong thời hạn <strong>24 giờ</strong> kể từ thời điểm phát hiện sự cố và triển khai ngay các biện pháp ngăn chặn, bảo vệ hệ thống.</li>
+<li><strong>Thông báo trong thời hạn tối đa 72 giờ tới Cục A05 — Bộ Công an (Điều 23 Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15):</strong> Khi phát hiện hành vi vi phạm quy định về bảo vệ dữ liệu cá nhân có khả năng gây tổn hại đến quốc phòng, an ninh quốc gia, trật tự, an toàn xã hội hoặc xâm phạm tính mạng, sức khỏe, danh dự, nhân phẩm, tài sản của chủ thể dữ liệu, Hộ kinh doanh lập biên bản xác nhận, áp dụng biện pháp khắc phục và thông báo cho Cơ quan chuyên trách bảo vệ dữ liệu cá nhân (<strong>Cục An ninh mạng và phòng, chống tội phạm sử dụng công nghệ cao — Cục A05, Bộ Công an</strong>) trong thời hạn tối đa <strong>72 giờ</strong> kể từ khi phát hiện, đồng thời thông báo kịp thời đến khách hàng bị ảnh hưởng kèm hướng dẫn tự bảo vệ tài khoản.</li>
+</ul>
+
+<h2>11. Cơ chế tiếp nhận và giải quyết khiếu nại liên quan đến thông tin cá nhân</h2>
+<p>Tuân thủ <strong>Điều 69 Khoản 1 điểm g Nghị định 52/2013/NĐ-CP</strong> và <strong>Điều 4 Khoản 1 điểm đ Luật 91/2025/QH15</strong>, khi phát hiện hoặc nghi ngờ thông tin cá nhân bị sử dụng sai mục đích, vượt phạm vi đã thông báo hoặc bị tiết lộ trái phép, Quý khách vui lòng gửi khiếu nại qua Hotline/Zalo <strong>0942 958 091</strong>, Email <strong>nexxivinhomes@gmail.com</strong> hoặc gửi văn bản về địa chỉ <strong>40 Phan Chu Trinh, Phường Tân Sơn Nhì, Thành phố Hồ Chí Minh</strong>.</p>
+<ol>
+<li><strong>Tiếp nhận &amp; xác nhận:</strong> Ghi nhận hồ sơ khiếu nại và phản hồi xác nhận tiếp nhận trong thời hạn tối đa <strong>02 ngày làm việc</strong>.</li>
+<li><strong>Xác minh &amp; ngăn chặn tạm thời:</strong> Kiểm tra nhật ký hệ thống, làm rõ nguyên nhân và tạm dừng các hoạt động xử lý/chia sẻ dữ liệu liên quan đến nội dung khiếu nại.</li>
+<li><strong>Giải quyết &amp; khắc phục:</strong> Thông báo kết quả xử lý, thực hiện xóa, chỉnh sửa, khắc phục hậu quả và thỏa thuận bồi thường thiệt hại thực tế (nếu lỗi phát sinh từ phía Hộ kinh doanh) trong thời hạn tối đa <strong>15 ngày làm việc</strong> kể từ ngày tiếp nhận đủ thông tin xác minh.</li>
+<li><strong>Quyền khiếu nại lên cơ quan nhà nước có thẩm quyền:</strong> Trường hợp không đồng ý với kết quả giải quyết, khách hàng có quyền khiếu nại, tố cáo đến <strong>Cục An ninh mạng và phòng, chống tội phạm sử dụng công nghệ cao (A05 — Bộ Công an)</strong>, <strong>Ủy ban Cạnh tranh Quốc gia (Bộ Công Thương)</strong> hoặc khởi kiện tại Tòa án nhân dân có thẩm quyền theo quy định pháp luật Việt Nam.</li>
+</ol>
+
+<h2>12. Đầu mối phụ trách bảo vệ dữ liệu cá nhân, liên hệ và cập nhật chính sách</h2>
+<ul>
+<li><strong>Đơn vị chịu trách nhiệm:</strong> HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN (MST: 079177011195)</li>
+<li><strong>Đầu mối tiếp nhận yêu cầu bảo vệ dữ liệu cá nhân:</strong> Bộ phận Pháp lý &amp; Bảo vệ Dữ liệu — Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan</li>
+<li><strong>Địa chỉ nhận văn bản:</strong> 40 Phan Chu Trinh, Phường Tân Sơn Nhì, Thành phố Hồ Chí Minh</li>
+<li><strong>Hotline / Zalo:</strong> 0942 958 091 (8h00 – 17h00 hằng ngày)</li>
+<li><strong>Email:</strong> nexxivinhomes@gmail.com</li>
+</ul>
+<p><strong>Cập nhật chính sách:</strong> Hộ kinh doanh có thể điều chỉnh nội dung chính sách này để phù hợp với thay đổi của pháp luật hoặc nâng cấp kỹ thuật. Phiên bản mới luôn ghi rõ ngày hiệu lực và được công khai tại <strong>https://nexxi.vn/chinh-sach-bao-mat/</strong>. Nếu phát sinh mục đích thu thập hoặc xử lý dữ liệu mới nằm ngoài phạm vi đã được đồng ý, NEXXI sẽ thông báo rõ ràng và xin sự đồng ý hợp lệ của Quý khách trước khi áp dụng.</p>
 
 <hr>
-<h2>6. English Compliance Summary (Adult-Operated E-Commerce &amp; Children’s Privacy Policy)</h2>
+<h2>13. English Privacy &amp; Personal Data Protection Summary</h2>
 <blockquote>
-<p><strong>18+ Adult Purchaser &amp; Child-Data Non-Collection Notice:</strong><br>
-<strong>https://nexxi.vn</strong> (operated by <strong>NEXXI</strong>) is a retail and wholesale apparel e-commerce store strictly directed at <strong>adult purchasers aged 18 and older</strong> (parents, legal guardians, gift buyers, and wholesale business partners). Our website is <strong>NOT</strong> directed at children under the age of 13, does not allow children to register accounts or place orders, and <strong>strictly does NOT knowingly collect, store, or transmit any personal data (PII) of children under 13</strong> to any third-party analytics or advertising platforms (including Meta Business Tools / Meta Pixel and Google Analytics), in full compliance with Vietnamese Personal Data Protection Decree 13/2023/ND-CP, Meta Business Tools Terms, and COPPA principles. All garment size lookup calculators operate purely client-side within the browser without storing or transmitting user inputs. For privacy inquiries or data removal requests, please contact <strong>nexxivinhomes@gmail.com</strong> or <strong>+84 942 958 091</strong>.</p>
+<p><strong>Privacy &amp; Personal Data Protection Compliance Notice (Vietnam Law 2026):</strong><br>
+<strong>https://nexxi.vn</strong> (brand: <strong>NEXXI – Nexxi Kids Fashion</strong>) is a domestic Vietnam e-commerce store owned and operated by <strong>AI LOAN KIDS FASHION HOUSEHOLD BUSINESS (Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan)</strong>, Tax ID <strong>079177011195</strong>, headquartered at <strong>40 Phan Chu Trinh, Tan Son Nhi Ward, Ho Chi Minh City, Vietnam</strong>. We sell and deliver domestically within Vietnam only and do not conduct cross-border sales. This website is directed at <strong>adult purchasers aged 18 and older</strong> and complies with Vietnam&rsquo;s <strong>Law on Personal Data Protection No. 91/2025/QH15</strong>, <strong>Decree No. 356/2025/ND-CP</strong>, <strong>Law on Protection of Consumers&rsquo; Rights No. 19/2023/QH15</strong>, and <strong>Law on E-Commerce No. 122/2025/QH15</strong>.</p>
+<p><strong>Children&rsquo;s Privacy:</strong> Under Vietnamese law, children are persons under 16 years of age; we also observe Meta Business Tools Terms and COPPA standards regarding children under 13. This website is not directed at children, does not permit children to register accounts or place orders, and does not collect or store child profile PII (such as child names, birthdays, or body measurements) on our servers; our garment size guide operates locally in the browser. Under Article 24(2) of Law No. 91/2025/QH15, any disclosure of private personal information involving a child aged 7 or older requires dual consent from both the legal guardian and the child.</p>
+<p><strong>Data Processing, Third Parties &amp; Cross-Border Notice:</strong> Core website and order data are hosted in Vietnam (Mat Bao). Personal data may be accessed by domestic Vietnamese shipping carriers, Pancake POS, Zalo order notifications, Vietnamese banks (for customer-requested refunds), Gmail customer support, and third-party analytics/advertising tools (<strong>Meta Platforms, Inc.</strong> via Meta Pixel &amp; Conversions API, <strong>Google LLC</strong> via Google Tag, and <strong>Automattic Inc.</strong> via Jetpack/WooCommerce Analytics). Certain third-party technology providers operate international servers outside Vietnam; hashed identifiers remain protected personal data under Article 12(1) and cross-border transfers are governed by Article 20 of Law No. 91/2025/QH15. Data subjects may exercise all 6 statutory right groups under Article 4 of Law No. 91/2025/QH15 (with response timelines under Article 5 of Decree No. 356/2025/ND-CP) or opt out of marketing/tracking by contacting <strong>nexxivinhomes@gmail.com</strong> or <strong>+84 942 958 091</strong>.</p>
 </blockquote>',
 		),
 		'dieu-khoan-su-dung' => array(
 			'title'   => 'Điều Khoản Sử Dụng & Mua Hàng',
-			'content' => '<p>Chào mừng Quý phụ huynh và Đối tác đến với website thương mại điện tử chính thức <strong>https://nexxi.vn</strong> của thương hiệu thời trang <strong>NEXXI</strong>.</p>
+			'content' => '<p><strong>Hiệu lực từ ngày 24/12/2026.</strong> Chào mừng Quý phụ huynh và Đối tác đến với website thương mại điện tử chính thức <strong>https://nexxi.vn</strong> (Thương hiệu <strong>NEXXI – Nexxi Kids Fashion</strong>), thuộc quyền sở hữu và vận hành của <strong>HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN</strong>.</p>
 
-<h2>1. Điều kiện chủ thể giao dịch (Từ đủ 18 tuổi trở lên)</h2>
+<h2>1. Thông tin đơn vị chủ quản &amp; phạm vi hoạt động</h2>
 <ul>
-<li>Website <strong>https://nexxi.vn</strong> chỉ cung cấp dịch vụ mua bán hàng hóa trực tuyến cho <strong>khách hàng là cá nhân từ đủ 18 tuổi trở lên</strong> có đầy đủ năng lực hành vi dân sự theo quy định của pháp luật Việt Nam, hoặc các tổ chức/đại lý kinh doanh hợp pháp.</li>
-<li>Bằng việc truy cập, đăng ký tài khoản hoặc đặt hàng trên <strong>https://nexxi.vn</strong>, Quý khách xác nhận mình từ đủ 18 tuổi trở lên và chịu trách nhiệm về tính chính xác của thông tin giao nhận đã cung cấp.</li>
+<li><strong>Đơn vị sở hữu website:</strong> HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN</li>
+<li><strong>Loại hình pháp lý:</strong> Hộ kinh doanh</li>
+<li><strong>Mã số thuế (MST):</strong> 079177011195</li>
+<li><strong>Địa chỉ trụ sở chính:</strong> 40 Phan Chu Trinh, Phường Tân Sơn Nhì, Thành phố Hồ Chí Minh</li>
+<li><strong>Phạm vi bán hàng:</strong> Chỉ bán hàng và giao nhận hàng hóa nội địa trong lãnh thổ Việt Nam, không bán hàng xuyên biên giới.</li>
+<li><strong>Thông báo Bộ Công Thương:</strong> <a href="https://online.gov.vn/nen-tang/7e10ce7d-19e7-47bc-a785-5cf68d3a1247" target="_blank" rel="noopener noreferrer">Hồ sơ đã công bố trên Cổng thông tin quản lý hoạt động thương mại điện tử (online.gov.vn)</a></li>
+<li><strong>Kênh hỗ trợ chính thức:</strong> Hotline/Zalo <strong>0942 958 091</strong> (8h00 – 17h00 hằng ngày) | Email: <strong>nexxivinhomes@gmail.com</strong></li>
 </ul>
 
-<h2>2. Quy trình đặt hàng, Giá bán &amp; Thanh toán</h2>
+<h2>2. Điều kiện chủ thể giao dịch (Từ đủ 18 tuổi trở lên)</h2>
 <ul>
-<li>Giá bán niêm yết trên website là giá bằng Đồng Việt Nam (VNĐ). Các chương trình ưu đãi Giảm giá sản phẩm, Flash Sale hoặc Combo mua nhiều giảm thêm được hiển thị minh bạch ngay tại trang sản phẩm, giỏ hàng và trang thanh toán.</li>
-<li><strong>Miễn phí vận chuyển toàn quốc</strong> cho các đơn hàng đặt mua trực tiếp trên website.</li>
-<li><strong>Đồng kiểm khi nhận hàng:</strong> Quý khách được quyền mở kiện hàng kiểm tra đúng mẫu mã, kích cỡ và số lượng trước khi thanh toán cho nhân viên giao hàng (COD).</li>
+<li>Website <strong>https://nexxi.vn</strong> cung cấp dịch vụ mua bán hàng hóa trực tuyến nội địa Việt Nam cho <strong>khách hàng là cá nhân từ đủ 18 tuổi trở lên</strong> có đầy đủ năng lực hành vi dân sự theo quy định pháp luật Việt Nam, hoặc tổ chức/đại lý kinh doanh hợp pháp tại Việt Nam.</li>
+<li>Khi đặt mua hàng hóa trên website, khách hàng xác nhận mình đáp ứng điều kiện độ tuổi giao dịch và chịu trách nhiệm về tính chính xác của thông tin người nhận, số điện thoại và địa chỉ giao hàng nhằm phục vụ việc thực hiện hợp đồng mua bán.</li>
+<li>Việc thu thập, xử lý dữ liệu cá nhân nằm ngoài phạm vi thực hiện hợp đồng mua bán luôn tuân thủ nguyên tắc tự nguyện, đồng ý tách biệt cho từng mục đích theo <strong>Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15</strong> và không áp đặt điều kiện bắt buộc khi mua hàng.</li>
 </ul>
 
-<h2>3. Chính sách giao hàng &amp; Đổi hàng 15 ngày</h2>
+<h2>3. Quy trình đặt hàng, giá bán, thanh toán &amp; 6 ưu đãi chính thức</h2>
 <ul>
-<li><strong>Thời gian giao hàng dự kiến:</strong> Nội thành TP.HCM từ 1–2 ngày làm việc; các tỉnh thành khác từ 3–5 ngày làm việc (xem chi tiết tại <a href="/van-chuyen/">Chính sách vận chuyển</a>).</li>
-<li><strong>Đổi hàng thuận tiện 15 ngày:</strong> Hỗ trợ đổi size hoặc đổi mẫu trong vòng 15 ngày kể từ ngày nhận hàng đối với sản phẩm còn nguyên tem mác, chưa qua giặt tẩy; hỗ trợ đổi trả linh hoạt hoặc hoàn tiền theo quy định nếu sản phẩm có lỗi sản xuất hay chưa đúng với mô tả (xem chi tiết tại <a href="/doi-tra/">Chính sách đổi hàng 15 ngày</a>).</li>
+<li>Giá bán niêm yết trên website tính bằng Đồng Việt Nam (VNĐ). Mọi chi tiết sản phẩm, bảng mã size tham khảo và tổng giá trị thanh toán đều hiển thị minh bạch tại trang sản phẩm, giỏ hàng và bước xác nhận đơn hàng theo <strong>Luật Thương mại điện tử số 122/2025/QH15</strong> và <strong>Luật Bảo vệ quyền lợi người tiêu dùng số 19/2023/QH15</strong>.</li>
+<li><strong>6 chương trình ưu đãi chính thức đồng bộ trên website https://nexxi.vn:</strong>
+<ul>
+<li><strong>Giảm giá lên đến 40%</strong> theo mức ưu đãi niêm yết trên từng sản phẩm.</li>
+<li><strong>Freeship cho toàn bộ đơn hàng</strong> đặt mua trực tiếp trên website trong phạm vi nội địa Việt Nam.</li>
+<li><strong>Đổi trả trong vòng 15 ngày</strong> kể từ ngày nhận hàng.</li>
+<li><strong>Mua 2 sản phẩm giảm thêm 5%.</strong></li>
+<li><strong>Mua 3 sản phẩm giảm thêm 7%.</strong></li>
+<li><strong>Mua 4 sản phẩm giảm thêm 10%.</strong></li>
+</ul>
+</li>
+<li><strong>Đồng kiểm khi nhận hàng (COD):</strong> Quý khách có quyền mở kiện hàng kiểm tra đúng mẫu mã, kích cỡ và số lượng sản phẩm trước khi thanh toán cho nhân viên giao hàng.</li>
 </ul>
 
-<h2>4. Bảo mật thông tin &amp; Hỗ trợ khách hàng</h2>
-<p>Mọi thông tin giao dịch của Quý khách được bảo vệ nghiêm ngặt theo <a href="/chinh-sach-bao-mat/">Chính sách bảo mật thông tin</a> của NEXXI. Khi cần tư vấn sản phẩm, hợp tác sỉ hoặc hỗ trợ đơn hàng, Quý khách vui lòng liên hệ Hotline/Zalo <strong>0942 958 091</strong> (8h – 17h) hoặc Email <strong>nexxivinhomes@gmail.com</strong>.</p>
+<h2>4. Chính sách giao hàng &amp; đổi trả trong vòng 15 ngày</h2>
+<ul>
+<li><strong>Giao hàng nội địa Việt Nam:</strong> Thời gian giao hàng dự kiến từ 1–2 ngày làm việc tại nội thành TP.HCM và 3–5 ngày làm việc tại các tỉnh thành khác trên toàn quốc (xem chi tiết tại <a href="/van-chuyen/">Chính sách vận chuyển</a>).</li>
+<li><strong>Đổi trả trong vòng 15 ngày:</strong> Hỗ trợ đổi mã size hoặc đổi mẫu trong vòng 15 ngày kể từ khi nhận hàng đối với sản phẩm còn nguyên tem mác, chưa qua giặt tẩy; hỗ trợ đổi sản phẩm mới hoặc hoàn tiền đầy đủ giá trị sản phẩm nếu có lỗi sản xuất hoặc giao chưa đúng mô tả (xem chi tiết tại <a href="/doi-tra/">Chính sách đổi trả 15 ngày</a>).</li>
+</ul>
 
-<blockquote><strong>Adult-Only E-Commerce Terms Summary:</strong> Transactions and account registrations on <strong>https://nexxi.vn</strong> are strictly restricted to adults aged 18 and older (parents, legal guardians, and wholesale buyers). By placing an order, the buyer confirms they are at least 18 years of age and agrees to our <a href="/chinh-sach-bao-mat/">Privacy Policy</a>.</blockquote>',
+<h2>5. Bảo vệ dữ liệu cá nhân, quyền lợi người tiêu dùng &amp; giải quyết khiếu nại</h2>
+<ul>
+<li>Mọi hoạt động xử lý và bảo vệ thông tin khách hàng trên <strong>https://nexxi.vn</strong> tuân thủ <strong>Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15</strong>, <strong>Nghị định số 356/2025/NĐ-CP</strong> và <strong>Luật Bảo vệ quyền lợi người tiêu dùng số 19/2023/QH15</strong>. Chi tiết về phân loại dữ liệu, 06 nhóm quyền của chủ thể dữ liệu và cơ chế từ chối quảng cáo được công bố tại <a href="/chinh-sach-bao-mat/">Chính sách bảo mật thông tin &amp; quyền riêng tư</a>.</li>
+<li>Mọi thắc mắc hoặc khiếu nại phát sinh trong quá trình mua sắm sẽ được Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan tiếp nhận qua Hotline/Zalo <strong>0942 958 091</strong> (8h00 – 17h00), Email <strong>nexxivinhomes@gmail.com</strong> hoặc trực tiếp tại <strong>40 Phan Chu Trinh, Phường Tân Sơn Nhì, Thành phố Hồ Chí Minh</strong>, ưu tiên giải quyết nhanh chóng trên tinh thần thương lượng thiện chí. Trường hợp không đạt được thỏa thuận, các bên có quyền đưa tranh chấp ra cơ quan quản lý nhà nước hoặc Tòa án nhân dân có thẩm quyền tại Việt Nam giải quyết theo quy định pháp luật.</li>
+</ul>
+
+<hr>
+<blockquote>
+<p><strong>Adult-Only Domestic E-Commerce Terms Summary:</strong> <strong>https://nexxi.vn</strong> is owned and operated by <strong>AI LOAN KIDS FASHION HOUSEHOLD BUSINESS (Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan)</strong>, Tax ID <strong>079177011195</strong>, 40 Phan Chu Trinh, Tan Son Nhi Ward, Ho Chi Minh City, Vietnam. Sales and deliveries operate domestically within Vietnam only and are intended for adults aged 18 and older (parents, legal guardians, and wholesale buyers). Orders are governed by Vietnam&rsquo;s Law on E-Commerce No. 122/2025/QH15 and Law on Protection of Consumers&rsquo; Rights No. 19/2023/QH15, while personal data processing is separately governed by our <a href="/chinh-sach-bao-mat/">Privacy &amp; Personal Data Protection Policy</a> under Law No. 91/2025/QH15.</p>
+</blockquote>',
 		),
 		'yeu-thich' => array(
 			'title'   => 'Danh Sách Yêu Thích',
