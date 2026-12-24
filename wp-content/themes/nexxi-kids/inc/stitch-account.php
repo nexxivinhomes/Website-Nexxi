@@ -183,7 +183,12 @@ function nexxi_kids_account_sidebar( WP_User $user ) {
 <div class="absolute -top-12 -right-12 w-28 h-28 bg-secondary-fixed/50 rounded-full blur-xl pointer-events-none"></div>
 <div class="relative mb-space-sm"><div class="w-24 h-24 rounded-full bg-surface-container-high p-1 shadow-inner"><img class="w-full h-full object-cover rounded-full shadow-sm" src="<?php echo esc_url( get_avatar_url( $user->ID, array( 'size' => 192 ) ) ); ?>" alt="<?php echo esc_attr( nexxi_kids_account_name( $user ) ); ?>"></div></div>
 <h2 class="font-headline-sm text-headline-sm text-primary mb-1"><?php echo esc_html( nexxi_kids_account_name( $user ) ); ?></h2>
-<p class="font-body-sm text-body-sm text-on-surface-variant mb-space-sm break-all"><?php echo esc_html( $user->user_email ); ?></p>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-1 break-all"><?php echo esc_html( $user->user_email ); ?></p>
+<?php if ( function_exists( 'nexxi_kids_is_email_verified' ) && nexxi_kids_is_email_verified( $user ) ) : ?>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label-sm text-label-sm font-bold mb-space-sm" style="background:#dcfce7;color:#166534;"><span class="material-symbols-outlined text-[14px]">verified</span><span>Email đã xác thực</span></span>
+<?php else : ?>
+<div class="mb-space-sm"></div>
+<?php endif; ?>
 <div class="w-full grid grid-cols-2 gap-space-xs pt-space-sm mt-space-xs bg-surface-container-low rounded-lg p-space-sm">
 <div class="flex flex-col items-center"><span class="font-label-sm text-label-sm text-outline">Đơn hàng</span><span class="font-label-md text-label-md text-primary font-bold"><?php echo (int) $orders; ?> đơn</span></div>
 <div class="flex flex-col items-center border-l border-outline-variant/25"><span class="font-label-sm text-label-sm text-outline">Yêu thích</span><span class="font-label-md text-label-md text-primary font-bold" data-nexxi-wishlist-count><?php echo (int) $wishlist; ?></span></div>
@@ -818,6 +823,45 @@ function nexxi_kids_account_dashboard( WP_User $user ) {
 <a class="bg-surface-container-low hover:bg-surface-container-high/60 rounded-lg p-space-md flex flex-col gap-1 transition-colors" href="<?php echo esc_url( $stat[3] ); ?>"><span class="w-9 h-9 rounded-full bg-secondary-fixed text-secondary flex items-center justify-center"><span class="material-symbols-outlined text-[20px]"><?php echo esc_html( $stat[0] ); ?></span></span><span class="font-label-sm text-label-sm text-outline mt-1"><?php echo esc_html( $stat[1] ); ?></span><span class="font-title-md text-title-md text-primary font-bold"><?php echo wp_kses_post( $stat[2] ); ?></span></a>
 <?php endforeach; ?>
 </div>
+<?php
+$email_verified = function_exists( 'nexxi_kids_is_email_verified' ) && nexxi_kids_is_email_verified( $user );
+if ( ! $email_verified ) :
+?>
+<div class="mt-space-md p-space-md rounded-xl bg-surface-container-low border border-outline-variant/30 flex flex-col md:flex-row md:items-center justify-between gap-space-sm">
+	<div class="flex items-start gap-space-sm">
+		<span class="w-10 h-10 rounded-full bg-secondary-fixed text-secondary flex items-center justify-center shrink-0 mt-0.5">
+			<span class="material-symbols-outlined text-[20px]">mark_email_unread</span>
+		</span>
+		<div class="space-y-1">
+			<p class="font-label-lg text-label-lg text-primary font-bold m-0">Xác thực email để đồng bộ đơn hàng trước đó</p>
+			<p class="font-body-sm text-body-sm text-on-surface-variant m-0">Nếu bạn từng đặt hàng nhanh tại NEXXI bằng email <strong><?php echo esc_html( $user->user_email ); ?></strong>, hãy xác thực hộp thư để tự động đồng bộ lịch sử đơn hàng và tích điểm NEXXI Club về tài khoản này.</p>
+		</div>
+	</div>
+	<form method="post" action="<?php echo esc_url( wc_get_page_permalink( 'myaccount' ) ); ?>" class="shrink-0">
+		<?php wp_nonce_field( 'nexxi_email_verify_action', 'nexxi_email_verify_nonce' ); ?>
+		<input type="hidden" name="nexxi_resend_email_verify" value="1">
+		<button type="submit" class="inline-flex items-center justify-center gap-1.5 bg-secondary hover:bg-secondary-container text-on-secondary px-space-md py-2.5 rounded-full font-label-sm text-label-sm font-bold transition-all shadow-sm border-0 cursor-pointer">
+			<span class="material-symbols-outlined text-[16px]">send</span>
+			<span>Gửi lại email xác thực</span>
+		</button>
+	</form>
+</div>
+<?php else : ?>
+<div class="mt-space-md p-space-sm rounded-xl bg-surface-container-low border border-outline-variant/25 flex flex-col sm:flex-row sm:items-center justify-between gap-space-xs">
+	<p class="font-body-sm text-body-sm text-on-surface-variant m-0 flex items-center gap-1.5">
+		<span class="material-symbols-outlined text-[18px]" style="color:#166534;">verified</span>
+		<span>Email đã xác thực — đơn hàng đặt nhanh bằng email này sẽ tự động đồng bộ vào tài khoản của bạn.</span>
+	</p>
+	<form method="post" action="<?php echo esc_url( wc_get_page_permalink( 'myaccount' ) ); ?>" class="shrink-0">
+		<?php wp_nonce_field( 'nexxi_sync_orders_action', 'nexxi_sync_orders_nonce' ); ?>
+		<input type="hidden" name="nexxi_sync_verified_orders" value="1">
+		<button type="submit" class="inline-flex items-center justify-center gap-1.5 bg-surface-container-lowest hover:bg-secondary-fixed/50 text-primary border border-outline-variant/40 px-3.5 py-2 rounded-full font-label-sm text-label-sm font-bold transition-all cursor-pointer">
+			<span class="material-symbols-outlined text-[16px] text-secondary">sync</span>
+			<span>Kiểm tra &amp; đồng bộ đơn đặt trước bằng email này</span>
+		</button>
+	</form>
+</div>
+<?php endif; ?>
 </section>
 <section class="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm">
 <?php echo nexxi_kids_account_section_head( 'Mục 02', 'Đơn Hàng Gần Đây', $count ? '<a class="inline-flex items-center gap-1 font-label-md text-label-md text-secondary font-bold hover:underline self-start sm:self-auto" href="' . esc_url( $orders_url ) . '">Xem tất cả <span class="material-symbols-outlined text-[16px]">arrow_forward</span></a>' : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
@@ -2143,7 +2187,7 @@ function nexxi_kids_render_thankyou_account_banner( $order_id ) {
 						Đơn hàng #<?php echo esc_html( $order->get_order_number() ); ?> đã được đặt thành công!
 					</p>
 					<p class="font-body-sm text-body-sm text-on-surface-variant m-0">
-						Nếu bạn đã có tài khoản NEXXI Club, vui lòng đăng nhập để theo dõi đơn hàng. Hoặc tạo tài khoản thành viên mới tại trang Tài khoản với mật khẩu bảo mật do bạn tự thiết lập để quản lý đơn hàng và nhận ưu đãi thành viên.
+						Nếu bạn đã có tài khoản NEXXI Club, vui lòng đăng nhập để theo dõi đơn hàng. Hoặc đăng ký tài khoản bằng đúng email đặt hàng và xác thực email để tự động đồng bộ lịch sử đơn hàng vào NEXXI Club.
 					</p>
 				</div>
 			</div>
@@ -2220,24 +2264,498 @@ add_filter( 'authenticate', static function ( $user, $username, $password ) {
 	return $user;
 }, 30, 3 );
 
-// Clear legacy password-reset flag once the user sets a new secure password.
-add_action( 'after_password_reset', static function ( $user ) {
-	if ( $user instanceof WP_User ) {
-		delete_user_meta( $user->ID, 'nexxi_auto_created_phone_pass' );
+// Clear legacy password-reset flag, mark email verified (user proved mailbox ownership via reset link),
+// and automatically sync past guest orders placed with that verified email.
+function nexxi_kids_handle_verified_password_reset( $user ) {
+	static $handled = array();
+	if ( ! $user instanceof WP_User || ! $user->exists() ) {
+		return;
 	}
-}, 10, 1 );
+	$uid = (int) $user->ID;
+	if ( isset( $handled[ $uid ] ) ) {
+		return;
+	}
+	$handled[ $uid ] = true;
 
-add_action( 'woocommerce_customer_reset_password', static function ( $user ) {
-	if ( $user instanceof WP_User ) {
-		delete_user_meta( $user->ID, 'nexxi_auto_created_phone_pass' );
+	delete_user_meta( $uid, 'nexxi_auto_created_phone_pass' );
+	if ( nexxi_kids_mark_email_verified( $user ) ) {
+		nexxi_kids_sync_verified_email_past_orders( $uid );
 	}
-}, 10, 1 );
+}
+
+add_action( 'after_password_reset', 'nexxi_kids_handle_verified_password_reset', 10, 1 );
+add_action( 'woocommerce_customer_reset_password', 'nexxi_kids_handle_verified_password_reset', 10, 1 );
 
 add_action( 'woocommerce_save_account_details', static function ( $user_id ) {
+	$user_id = (int) $user_id;
 	if ( ! empty( $_POST['password_1'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
-		delete_user_meta( (int) $user_id, 'nexxi_auto_created_phone_pass' );
+		delete_user_meta( $user_id, 'nexxi_auto_created_phone_pass' );
+	}
+	$user = get_userdata( $user_id );
+	if ( $user instanceof WP_User && ! nexxi_kids_is_email_verified( $user ) ) {
+		$verified_addr = nexxi_kids_normalize_email( (string) get_user_meta( $user_id, 'nexxi_email_verified_addr', true ) );
+		if ( '' !== $verified_addr && ! hash_equals( $verified_addr, nexxi_kids_normalize_email( $user->user_email ) ) ) {
+			nexxi_kids_clear_email_verification( $user_id );
+			nexxi_kids_send_email_verification( $user_id );
+		}
 	}
 }, 20, 1 );
+
+/* ------------------------------------------------------------------ Verified-Email Past Guest Orders Sync (Zero Enumeration / Zero IDOR) */
+
+/**
+ * Normalize an email address for constant-time comparisons.
+ *
+ * @param string $email Raw email address.
+ * @return string
+ */
+function nexxi_kids_normalize_email( $email ) {
+	return strtolower( trim( sanitize_email( (string) $email ) ) );
+}
+
+/**
+ * Determine whether a user's CURRENT email address has been cryptographically verified.
+ *
+ * @param WP_User|int $user WordPress user object or ID.
+ * @return bool
+ */
+function nexxi_kids_is_email_verified( $user ) {
+	if ( is_numeric( $user ) ) {
+		$user = get_userdata( (int) $user );
+	}
+	if ( ! $user instanceof WP_User || ! $user->exists() ) {
+		return false;
+	}
+	$current_email = nexxi_kids_normalize_email( $user->user_email );
+	if ( '' === $current_email || ! is_email( $current_email ) ) {
+		return false;
+	}
+	$flag          = (string) get_user_meta( $user->ID, 'nexxi_email_verified', true );
+	$verified_addr = nexxi_kids_normalize_email( (string) get_user_meta( $user->ID, 'nexxi_email_verified_addr', true ) );
+	return '1' === $flag && '' !== $verified_addr && hash_equals( $verified_addr, $current_email );
+}
+
+/**
+ * Mark a user's current email address as verified and consume any pending verification token.
+ *
+ * @param WP_User $user WordPress user object.
+ * @return bool
+ */
+function nexxi_kids_mark_email_verified( WP_User $user ) {
+	$email = nexxi_kids_normalize_email( $user->user_email );
+	if ( '' === $email || ! is_email( $email ) ) {
+		return false;
+	}
+	update_user_meta( $user->ID, 'nexxi_email_verified', '1' );
+	update_user_meta( $user->ID, 'nexxi_email_verified_addr', $email );
+	update_user_meta( $user->ID, 'nexxi_email_verified_at', current_time( 'mysql' ) );
+	delete_user_meta( $user->ID, '_nexxi_email_verify_token' );
+	return true;
+}
+
+/**
+ * Clear email verification flags and pending token (e.g. when user changes their email address).
+ *
+ * @param int $user_id WordPress user ID.
+ */
+function nexxi_kids_clear_email_verification( $user_id ) {
+	$user_id = (int) $user_id;
+	if ( $user_id <= 0 ) {
+		return;
+	}
+	delete_user_meta( $user_id, 'nexxi_email_verified' );
+	delete_user_meta( $user_id, 'nexxi_email_verified_addr' );
+	delete_user_meta( $user_id, '_nexxi_email_verify_token' );
+}
+
+/**
+ * Send a one-time cryptographic email verification link (24h expiry, SHA-256 stored hash, rate-limited 1/60s & 5/hour).
+ *
+ * @param int $user_id WordPress user ID.
+ * @return array{sent:bool,code:string,message:string,wait?:int}
+ */
+function nexxi_kids_send_email_verification( $user_id ) {
+	static $sent_this_request = array();
+
+	$user_id = (int) $user_id;
+	$user    = get_userdata( $user_id );
+	$hotline = function_exists( 'nexxi_kids_setting' ) ? nexxi_kids_setting( 'nexxi_kids_hotline' ) : '0942 958 091';
+
+	if ( ! $user instanceof WP_User || ! $user->exists() ) {
+		return array(
+			'sent'    => false,
+			'code'    => 'invalid_user',
+			'message' => 'Không tìm thấy tài khoản hợp lệ để gửi email xác thực.',
+		);
+	}
+
+	$norm_email = nexxi_kids_normalize_email( $user->user_email );
+	if ( '' === $norm_email || ! is_email( $norm_email ) ) {
+		return array(
+			'sent'    => false,
+			'code'    => 'invalid_email',
+			'message' => 'Địa chỉ email tài khoản chưa hợp lệ. Vui lòng cập nhật email trong mục Thông tin cá nhân.',
+		);
+	}
+
+	if ( nexxi_kids_is_email_verified( $user ) ) {
+		return array(
+			'sent'    => false,
+			'code'    => 'already_verified',
+			'message' => 'Email tài khoản của bạn đã được xác thực.',
+		);
+	}
+
+	if ( isset( $sent_this_request[ $user_id ] ) ) {
+		return $sent_this_request[ $user_id ];
+	}
+
+	$now        = time();
+	$rate_state = get_user_meta( $user_id, '_nexxi_email_verify_rate', true );
+	$rate_state = is_array( $rate_state ) ? $rate_state : array();
+	$last_sent  = isset( $rate_state['last_sent'] ) ? (int) $rate_state['last_sent'] : 0;
+	$timestamps = isset( $rate_state['timestamps'] ) && is_array( $rate_state['timestamps'] ) ? $rate_state['timestamps'] : array();
+	$timestamps = array_values(
+		array_filter(
+			array_map( 'intval', $timestamps ),
+			static function ( $ts ) use ( $now ) {
+				return $ts > ( $now - HOUR_IN_SECONDS ) && $ts <= $now;
+			}
+		)
+	);
+
+	if ( $last_sent > 0 && ( $now - $last_sent ) < 60 ) {
+		$wait = max( 1, 60 - ( $now - $last_sent ) );
+		return array(
+			'sent'    => false,
+			'code'    => 'rate_limit_minute',
+			'wait'    => $wait,
+			'message' => sprintf( 'Bạn vừa yêu cầu gửi email xác thực. Vui lòng chờ %d giây rồi thử lại nhé.', $wait ),
+		);
+	}
+
+	if ( count( $timestamps ) >= 5 ) {
+		return array(
+			'sent'    => false,
+			'code'    => 'rate_limit_hour',
+			'message' => sprintf( 'Bạn đã yêu cầu gửi email xác thực quá 5 lần trong 1 giờ. Vui lòng kiểm tra hộp thư (kể cả Spam/Quảng cáo), chờ 1 giờ sau hoặc liên hệ Hotline/Zalo %s để được hỗ trợ.', $hotline ),
+		);
+	}
+
+	try {
+		$raw_token = bin2hex( random_bytes( 32 ) );
+	} catch ( Exception $e ) {
+		$raw_token = wp_generate_password( 48, false, false );
+	}
+
+	update_user_meta(
+		$user_id,
+		'_nexxi_email_verify_token',
+		array(
+			'hash'       => hash( 'sha256', $raw_token ),
+			'email'      => $norm_email,
+			'expires_at' => $now + DAY_IN_SECONDS,
+			'created_at' => $now,
+		)
+	);
+
+	$timestamps[] = $now;
+	update_user_meta(
+		$user_id,
+		'_nexxi_email_verify_rate',
+		array(
+			'last_sent'  => $now,
+			'timestamps' => $timestamps,
+		)
+	);
+
+	$account_url = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : home_url( '/tai-khoan/' );
+	$verify_url  = add_query_arg(
+		array(
+			'nexxi_verify_email' => '1',
+			'uid'                => $user_id,
+			'token'              => $raw_token,
+		),
+		$account_url
+	);
+
+	$display_name = nexxi_kids_account_name( $user );
+	$legal_name   = function_exists( 'nexxi_kids_setting' ) ? nexxi_kids_setting( 'nexxi_kids_legal_name' ) : 'HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN';
+	$tax_id       = function_exists( 'nexxi_kids_setting' ) ? nexxi_kids_setting( 'nexxi_kids_tax_id' ) : '079177011195';
+	$address      = function_exists( 'nexxi_kids_setting' ) ? nexxi_kids_setting( 'nexxi_kids_address' ) : '40 Phan Chu Trinh, Phường Tân Sơn Nhì, Thành phố Hồ Chí Minh';
+	$support_mail = function_exists( 'nexxi_kids_setting' ) ? nexxi_kids_setting( 'nexxi_kids_email' ) : 'nexxivinhomes@gmail.com';
+
+	$subject = '[NEXXI Kids Fashion] Xác thực địa chỉ email tài khoản NEXXI Club';
+	$body    = '<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"></head><body style="margin:0;padding:24px;background:#fbf9f5;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Arial,sans-serif;color:#1b1c1a;">'
+		. '<div style="max-width:580px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #ece7df;">'
+		. '<div style="background:#031444;padding:24px 28px;color:#ffffff;">'
+		. '<div style="font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:#ffdad2;font-weight:700;">NEXXI Club · Xác Thực Bảo Mật</div>'
+		. '<h1 style="margin:6px 0 0;font-size:20px;line-height:1.35;color:#ffffff;">Xác thực địa chỉ email của bạn</h1>'
+		. '</div>'
+		. '<div style="padding:28px;font-size:15px;line-height:1.65;color:#1b1c1a;">'
+		. '<p style="margin:0 0 14px;">Xin chào <strong>' . esc_html( $display_name ) . '</strong>,</p>'
+		. '<p style="margin:0 0 14px;">Cảm ơn bạn đã đăng ký tài khoản thành viên <strong>NEXXI Club</strong> tại <strong>NEXXI Kids Fashion</strong>. Vui lòng nhấn nút bên dưới để xác thực địa chỉ email <strong>' . esc_html( $user->user_email ) . '</strong> và tự động đồng bộ các đơn hàng bạn từng đặt bằng email này về tài khoản của mình:</p>'
+		. '<div style="text-align:center;margin:24px 0;">'
+		. '<a href="' . esc_url( $verify_url ) . '" style="display:inline-block;background:#fd6a49;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:14px 28px;border-radius:999px;">Xác thực email ngay</a>'
+		. '</div>'
+		. '<p style="margin:0 0 12px;font-size:13px;color:#555b6e;">Liên kết xác thực có hiệu lực trong vòng <strong>24 giờ</strong> và chỉ sử dụng <strong>01 lần</strong>. Nếu nút bấm không hoạt động, vui lòng sao chép đường dẫn sau dán vào trình duyệt:</p>'
+		. '<p style="margin:0 0 18px;font-size:12.5px;word-break:break-all;background:#f7f4ee;padding:10px 12px;border-radius:8px;color:#031444;">' . esc_html( $verify_url ) . '</p>'
+		. '<p style="margin:0;font-size:13px;color:#555b6e;">Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email này — tài khoản và dữ liệu của bạn vẫn được bảo vệ an toàn.</p>'
+		. '</div>'
+		. '<div style="background:#f7f4ee;padding:18px 28px;font-size:12px;line-height:1.6;color:#555b6e;border-top:1px solid #ece7df;">'
+		. '<strong style="color:#031444;">NEXXI Kids Fashion — ' . esc_html( $legal_name ) . '</strong><br>'
+		. 'MST: ' . esc_html( $tax_id ) . ' · Địa chỉ: ' . esc_html( $address ) . '<br>'
+		. 'Hotline/Zalo: ' . esc_html( $hotline ) . ' · Email: ' . esc_html( $support_mail )
+		. '</div></div></body></html>';
+
+	$headers = array( 'Content-Type: text/html; charset=UTF-8' );
+	$sent    = wp_mail( $user->user_email, $subject, $body, $headers );
+
+	if ( $sent ) {
+		$result = array(
+			'sent'    => true,
+			'code'    => 'sent',
+			'message' => 'Đã gửi email xác thực đến ' . $user->user_email . '. Vui lòng kiểm tra hộp thư (kể cả mục Spam/Quảng cáo) và nhấn liên kết xác thực trong vòng 24 giờ.',
+		);
+	} else {
+		$result = array(
+			'sent'    => false,
+			'code'    => 'mail_failed',
+			'message' => sprintf( 'Hệ thống tạm thời chưa thể gửi email xác thực (lỗi kết nối máy chủ thư). Vui lòng thử lại sau ít phút hoặc liên hệ Hotline/Zalo %s để được hỗ trợ ngay.', $hotline ),
+		);
+	}
+
+	$sent_this_request[ $user_id ] = $result;
+	return $result;
+}
+
+/**
+ * Sync past guest orders (`customer_id = 0` matching exact billing_email) into a VERIFIED customer account.
+ * Also awards member points idempotently for completed orders and refreshes cached CRM/WC stats.
+ *
+ * @param int $user_id WordPress user ID.
+ * @return int Number of guest orders newly linked to the account.
+ */
+function nexxi_kids_sync_verified_email_past_orders( $user_id ) {
+	$user_id = (int) $user_id;
+	if ( $user_id <= 0 ) {
+		return 0;
+	}
+	$user = get_userdata( $user_id );
+	if ( ! $user instanceof WP_User || ! nexxi_kids_is_email_verified( $user ) ) {
+		return 0;
+	}
+	if ( ! function_exists( 'wc_update_new_customer_past_orders' ) ) {
+		return 0;
+	}
+
+	$linked_count = (int) wc_update_new_customer_past_orders( $user_id );
+
+	if ( isset( $GLOBALS['nexxi_crm_order_stats'][ $user_id ] ) ) {
+		unset( $GLOBALS['nexxi_crm_order_stats'][ $user_id ] );
+	}
+	if ( $linked_count > 0 ) {
+		delete_user_meta( $user_id, '_order_count' );
+		delete_user_meta( $user_id, '_money_spent' );
+	}
+
+	// Idempotently award member points for any completed orders belonging to this verified user not yet credited.
+	if ( function_exists( 'wc_get_orders' ) ) {
+		$completed_orders = wc_get_orders(
+			array(
+				'customer_id' => $user_id,
+				'status'      => array( 'wc-completed' ),
+				'limit'       => 100,
+				'orderby'     => 'date',
+				'order'       => 'ASC',
+			)
+		);
+		foreach ( (array) $completed_orders as $ord ) {
+			if ( $ord instanceof WC_Order && 'yes' !== (string) $ord->get_meta( '_nexxi_points_awarded' ) ) {
+				nexxi_kids_award_order_points( $ord, $user_id );
+			}
+		}
+
+		// If newly linked guest orders exist and user's address book is still empty, hydrate from their latest linked order.
+		if ( $linked_count > 0 ) {
+			$existing_book = get_user_meta( $user_id, 'nexxi_address_book', true );
+			if ( empty( $existing_book ) || ! is_array( $existing_book ) ) {
+				$latest_orders = wc_get_orders(
+					array(
+						'customer_id' => $user_id,
+						'limit'       => 1,
+						'orderby'     => 'date',
+						'order'       => 'DESC',
+					)
+				);
+				if ( ! empty( $latest_orders ) && $latest_orders[0] instanceof WC_Order ) {
+					nexxi_kids_sync_order_to_user_profile( $user_id, $latest_orders[0] );
+				}
+			}
+		}
+	}
+
+	return $linked_count;
+}
+
+// Handle one-time cryptographic email verification link (?nexxi_verify_email=1&uid=...&token=...).
+add_action( 'template_redirect', static function () {
+	if ( is_admin() || empty( $_GET['nexxi_verify_email'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return;
+	}
+	nocache_headers();
+	if ( ! headers_sent() ) {
+		@header( 'X-LiteSpeed-Cache-Control: no-cache' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		@header( 'Referrer-Policy: no-referrer' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+	}
+
+	$account_url = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : home_url( '/tai-khoan/' );
+	$uid         = isset( $_GET['uid'] ) ? absint( wp_unslash( $_GET['uid'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$raw_token   = isset( $_GET['token'] ) ? trim( (string) wp_unslash( $_GET['token'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+
+	$is_valid = false;
+	$user     = $uid > 0 ? get_userdata( $uid ) : null;
+	if ( $user instanceof WP_User && $user->exists() && strlen( $raw_token ) >= 32 && strlen( $raw_token ) <= 128 ) {
+		$stored = get_user_meta( $uid, '_nexxi_email_verify_token', true );
+		if ( is_array( $stored ) && ! empty( $stored['hash'] ) && ! empty( $stored['email'] ) && ! empty( $stored['expires_at'] ) ) {
+			if ( time() > (int) $stored['expires_at'] ) {
+				delete_user_meta( $uid, '_nexxi_email_verify_token' );
+			} else {
+				$token_ok = hash_equals( (string) $stored['hash'], hash( 'sha256', $raw_token ) );
+				$email_ok = hash_equals( nexxi_kids_normalize_email( (string) $stored['email'] ), nexxi_kids_normalize_email( $user->user_email ) );
+				$is_valid = $token_ok && $email_ok;
+			}
+		}
+	}
+
+	if ( ! $is_valid ) {
+		if ( is_user_logged_in() && function_exists( 'wc_add_notice' ) ) {
+			wc_add_notice( 'Liên kết xác thực email không hợp lệ hoặc đã hết hạn (24 giờ). Vui lòng nhấn "Gửi lại email xác thực" để nhận liên kết mới.', 'error' );
+			wp_safe_redirect( $account_url );
+			exit;
+		}
+		wp_safe_redirect( add_query_arg( 'nexxi_email_verified', 'invalid', $account_url ) );
+		exit;
+	}
+
+	nexxi_kids_mark_email_verified( $user );
+	$synced_count = nexxi_kids_sync_verified_email_past_orders( $user->ID );
+
+	// Zero Auto-Login & Zero Enumeration: only display sync count if the visitor is already logged into THIS exact account.
+	if ( is_user_logged_in() && get_current_user_id() === (int) $user->ID ) {
+		if ( function_exists( 'wc_add_notice' ) ) {
+			if ( $synced_count > 0 ) {
+				wc_add_notice(
+					sprintf( 'Xác thực email thành công! Hệ thống đã tự động đồng bộ %d đơn hàng đặt trước đó về tài khoản NEXXI Club của bạn.', $synced_count ),
+					'success'
+				);
+			} else {
+				wc_add_notice(
+					'Xác thực email thành công! Các đơn hàng đặt bằng email này sẽ luôn được tự động đồng bộ về tài khoản NEXXI Club của bạn.',
+					'success'
+				);
+			}
+		}
+		wp_safe_redirect( $account_url );
+		exit;
+	}
+
+	if ( is_user_logged_in() && function_exists( 'wc_add_notice' ) ) {
+		wc_add_notice( 'Xác thực email hoàn tất! Vui lòng đăng nhập đúng tài khoản tương ứng để theo dõi lịch sử đơn hàng.', 'success' );
+		wp_safe_redirect( $account_url );
+		exit;
+	}
+
+	wp_safe_redirect( add_query_arg( 'nexxi_email_verified', '1', $account_url ) );
+	exit;
+}, 5 );
+
+// Handle logged-in Dashboard POST actions: Resend verification email OR manually trigger verified-email order sync.
+add_action( 'template_redirect', static function () {
+	if ( is_admin() || ! is_user_logged_in() || 'POST' !== ( isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( (string) $_SERVER['REQUEST_METHOD'] ) : '' ) ) {
+		return;
+	}
+	$account_url = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : home_url( '/tai-khoan/' );
+
+	if ( ! empty( $_POST['nexxi_resend_email_verify'] ) ) {
+		if ( ! isset( $_POST['nexxi_email_verify_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['nexxi_email_verify_nonce'] ) ), 'nexxi_email_verify_action' ) ) {
+			if ( function_exists( 'wc_add_notice' ) ) {
+				wc_add_notice( 'Phiên làm việc đã hết hạn. Vui lòng tải lại trang và thử lại.', 'error' );
+			}
+			wp_safe_redirect( $account_url );
+			exit;
+		}
+		$res = nexxi_kids_send_email_verification( get_current_user_id() );
+		if ( function_exists( 'wc_add_notice' ) ) {
+			wc_add_notice( $res['message'], $res['sent'] ? 'success' : 'error' );
+		}
+		wp_safe_redirect( $account_url );
+		exit;
+	}
+
+	if ( ! empty( $_POST['nexxi_sync_verified_orders'] ) ) {
+		if ( ! isset( $_POST['nexxi_sync_orders_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['nexxi_sync_orders_nonce'] ) ), 'nexxi_sync_orders_action' ) ) {
+			if ( function_exists( 'wc_add_notice' ) ) {
+				wc_add_notice( 'Phiên làm việc đã hết hạn. Vui lòng tải lại trang và thử lại.', 'error' );
+			}
+			wp_safe_redirect( $account_url );
+			exit;
+		}
+		$uid = get_current_user_id();
+		if ( ! nexxi_kids_is_email_verified( $uid ) ) {
+			if ( function_exists( 'wc_add_notice' ) ) {
+				wc_add_notice( 'Vui lòng xác thực địa chỉ email trước khi đồng bộ đơn hàng cũ.', 'error' );
+			}
+			wp_safe_redirect( $account_url );
+			exit;
+		}
+		$synced = nexxi_kids_sync_verified_email_past_orders( $uid );
+		if ( function_exists( 'wc_add_notice' ) ) {
+			if ( $synced > 0 ) {
+				wc_add_notice( sprintf( 'Đã đồng bộ thêm %d đơn hàng đặt bằng email đã xác thực về tài khoản của bạn!', $synced ), 'success' );
+			} else {
+				wc_add_notice( 'Không phát hiện thêm đơn hàng vãng lai mới nào cho email này. Lịch sử đơn hàng của bạn đã được cập nhật đầy đủ.', 'notice' );
+			}
+		}
+		wp_safe_redirect( $account_url );
+		exit;
+	}
+}, 6 );
+
+// Auto-sync any new guest orders placed with a verified email whenever the verified member logs in.
+add_action( 'wp_login', static function ( $user_login, $user ) {
+	if ( $user instanceof WP_User && ! user_can( $user, 'manage_options' ) && nexxi_kids_is_email_verified( $user ) ) {
+		nexxi_kids_sync_verified_email_past_orders( $user->ID );
+	}
+}, 20, 2 );
+
+// Revoke email verification & send a new verification email if a user changes their email address.
+add_action( 'profile_update', static function ( $user_id, $old_user_data ) {
+	$user_id = (int) $user_id;
+	if ( $user_id <= 0 || ! $old_user_data instanceof WP_User ) {
+		return;
+	}
+	$new_user = get_userdata( $user_id );
+	if ( ! $new_user instanceof WP_User ) {
+		return;
+	}
+	$old_email = nexxi_kids_normalize_email( $old_user_data->user_email );
+	$new_email = nexxi_kids_normalize_email( $new_user->user_email );
+	if ( '' === $new_email || hash_equals( $old_email, $new_email ) ) {
+		return;
+	}
+
+	nexxi_kids_clear_email_verification( $user_id );
+	$res = nexxi_kids_send_email_verification( $user_id );
+	if ( ! is_admin() && function_exists( 'wc_add_notice' ) ) {
+		wc_add_notice(
+			$res['sent']
+				? 'Bạn vừa thay đổi địa chỉ email. Vui lòng kiểm tra hộp thư email mới (kể cả Spam/Quảng cáo) và nhấn liên kết xác thực trong 24 giờ để tiếp tục đồng bộ đơn hàng.'
+				: $res['message'],
+			$res['sent'] ? 'notice' : 'error'
+		);
+	}
+}, 20, 2 );
 
 /* ------------------------------------------------------------------ One-time Idempotent P0 Privacy & Security DB Migration */
 
@@ -2340,6 +2858,21 @@ add_action( 'woocommerce_created_customer', static function ( $customer_id ) {
 		update_user_meta( $customer_id, 'billing_phone', $phone );
 		update_user_meta( $customer_id, 'shipping_phone', $phone );
 		update_user_meta( $customer_id, 'nexxi_phone_normalized', nexxi_kids_normalize_phone( $phone ) );
+	}
+
+	// Never sync past guest orders before email ownership is verified!
+	// Send a one-time cryptographic verification link (24h expiry) and show a generic notice without enumerating orders.
+	nexxi_kids_clear_email_verification( $customer_id );
+	$verify_res = nexxi_kids_send_email_verification( $customer_id );
+	if ( function_exists( 'wc_add_notice' ) ) {
+		if ( $verify_res['sent'] ) {
+			wc_add_notice(
+				'Đăng ký tài khoản NEXXI Club thành công! Vui lòng kiểm tra hộp thư email (kể cả mục Spam/Quảng cáo) và nhấn liên kết xác thực trong 24 giờ để đồng bộ các đơn hàng đặt trước đây.',
+				'success'
+			);
+		} else {
+			wc_add_notice( $verify_res['message'], 'notice' );
+		}
 	}
 }, 20 );
 
