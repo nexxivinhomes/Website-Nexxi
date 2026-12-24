@@ -6,11 +6,11 @@
  *
  * Runs once per version in wp-admin and ONLY creates pages whose slug does
  * not exist yet (any status, including drafts and trash). Existing pages are
- * never modified, so content edited by the shop owner is always preserved.
+ * never modified, except one-time explicit legal migration hooks.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-const NEXXI_KIDS_PAGES_VERSION = '4';
+const NEXXI_KIDS_PAGES_VERSION = '5';
 
 function nexxi_kids_default_pages() {
 	return array(
@@ -145,7 +145,7 @@ function nexxi_kids_default_pages() {
 		),
 		'chinh-sach-bao-mat' => array(
 			'title'   => 'Chính Sách Bảo Mật Thông Tin & Quyền Riêng Tư (Bảo Vệ Dữ Liệu Cá Nhân)',
-			'content' => '<p><strong>Phiên bản 2.0 — Hiệu lực từ ngày 24/12/2026.</strong> Chính sách này áp dụng cho toàn bộ hoạt động thương mại điện tử nội địa Việt Nam trên website <strong>https://nexxi.vn</strong> (Thương hiệu <strong>NEXXI – Nexxi Kids Fashion</strong>), do <strong>HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN</strong> sở hữu và vận hành.</p>
+			'content' => '<p><strong>Phiên bản 2.1 — Hiệu lực từ ngày 24/12/2026.</strong> Chính sách này áp dụng cho toàn bộ hoạt động thương mại điện tử nội địa Việt Nam trên website <strong>https://nexxi.vn</strong> (Thương hiệu <strong>NEXXI – Nexxi Kids Fashion</strong>), do <strong>HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN</strong> sở hữu và vận hành.</p>
 
 <h2>1. Thông tin đơn vị kiểm soát dữ liệu, căn cứ pháp lý &amp; phạm vi áp dụng</h2>
 <p><strong>Đơn vị sở hữu website, Bên kiểm soát và xử lý dữ liệu cá nhân:</strong></p>
@@ -167,7 +167,7 @@ function nexxi_kids_default_pages() {
 <ul>
 <li><strong>Thông tin định danh &amp; liên hệ của người mua trưởng thành (18+):</strong> Họ và tên người mua/người nhận hàng, số điện thoại liên hệ, địa chỉ email, địa chỉ giao nhận hàng hóa tại Việt Nam.</li>
 <li><strong>Thông tin tài khoản &amp; giao dịch:</strong> Tên đăng nhập, mật khẩu (được mã hóa một chiều trên hệ thống), lịch sử đơn hàng, lịch sử đổi trả hàng hóa, điểm tích lũy chương trình thành viên NEXXI Club, nội dung đánh giá sản phẩm và lời nhắn yêu cầu tư vấn gửi qua trang <a href="/lien-he/">Liên hệ</a>.</li>
-<li><strong>Thông tin kỹ thuật phiên truy cập:</strong> Địa chỉ IP, loại thiết bị, trình duyệt, thời gian truy cập và nguồn giới thiệu đơn hàng.</li>
+<li><strong>Thông tin kỹ thuật phiên truy cập:</strong> Địa chỉ IP, loại thiết bị, trình duyệt (User-Agent), thời gian truy cập và nguồn giới thiệu đơn hàng (UTM, Order Attribution) phục vụ bảo mật, đối soát đơn hàng và được tự động xóa/ẩn danh định kỳ sau 90 ngày theo Mục 8.</li>
 </ul>
 <h3>b) Dữ liệu cá nhân nhạy cảm (Điều 4 Nghị định 356/2025/NĐ-CP)</h3>
 <ul>
@@ -188,7 +188,7 @@ function nexxi_kids_default_pages() {
 
 <h2>4. Nguyên tắc lấy sự đồng ý và cơ chế rút lại sự đồng ý</h2>
 <ul>
-<li><strong>Nguyên tắc lấy sự đồng ý (Điều 9 Khoản 2–4 Luật 91/2025/QH15 &amp; Điều 17 Luật 19/2023/QH15):</strong> Trước hoặc tại thời điểm thu thập dữ liệu, NEXXI công khai đầy đủ chính sách này để Quý khách biết rõ loại dữ liệu, mục đích xử lý, danh tính bên kiểm soát cùng quyền và nghĩa vụ của mình. Sự đồng ý được thiết lập rõ ràng, tự nguyện, tách bạch cho từng mục đích ở định dạng có thể in, sao chép hoặc kiểm chứng (lưu nhật ký đồng ý). Hộ kinh doanh không sử dụng ô đánh dấu tích sẵn cho các mục đích tùy chọn, không đặt điều kiện buộc đồng ý nhận quảng cáo mới được mua hàng và không coi sự im lặng hay không phản hồi là sự đồng ý.</li>
+<li><strong>Nguyên tắc lấy sự đồng ý &amp; Nhật ký đồng ý (Điều 9 Khoản 2–4 Luật 91/2025/QH15 &amp; Điều 17 Luật 19/2023/QH15):</strong> Trước hoặc tại thời điểm thu thập dữ liệu, NEXXI công khai đầy đủ chính sách này để Quý khách biết rõ loại dữ liệu, mục đích xử lý, danh tính bên kiểm soát cùng quyền và nghĩa vụ của mình. Sự đồng ý được thiết lập rõ ràng, tự nguyện, tách bạch cho từng mục đích ở định dạng có thể in, sao chép hoặc kiểm chứng. Riêng trên biểu mẫu Đăng ký tài khoản tại <a href="/tai-khoan/">Tài khoản</a>, khách hàng <strong>chủ động tích chọn xác nhận đồng ý (ô đánh dấu không tích sẵn)</strong> và hệ thống tự động ghi nhận <strong>Nhật ký đồng ý đăng ký (Consent Log)</strong> kèm thời điểm, phiên bản chính sách áp dụng. Hộ kinh doanh không đặt điều kiện buộc đồng ý nhận quảng cáo mới được mua hàng và không coi sự im lặng hay không phản hồi là sự đồng ý.</li>
 <li><strong>Cơ chế rút lại sự đồng ý (Điều 10 Luật 91/2025/QH15):</strong> Quý khách có quyền rút lại sự đồng ý bất kỳ lúc nào thông qua tùy chọn cài đặt quyền riêng tư/Cookie, liên kết hủy đăng ký trong email/tin nhắn quảng cáo, cập nhật trong trang <a href="/tai-khoan/">Tài khoản</a>, hoặc gửi yêu cầu qua Hotline/Zalo <strong>0942 958 091</strong> / Email <strong>nexxivinhomes@gmail.com</strong>. Việc rút lại sự đồng ý không làm ảnh hưởng đến tính hợp pháp của các hoạt động xử lý đã thực hiện trước thời điểm rút đồng ý. NEXXI sẽ ngừng xử lý và thông báo cho các bên liên quan thực hiện đúng thời hạn quy định tại Mục 9.</li>
 </ul>
 
@@ -203,12 +203,13 @@ function nexxi_kids_default_pages() {
 </ul>
 
 <h2 id="cookie">6. Chính sách Cookie, công cụ đo lường, quảng cáo hành vi và quyền từ chối</h2>
-<p>Để vận hành giỏ hàng, đo lường hiệu quả thương mại điện tử và tối ưu dịch vụ, website <strong>https://nexxi.vn</strong> sử dụng các nhóm Cookie và công cụ phân tích được công khai trung thực sau đây:</p>
+<p>Nhằm giảm thiểu tối đa việc chia sẻ dữ liệu ra ngoài hệ thống, website <strong>https://nexxi.vn</strong> đã <strong>tắt hoàn toàn Jetpack Stats, WooCommerce Analytics (stats.wp.com) và dịch vụ ảnh đại diện Gravatar (gravatar.com)</strong> trên giao diện người dùng; đồng thời <strong>tự lưu trữ nội bộ toàn bộ phông chữ hiển thị (self-hosted fonts) và ảnh đại diện thành viên</strong> ngay trên máy chủ Việt Nam của <strong>nexxi.vn</strong> (không còn truyền địa chỉ IP khách truy cập sang Google Fonts hay Gravatar).</p>
+<p>Các nhóm Cookie và công cụ phân tích hiện vẫn đang vận hành trên <strong>https://nexxi.vn</strong> được công khai trung thực như sau:</p>
 <ul>
 <li><strong>Cookie thiết yếu:</strong> Duy trì phiên đăng nhập, trạng thái giỏ hàng WooCommerce, bảo mật biểu mẫu và ghi nhớ thiết lập tùy chọn của người dùng.</li>
-<li><strong>Công cụ phân tích &amp; đo lường hiệu năng thương mại điện tử:</strong> <strong>Google Tag (GT-NNXM2DLF)</strong>, <strong>Jetpack / WooCommerce Analytics (stats.wp.com)</strong> và <strong>WooCommerce Order Attribution (sourcebuster)</strong> để thống kê lượt truy cập, nguồn giới thiệu đơn hàng và hiệu năng vận hành website.</li>
+<li><strong>Công cụ phân tích &amp; đo lường hiệu năng thương mại điện tử:</strong> <strong>Google Tag (GT-NNXM2DLF)</strong> và cơ chế ghi nhận nguồn giới thiệu đơn hàng nội bộ (<strong>WooCommerce Order Attribution / sourcebuster</strong>) để thống kê lượt truy cập, nguồn đơn hàng và hiệu năng vận hành website (dữ liệu kỹ thuật đo lường lưu trên đơn hàng được hệ thống tự động xóa/ẩn danh sau <strong>90 ngày</strong> theo Mục 8).</li>
 <li><strong>Công cụ đo lường chuyển đổi &amp; quảng cáo trực tuyến:</strong> <strong>Meta Pixel</strong> và <strong>Meta Conversions API (CAPI)</strong> nhằm ghi nhận các sự kiện mua sắm tiêu chuẩn (xem sản phẩm, thêm vào giỏ hàng, hoàn tất đơn hàng) phục vụ đo lường hiệu quả quảng cáo và phân phối quảng cáo phù hợp cho khách hàng trưởng thành (18+).</li>
-<li><strong>Phạm vi kỹ thuật hiện hành:</strong> Hệ thống hiện không chạy Meta Pixel trên khu vực tài khoản cá nhân; các công cụ phân tích nền tảng như Google Tag, Jetpack/WooCommerce Analytics và ghi nhận nguồn truy cập có thể hoạt động trên phạm vi toàn bộ các trang của website trừ khi khách hàng áp dụng cơ chế từ chối bên dưới.</li>
+<li><strong>Phạm vi kỹ thuật hiện hành:</strong> Hệ thống không chạy Meta Pixel trên khu vực tài khoản cá nhân (<a href="/tai-khoan/">/tai-khoan/</a>); các công cụ đo lường nền tảng như Google Tag và ghi nhận nguồn giới thiệu đơn hàng có thể hoạt động trên phạm vi website trừ khi khách hàng áp dụng cơ chế từ chối bên dưới.</li>
 </ul>
 <p><strong>Quyền từ chối Cookie, từ chối chia sẻ dữ liệu và ngừng nhận quảng cáo (Điều 28 Khoản 8 &amp; Điều 29 Khoản 3–4 Luật 91/2025/QH15):</strong></p>
 <ul>
@@ -219,27 +220,28 @@ function nexxi_kids_default_pages() {
 
 <h2>7. Tổ chức, cá nhân tiếp cận dữ liệu và việc chuyển dữ liệu xuyên biên giới</h2>
 <p><strong>Cam kết không mua bán dữ liệu cá nhân:</strong> Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan nghiêm cấm và không thực hiện hành vi mua, bán dữ liệu cá nhân của khách hàng dưới mọi hình thức theo <strong>Điều 7 Khoản 6 Luật 91/2025/QH15</strong>.</p>
-<p><strong>Lưu trữ dữ liệu gốc tại Việt Nam:</strong> Hộ kinh doanh chỉ phục vụ giao dịch bán hàng và giao nhận nội địa Việt Nam; toàn bộ cơ sở dữ liệu website và hồ sơ đơn hàng gốc của <strong>https://nexxi.vn</strong> được lưu trữ trên hạ tầng máy chủ đặt tại Việt Nam do nhà cung cấp <strong>Mắt Bão</strong> vận hành.</p>
-<p><strong>Danh sách các tổ chức, cá nhân có thể tiếp cận thông tin (Điều 69 Nghị định 52/2013/NĐ-CP &amp; Điều 17 Luật 91/2025/QH15):</strong></p>
+<p><strong>Lưu trữ dữ liệu gốc &amp; tài nguyên nội bộ tại Việt Nam:</strong> Hộ kinh doanh chỉ phục vụ giao dịch bán hàng và giao nhận nội địa Việt Nam; toàn bộ cơ sở dữ liệu website, hồ sơ đơn hàng gốc, phông chữ hiển thị và ảnh đại diện thành viên của <strong>https://nexxi.vn</strong> đều được lưu trữ nội bộ trên hạ tầng máy chủ đặt tại Việt Nam do nhà cung cấp <strong>Mắt Bão</strong> vận hành. Website không còn truyền dữ liệu truy cập của khách hàng tới Jetpack Stats, WooCommerce Analytics, Gravatar hay máy chủ Google Fonts bên ngoài.</p>
+<p><strong>Danh sách đầy đủ các tổ chức, cá nhân có thể tiếp cận thông tin (Điều 69 Nghị định 52/2013/NĐ-CP &amp; Điều 17 Luật 91/2025/QH15):</strong></p>
 <ul>
 <li><strong>Nhân sự nội bộ được phân quyền của Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan:</strong> Bộ phận xử lý đơn hàng, đóng gói giao vận, kế toán và chăm sóc khách hàng trong phạm vi nhiệm vụ được giao.</li>
 <li><strong>Đơn vị vận chuyển nội địa Việt Nam:</strong> Các đối tác giao nhận chuyển phát nội địa để vận chuyển kiện hàng đến đúng địa chỉ người nhận và thu hộ COD (chỉ tiếp cận họ tên, số điện thoại, địa chỉ giao hàng và giá trị thu hộ).</li>
 <li><strong>Nền tảng quản lý bán hàng &amp; thông báo vận hành:</strong> Nền tảng quản lý đơn hàng <strong>Pancake POS</strong> (pos.pages.fm) và kênh thông báo trạng thái đơn hàng qua <strong>Zalo</strong> phục vụ điều phối kho vận và chăm sóc đơn hàng.</li>
 <li><strong>Ngân hàng thương mại tại Việt Nam:</strong> Tiếp cận thông tin giao dịch chuyển khoản khi khách hàng thanh toán chuyển khoản hoặc nhận hoàn tiền đổi trả.</li>
-<li><strong>Đơn vị hạ tầng lưu trữ &amp; thư điện tử chăm sóc khách hàng:</strong> Nhà cung cấp máy chủ đặt tại Việt Nam (<strong>Mắt Bão</strong>) và hộp thư chăm sóc khách hàng qua dịch vụ <strong>Google Gmail</strong>.</li>
-<li><strong>Đối tác công cụ phân tích, đo lường &amp; quảng cáo:</strong> <strong>Meta Platforms, Inc.</strong> (Meta Pixel &amp; Meta Conversions API), <strong>Google LLC</strong> (Google Tag) và <strong>Automattic Inc.</strong> (Jetpack / WooCommerce Analytics).</li>
+<li><strong>Đơn vị hạ tầng lưu trữ &amp; thư điện tử chăm sóc khách hàng:</strong> Nhà cung cấp máy chủ đặt tại Việt Nam (<strong>Mắt Bão</strong>) và hộp thư chăm sóc khách hàng qua dịch vụ <strong>Google Gmail</strong> (<strong>nexxivinhomes@gmail.com</strong>).</li>
+<li><strong>Đối tác công cụ phân tích, đo lường &amp; quảng cáo:</strong> <strong>Meta Platforms, Inc.</strong> (Meta Pixel &amp; Meta Conversions API) và <strong>Google LLC</strong> (Google Tag).</li>
 <li><strong>Cơ quan nhà nước có thẩm quyền:</strong> Cung cấp theo yêu cầu hợp pháp bằng văn bản của cơ quan có thẩm quyền tại Việt Nam.</li>
 </ul>
-<p><strong>Minh bạch về chuyển dữ liệu cá nhân xuyên biên giới (Điều 12 &amp; Điều 20 Luật 91/2025/QH15):</strong> Mặc dù hoạt động kinh doanh chỉ phục vụ giao dịch nội địa Việt Nam và dữ liệu đơn hàng gốc lưu trữ tại máy chủ Việt Nam (Mắt Bão), Quý khách được thông báo công khai rằng một số nền tảng công nghệ, hộp thư điện tử, phân tích và đo lường quảng cáo bên thứ ba nêu trên (<strong>Meta Platforms, Inc., Google LLC, Automattic Inc.</strong>) vận hành máy chủ toàn cầu đặt ngoài lãnh thổ Việt Nam. Theo <strong>Điều 12 Khoản 1 Luật 91/2025/QH15</strong>, dữ liệu cá nhân sau khi được mã hóa hoặc băm (như email, số điện thoại, họ tên băm bằng chuẩn SHA-256 khi gửi qua Meta Conversions API) vẫn là dữ liệu cá nhân. Hộ kinh doanh tuân thủ quy định tại <strong>Điều 12 và Điều 20 Luật 91/2025/QH15</strong> cùng <strong>Nghị định 356/2025/NĐ-CP</strong>, sử dụng truyền tải mã hóa SSL/TLS và thực hiện đầy đủ nghĩa vụ đánh giá tác động chuyển dữ liệu cá nhân xuyên biên giới theo quy định pháp luật hiện hành.</p>
+<p><strong>Minh bạch về chuyển dữ liệu cá nhân xuyên biên giới (Điều 12 &amp; Điều 20 Luật 91/2025/QH15):</strong> Mặc dù hoạt động kinh doanh chỉ phục vụ giao dịch nội địa Việt Nam và dữ liệu đơn hàng gốc lưu trữ tại máy chủ Việt Nam (Mắt Bão), Quý khách được thông báo công khai rằng một số nền tảng công nghệ, hộp thư điện tử, phân tích và đo lường quảng cáo bên thứ ba nêu trên (<strong>Meta Platforms, Inc.</strong> và <strong>Google LLC</strong>) vận hành hệ thống máy chủ toàn cầu đặt ngoài lãnh thổ Việt Nam. Theo <strong>Điều 12 Khoản 1 Luật 91/2025/QH15</strong>, dữ liệu cá nhân sau khi được mã hóa hoặc băm (như email, số điện thoại, họ tên băm bằng chuẩn SHA-256 khi gửi qua Meta Conversions API) vẫn là dữ liệu cá nhân. Hộ kinh doanh tuân thủ quy định tại <strong>Điều 12 và Điều 20 Luật 91/2025/QH15</strong> cùng <strong>Nghị định 356/2025/NĐ-CP</strong>, sử dụng truyền tải mã hóa SSL/TLS và thực hiện đầy đủ nghĩa vụ đánh giá tác động chuyển dữ liệu cá nhân xuyên biên giới theo quy định pháp luật hiện hành.</p>
 
-<h2>8. Thời gian lưu trữ, xóa, hủy và khử nhận dạng dữ liệu cá nhân</h2>
+<h2>8. Thời gian lưu trữ, xóa tự động, hủy và khử nhận dạng dữ liệu cá nhân</h2>
 <p>Dữ liệu cá nhân chỉ được lưu trữ trong thời gian phù hợp với mục đích xử lý và yêu cầu của pháp luật Việt Nam (<strong>Điều 3 Khoản 3, Điều 14, Điều 28 Khoản 8 điểm b Luật 91/2025/QH15; Luật Thương mại điện tử 122/2025/QH15</strong>):</p>
 <ul>
 <li><strong>Thông tin đơn hàng &amp; giao dịch thương mại điện tử:</strong> Lưu trữ tối thiểu <strong>01 năm</strong> đến <strong>03 năm</strong> kể từ thời điểm hoàn tất giao dịch để phục vụ đổi trả, giải quyết tranh chấp và nghĩa vụ lưu trữ giao dịch thương mại điện tử; chứng từ kế toán, hóa đơn, hồ sơ thuế lưu trữ từ <strong>05 năm đến 10 năm</strong> theo Luật Kế toán và pháp luật về thuế.</li>
+<li><strong>Dữ liệu kỹ thuật đo lường gắn trên đơn hàng (Tự động xóa/ẩn danh sau 90 ngày):</strong> Website tích hợp tác vụ tự động định kỳ (<strong>WP-Cron</strong>) để <strong>tự động xóa bỏ và ẩn danh các dữ liệu kỹ thuật đo lường lưu kèm trên đơn hàng</strong> (gồm địa chỉ <code>IP</code>, thông tin trình duyệt <code>User-Agent</code>, mã cookie đo lường <code>_fbp</code>, <code>_fbc</code>, tham số chiến dịch <code>UTM</code> và thông tin nguồn truy cập <code>Order Attribution</code>) sau <strong>90 ngày</strong> kể từ ngày đặt hàng.</li>
 <li><strong>Tài khoản thành viên &amp; điểm tích lũy NEXXI Club:</strong> Lưu trữ trong thời gian tài khoản hoạt động hoặc đến khi chủ thể dữ liệu yêu cầu xóa; tài khoản không có tương tác liên tục trong <strong>24 tháng</strong> sẽ được rà soát thông báo trước khi xóa hoặc khử nhận dạng.</li>
 <li><strong>Thông tin liên hệ tư vấn &amp; giải quyết khiếu nại:</strong> Lưu trữ tối đa <strong>12 tháng</strong> kể từ khi hoàn tất hỗ trợ hoặc xử lý xong khiếu nại.</li>
 <li><strong>Thông tin tài khoản ngân hàng hoàn tiền:</strong> Xóa khỏi hồ sơ chăm sóc khách hàng trong vòng <strong>30 ngày</strong> sau khi hoàn tất giao dịch chuyển khoản hoàn tiền (chứng từ giao dịch ngân hàng được lưu riêng theo thời hạn kế toán/thuế).</li>
-<li><strong>Dữ liệu Cookie, phân tích hành vi &amp; quảng cáo:</strong> Lưu trữ theo vòng đời kỹ thuật của từng loại Cookie (từ hết phiên truy cập đến tối đa <strong>90–180 ngày</strong>) và được ngừng thu thập, xóa hoặc hủy khi không còn cần thiết hoặc khi chủ thể dữ liệu rút lại sự đồng ý.</li>
+<li><strong>Dữ liệu Cookie, phân tích hành vi &amp; quảng cáo trên trình duyệt:</strong> Lưu trữ theo vòng đời kỹ thuật của từng loại Cookie (từ hết phiên truy cập đến tối đa <strong>90–180 ngày</strong>) và được ngừng thu thập, xóa hoặc hủy khi không còn cần thiết hoặc khi chủ thể dữ liệu rút lại sự đồng ý.</li>
 </ul>
 <p><strong>Nguyên tắc xóa, hủy &amp; khử nhận dạng (Điều 14 Luật 91/2025/QH15):</strong> Dữ liệu cá nhân được xóa hoặc hủy an toàn khi chủ thể dữ liệu yêu cầu hợp lệ, khi hoàn thành mục đích xử lý, khi hết thời hạn lưu trữ, theo thỏa thuận hoặc theo quyết định của cơ quan nhà nước có thẩm quyền. NEXXI áp dụng biện pháp kỹ thuật ngăn ngừa cố ý khôi phục trái phép sau khi xóa và không tái nhận dạng trái phép đối với dữ liệu đã khử nhận dạng. Trong một số trường hợp theo <strong>Điều 14 Khoản 2 và Điều 19 Luật 91/2025/QH15</strong> (như nghĩa vụ lưu chứng từ thuế/kế toán, lưu trữ dữ liệu thương mại điện tử hoặc phục vụ giải quyết tranh chấp đang diễn ra), việc xóa một phần dữ liệu có thể chưa thực hiện ngay và NEXXI sẽ giải thích rõ căn cứ pháp lý cho Quý khách.</p>
 
@@ -255,13 +257,13 @@ function nexxi_kids_default_pages() {
 </ol>
 <h3>b) Nghĩa vụ của chủ thể dữ liệu cá nhân (Điều 4 Khoản 2 Luật 91/2025/QH15)</h3>
 <p>Chủ thể dữ liệu có nghĩa vụ tự bảo vệ dữ liệu cá nhân và mật khẩu tài khoản của mình; tôn trọng, bảo vệ dữ liệu cá nhân của người khác; cung cấp thông tin chính xác, đầy đủ khi giao dịch và đồng ý xử lý; tuân thủ pháp luật về bảo vệ dữ liệu cá nhân và không lợi dụng việc thực hiện quyền để xâm phạm quyền, lợi ích hợp pháp của tổ chức, cá nhân khác.</p>
-<h3>c) Thời hạn tiếp nhận và giải quyết yêu cầu theo Điều 5 Nghị định 356/2025/NĐ-CP</h3>
-<p>Để bảo đảm an toàn thông tin, trước khi giải quyết yêu cầu gửi qua Hotline/Zalo <strong>0942 958 091</strong> hoặc Email <strong>nexxivinhomes@gmail.com</strong>, NEXXI sẽ xác minh danh tính chủ thể dữ liệu qua thông tin đặt hàng/tài khoản đã đăng ký và thực hiện đúng 04 mốc thời hạn tại <strong>Điều 5 Nghị định 356/2025/NĐ-CP</strong>:</p>
+<h3>c) Công cụ thực thi yêu cầu dữ liệu (DSAR) &amp; thời hạn giải quyết theo Điều 5 Nghị định 356/2025/NĐ-CP</h3>
+<p>Hệ thống <strong>https://nexxi.vn</strong> đã tích hợp sẵn bộ công cụ <strong>Trích xuất dữ liệu cá nhân (Personal Data Exporter)</strong> và <strong>Xóa/Ẩn danh dữ liệu cá nhân (Personal Data Eraser)</strong> cho toàn bộ thông tin tài khoản, đơn hàng và các trường dữ liệu tùy biến. Trước khi thực thi yêu cầu gửi qua Hotline/Zalo <strong>0942 958 091</strong> hoặc Email <strong>nexxivinhomes@gmail.com</strong>, NEXXI sẽ xác minh danh tính chủ thể dữ liệu qua thông tin đặt hàng/tài khoản đã đăng ký và thực hiện chính xác đúng 04 mốc thời hạn tại <strong>Điều 5 Nghị định 356/2025/NĐ-CP</strong>:</p>
 <ul>
 <li><strong>Phản hồi sơ bộ về trình tự, thủ tục và tiếp nhận yêu cầu:</strong> Trong thời hạn tối đa <strong>02 ngày làm việc</strong> kể từ ngày nhận được yêu cầu.</li>
-<li><strong>Thực hiện yêu cầu xem, chỉnh sửa hoặc cung cấp dữ liệu cá nhân:</strong> Trong thời hạn tối đa <strong>10 ngày</strong> (hoặc <strong>15 ngày</strong> nếu có liên quan đến bên xử lý/bên thứ ba; trường hợp phức tạp được gia hạn tối đa 01 lần không quá <strong>10 ngày</strong> và thông báo rõ lý do).</li>
+<li><strong>Thực hiện yêu cầu xem, chỉnh sửa hoặc cung cấp (trích xuất) dữ liệu cá nhân:</strong> Trong thời hạn tối đa <strong>10 ngày</strong> (hoặc <strong>15 ngày</strong> nếu có liên quan đến bên xử lý/bên thứ ba; trường hợp phức tạp được gia hạn tối đa 01 lần không quá <strong>10 ngày</strong> và thông báo rõ lý do).</li>
 <li><strong>Thực hiện yêu cầu rút lại sự đồng ý, hạn chế xử lý hoặc phản đối xử lý dữ liệu cá nhân:</strong> Trong thời hạn tối đa <strong>15 ngày</strong> (hoặc <strong>20 ngày</strong> nếu có liên quan đến bên xử lý/bên thứ ba; trường hợp phức tạp được gia hạn tối đa 01 lần không quá <strong>15 ngày</strong> và thông báo rõ lý do).</li>
-<li><strong>Thực hiện yêu cầu xóa dữ liệu cá nhân:</strong> Trong thời hạn tối đa <strong>20 ngày</strong> (hoặc <strong>30 ngày</strong> nếu có liên quan đến bên xử lý/bên thứ ba).</li>
+<li><strong>Thực hiện yêu cầu xóa/ẩn danh dữ liệu cá nhân:</strong> Trong thời hạn tối đa <strong>20 ngày</strong> (hoặc <strong>30 ngày</strong> nếu có liên quan đến bên xử lý/bên thứ ba).</li>
 </ul>
 
 <h2>10. Biện pháp bảo vệ an toàn dữ liệu và cam kết thông báo sự cố (24 giờ / 72 giờ)</h2>
@@ -294,10 +296,11 @@ function nexxi_kids_default_pages() {
 <hr>
 <h2>13. English Privacy &amp; Personal Data Protection Summary</h2>
 <blockquote>
-<p><strong>Privacy &amp; Personal Data Protection Compliance Notice (Vietnam Law 2026):</strong><br>
+<p><strong>Privacy &amp; Personal Data Protection Compliance Notice (Version 2.1 — Effective December 24, 2026 — Vietnam Law 2026):</strong><br>
 <strong>https://nexxi.vn</strong> (brand: <strong>NEXXI – Nexxi Kids Fashion</strong>) is a domestic Vietnam e-commerce store owned and operated by <strong>AI LOAN KIDS FASHION HOUSEHOLD BUSINESS (Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan)</strong>, Tax ID <strong>079177011195</strong>, headquartered at <strong>40 Phan Chu Trinh, Tan Son Nhi Ward, Ho Chi Minh City, Vietnam</strong>. We sell and deliver domestically within Vietnam only and do not conduct cross-border sales. This website is directed at <strong>adult purchasers aged 18 and older</strong> and complies with Vietnam&rsquo;s <strong>Law on Personal Data Protection No. 91/2025/QH15</strong>, <strong>Decree No. 356/2025/ND-CP</strong>, <strong>Law on Protection of Consumers&rsquo; Rights No. 19/2023/QH15</strong>, and <strong>Law on E-Commerce No. 122/2025/QH15</strong>.</p>
 <p><strong>Children&rsquo;s Privacy:</strong> Under Vietnamese law, children are persons under 16 years of age; we also observe Meta Business Tools Terms and COPPA standards regarding children under 13. This website is not directed at children, does not permit children to register accounts or place orders, and does not collect or store child profile PII (such as child names, birthdays, or body measurements) on our servers; our garment size guide operates locally in the browser. Under Article 24(2) of Law No. 91/2025/QH15, any disclosure of private personal information involving a child aged 7 or older requires dual consent from both the legal guardian and the child.</p>
-<p><strong>Data Processing, Third Parties &amp; Cross-Border Notice:</strong> Core website and order data are hosted in Vietnam (Mat Bao). Personal data may be accessed by domestic Vietnamese shipping carriers, Pancake POS, Zalo order notifications, Vietnamese banks (for customer-requested refunds), Gmail customer support, and third-party analytics/advertising tools (<strong>Meta Platforms, Inc.</strong> via Meta Pixel &amp; Conversions API, <strong>Google LLC</strong> via Google Tag, and <strong>Automattic Inc.</strong> via Jetpack/WooCommerce Analytics). Certain third-party technology providers operate international servers outside Vietnam; hashed identifiers remain protected personal data under Article 12(1) and cross-border transfers are governed by Article 20 of Law No. 91/2025/QH15. Data subjects may exercise all 6 statutory right groups under Article 4 of Law No. 91/2025/QH15 (with response timelines under Article 5 of Decree No. 356/2025/ND-CP) or opt out of marketing/tracking by contacting <strong>nexxivinhomes@gmail.com</strong> or <strong>+84 942 958 091</strong>.</p>
+<p><strong>Data Minimization, Automated 90-Day Purge &amp; DSAR Tools:</strong> Core website data, orders, self-hosted web fonts, and local member avatars are hosted in Vietnam (Mat Bao). Jetpack Stats, WooCommerce Analytics (stats.wp.com), Gravatar, and external Google Fonts are disabled on the frontend and do not receive visitor data. Account registration requires active, un-prechecked consent with recorded Consent Logs. Technical tracking metadata attached to orders (IP, User-Agent, _fbp, _fbc, UTM, and Order Attribution) is automatically purged/anonymized via scheduled WP-Cron after 90 days. Built-in WordPress Personal Data Exporter and Eraser tools support all 6 statutory right groups under Article 4 of Law No. 91/2025/QH15 within the response timelines of Article 5 of Decree No. 356/2025/ND-CP (2 business days initial response; 10–15 days access/rectification/export; 15–20 days withdrawal/restriction/objection; 20–30 days erasure).</p>
+<p><strong>Active Third Parties &amp; Cross-Border Notice:</strong> Personal data may be accessed by domestic Vietnamese shipping carriers, Pancake POS, Zalo order notifications, Vietnamese banks (for customer-requested refunds), Mat Bao Vietnam hosting, Gmail customer support (nexxivinhomes@gmail.com), and third-party analytics/advertising tools (<strong>Meta Platforms, Inc.</strong> via Meta Pixel &amp; Conversions API, and <strong>Google LLC</strong> via Google Tag). Certain technology providers above operate international servers outside Vietnam; hashed identifiers remain protected personal data under Article 12(1) and cross-border transfers are governed by Article 20 of Law No. 91/2025/QH15. For privacy requests, data export/erasure, or opt-out of marketing/tracking, contact <strong>nexxivinhomes@gmail.com</strong> or <strong>+84 942 958 091</strong>.</p>
 </blockquote>',
 		),
 		'dieu-khoan-su-dung' => array(
@@ -395,6 +398,45 @@ function nexxi_kids_ensure_pages() {
 	}
 	return array( $created, $hidden );
 }
+
+/**
+ * One-time idempotent DB sync (P0.1 + P1): ensures live /chinh-sach-bao-mat/ reflects
+ * Version 2.1 (Law 91/2025/QH15 & Decree 356/2025/ND-CP) once Theme v1.1.23 activates,
+ * recovering from any prior legacy theme overwrite without ever overwriting future edits.
+ */
+function nexxi_kids_sync_privacy_policy_v21_once() {
+	if ( 'done' === get_option( 'nexxi_p01_privacy_v21_db_sync' ) ) {
+		return;
+	}
+	if ( ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) ) {
+		return;
+	}
+	if ( get_transient( 'nexxi_p01_privacy_v21_sync_lock' ) ) {
+		return;
+	}
+	set_transient( 'nexxi_p01_privacy_v21_sync_lock', '1', 60 );
+
+	$page = get_page_by_path( 'chinh-sach-bao-mat', OBJECT, 'page' );
+	$defs = nexxi_kids_default_pages();
+	if ( $page instanceof WP_Post && isset( $defs['chinh-sach-bao-mat'] ) ) {
+		$current = (string) $page->post_content;
+		if ( false !== stripos( $current, '13/2023' ) || false === strpos( $current, 'Phiên bản 2.1' ) ) {
+			wp_update_post(
+				array(
+					'ID'           => (int) $page->ID,
+					'post_title'   => $defs['chinh-sach-bao-mat']['title'],
+					'post_content' => $defs['chinh-sach-bao-mat']['content'],
+				)
+			);
+			clean_post_cache( (int) $page->ID );
+			do_action( 'litespeed_purge_post', (int) $page->ID ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		}
+	}
+
+	update_option( 'nexxi_p01_privacy_v21_db_sync', 'done', true );
+	delete_transient( 'nexxi_p01_privacy_v21_sync_lock' );
+}
+add_action( 'init', 'nexxi_kids_sync_privacy_policy_v21_once', 26 );
 
 function nexxi_kids_maybe_setup_pages() {
 	if ( ! current_user_can( 'publish_pages' ) ) { return; }

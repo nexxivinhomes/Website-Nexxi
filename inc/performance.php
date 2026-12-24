@@ -1,14 +1,14 @@
 <?php
 /**
- * NEXXI Kids — Tối ưu tốc độ tải trang (frontend).
+ * NEXXI Kids — Tối ưu tốc độ tải trang & quyền riêng tư kỹ thuật (frontend).
  *
- * 1. Font: gộp 2 bản Material Symbols (~5 MB) thành 1 bản chỉ chứa các icon thực sự dùng (~vài chục KB),
- *    bỏ trục opsz của Nunito Sans (giảm ~35%), thêm preconnect fonts.gstatic.com.
- * 2. Bỏ CSS/JS không dùng trên các màn hình Stitch (Gutenberg block CSS, WooCommerce CSS, gallery
+ * 1. Font: Self-host hoàn toàn Quicksand, Nunito Sans và Material Symbols Outlined subset tại assets/fonts/
+ *    (0 kết nối ngoài tới fonts.googleapis.com / fonts.gstatic.com).
+ * 2. Tắt triệt để Jetpack Stats, WooCommerce Analytics (stats.wp.com) & Gravatar (gravatar.com).
+ * 3. Bỏ CSS/JS không dùng trên các màn hình Stitch (Gutenberg block CSS, WooCommerce CSS, gallery
  *    PhotoSwipe/FlexSlider/Zoom vì Stitch tự dựng gallery riêng) + bỏ script emoji.
- * 3. Ảnh: tạo đủ cỡ ảnh cho ảnh tải từ Pancake (trước đây chỉ có thumbnail 150px nên thẻ SP phải tải ảnh gốc),
- *    tự tạo bù cỡ ảnh cho ảnh cũ chạy ngầm, srcset cho banner, ưu tiên WebP cho ảnh mặc định của theme.
- * 4. Thời gian cache trang (LiteSpeed) cho khách: 1 giờ, tự rút ngắn đúng lúc Flash Sale kết thúc.
+ * 4. Ảnh: tạo đủ cỡ ảnh cho ảnh tải từ Pancake, tự tạo bù cỡ ảnh cho ảnh cũ chạy ngầm, srcset cho banner, ưu tiên WebP.
+ * 5. Thời gian cache trang (LiteSpeed) cho khách: 1 giờ, tự rút ngắn đúng lúc Flash Sale kết thúc.
  */
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -18,23 +18,23 @@ if ( ! defined( 'ABSPATH' ) ) {
  * 1. FONT
  * ========================================================================== */
 
-/** Icon Material Symbols dùng trong theme (HTML shell + PHP + JS chèn động). */
+/** Icon Material Symbols dùng trong theme (HTML shell + PHP + JS chèn động — đã subset cục bộ tại assets/fonts/material-symbols-outlined.woff2). */
 function nexxi_perf_icon_base() {
 	return array(
-		'account_balance_wallet', 'account_circle', 'add', 'add_circle', 'add_location_alt', 'add_shopping_cart', 'alarm', 'alarm_on',
-		'arrow_back', 'arrow_back_ios_new', 'arrow_forward', 'arrow_right_alt', 'auto_awesome', 'autorenew', 'badge', 'bolt', 'bookmark_added',
-		'boy', 'cake', 'call', 'card_giftcard', 'celebration', 'chat', 'check', 'check_circle', 'checkroom', 'chevron_left', 'chevron_right',
+		'account_balance_wallet', 'account_circle', 'add', 'add_circle', 'add_location_alt', 'add_shopping_cart', 'alarm', 'alarm_on', 'apartment',
+		'arrow_back', 'arrow_back_ios_new', 'arrow_downward', 'arrow_forward', 'arrow_right_alt', 'auto_awesome', 'autorenew', 'badge', 'bolt', 'bookmark_added',
+		'boy', 'cake', 'call', 'card_giftcard', 'category', 'celebration', 'chat', 'check', 'check_circle', 'checkroom', 'chevron_left', 'chevron_right',
 		'child_care', 'close', 'confirmation_number', 'cottage', 'credit_card', 'dashboard', 'delete', 'delete_outline', 'directions_run',
-		'download_for_offline', 'eco', 'edit_location_alt', 'edit_note', 'error', 'expand_less', 'expand_more', 'face_6', 'favorite',
-		'favorite_border', 'featured_seasonal_and_gifts', 'file_download', 'format_image_left', 'forum', 'girl', 'handshake', 'heart_broken',
+		'download_for_offline', 'eco', 'edit_location_alt', 'edit_note', 'error', 'expand_less', 'expand_more', 'face_6', 'fact_check', 'favorite',
+		'favorite_border', 'featured_seasonal_and_gifts', 'file_download', 'format_image_left', 'forum', 'gavel', 'girl', 'handshake', 'heart_broken',
 		'help', 'help_outline', 'high_res', 'holiday_village', 'home', 'home_pin', 'how_to_reg', 'info', 'inventory', 'inventory_2', 'iron',
 		'keyboard_double_arrow_down', 'keyboard_double_arrow_up', 'local_fire_department', 'local_mall', 'local_offer', 'local_shipping',
-		'location_on', 'lock', 'lock_clock', 'lock_reset', 'login', 'logout', 'loyalty', 'mail', 'manage_accounts', 'menu', 'menu_book',
-		'military_tech', 'notifications_active', 'open_in_new', 'palette', 'payments', 'person', 'person_add', 'person_pin', 'phone_iphone',
-		'photo_camera', 'pin_drop', 'published_with_changes', 'qr_code_2', 'redeem', 'remove', 'scale', 'schedule', 'search', 'sell', 'send',
-		'settings', 'shield', 'shield_person', 'shopping_bag', 'shopping_basket', 'shopping_cart', 'smart_toy', 'sort', 'star', 'star_half',
-		'stars', 'storefront', 'straighten', 'styler', 'support_agent', 'swap_horizontal_circle', 'sync', 'thumb_up', 'timer', 'toys', 'tune',
-		'verified', 'verified_user', 'visibility', 'visibility_off', 'volunteer_activism', 'warning', 'wash', 'wb_sunny', 'zoom_in',
+		'location_on', 'lock', 'lock_clock', 'lock_reset', 'login', 'logout', 'loyalty', 'mail', 'mail_lock', 'manage_accounts', 'mark_email_read', 'mark_email_unread',
+		'menu', 'menu_book', 'military_tech', 'notifications_active', 'open_in_new', 'palette', 'payments', 'percent', 'person', 'person_add', 'person_pin',
+		'phone_iphone', 'photo_camera', 'pin_drop', 'policy', 'privacy_tip', 'published_with_changes', 'qr_code_2', 'receipt_long', 'redeem', 'remove',
+		'scale', 'schedule', 'search', 'sell', 'send', 'settings', 'shield', 'shield_person', 'shopping_bag', 'shopping_basket', 'shopping_cart',
+		'smart_toy', 'sort', 'star', 'star_half', 'stars', 'storefront', 'straighten', 'styler', 'support_agent', 'swap_horizontal_circle', 'sync',
+		'thumb_up', 'timer', 'toys', 'tune', 'verified', 'verified_user', 'visibility', 'visibility_off', 'volunteer_activism', 'warning', 'wash', 'wb_sunny', 'zoom_in',
 	);
 }
 
@@ -56,29 +56,33 @@ function nexxi_perf_icon_list( $html = '' ) {
 	return $all;
 }
 
+/**
+ * URL stylesheet font self-hosted cục bộ (Quicksand + Nunito Sans + Material Symbols Outlined).
+ */
+function nexxi_perf_selfhosted_fonts_url() {
+	$rel  = '/assets/fonts/nexxi-fonts.css';
+	$file = get_template_directory() . $rel;
+	$ver  = is_readable( $file ) ? (string) filemtime( $file ) : ( defined( 'NEXXI_KIDS_VERSION' ) ? NEXXI_KIDS_VERSION : '1.0' );
+	return get_template_directory_uri() . $rel . '?ver=' . rawurlencode( $ver );
+}
+
 function nexxi_perf_optimize_fonts( $html ) {
-	if ( function_exists( 'is_customize_preview' ) && is_customize_preview() ) {
-		return $html; // Customizer: giữ font đầy đủ để xem trước icon mới nhập.
-	}
-	$icons = nexxi_perf_icon_list( $html );
-	$url   = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&icon_names=' . implode( ',', $icons ) . '&display=swap';
+	$is_customizer = function_exists( 'is_customize_preview' ) && is_customize_preview();
 
-	// Gỡ toàn bộ thẻ <link> Material Symbols cũ (mỗi trang đang tải 2 bản: 3.9 MB + 1.1 MB).
-	$html = preg_replace( '~<link\b[^>]*Material\+Symbols\+Outlined[^>]*>\s*~i', '', $html );
-	// Nunito Sans: bỏ trục opsz (file nhẹ hơn ~35%, hiển thị gần như không đổi).
-	$html = str_replace( 'Nunito+Sans:ital,opsz,wght@0,6..12,300..800;1,6..12,300..800', 'Nunito+Sans:ital,wght@0,300..800;1,300..800', $html );
+	// Trên frontend mặc định: loại bỏ hoàn toàn mọi <link> trỏ tới fonts.googleapis.com và fonts.gstatic.com.
+	if ( ! $is_customizer ) {
+		$html = preg_replace( '~<link\b[^>]*fonts\.g(?:oogleapis|static)\.com[^>]*>\s*~i', '', $html );
+	} else {
+		// Trong Customizer preview: giữ link preview font tùy chỉnh (nếu có) nhưng vẫn gỡ các link font mặc định cũ.
+		$html = preg_replace( '~<link\b(?![^>]*id=["\']nexxi-studio-google-fonts["\'])[^>]*fonts\.g(?:oogleapis|static)\.com[^>]*>\s*~i', '', $html );
+	}
 
-	$inject = '';
-	if ( false === stripos( $html, 'href="https://fonts.gstatic.com"' ) ) {
-		$inject .= '<link data-no-optimize="1" rel="preconnect" href="https://fonts.gstatic.com" crossorigin>';
+	$fonts_url = nexxi_perf_selfhosted_fonts_url();
+	$inject    = '<link data-no-optimize="1" id="nexxi-selfhosted-fonts" rel="stylesheet" href="' . esc_url( $fonts_url ) . '">';
+
+	if ( false !== stripos( $html, 'id="nexxi-selfhosted-fonts"' ) ) {
+		return $html;
 	}
-	if ( false === stripos( $html, 'rel="preconnect" href="https://fonts.googleapis.com"' ) && false === stripos( $html, 'href="https://fonts.googleapis.com" rel="preconnect"' ) ) {
-		$inject .= '<link data-no-optimize="1" rel="preconnect" href="https://fonts.googleapis.com">';
-	}
-	// Load Material Symbols non-render-blocking (display=swap + print-onload swap + noscript fallback).
-	$esc_url = esc_url( $url );
-	$inject .= '<link data-no-optimize="1" id="nexxi-material-symbols" rel="stylesheet" href="' . $esc_url . '" media="print" onload="this.media=\'all\'">'
-		. '<noscript><link data-no-optimize="1" rel="stylesheet" href="' . $esc_url . '"></noscript>';
 
 	$pos = stripos( $html, '<meta charset' );
 	if ( false !== $pos ) {
@@ -90,6 +94,189 @@ function nexxi_perf_optimize_fonts( $html ) {
 	$head = stripos( $html, '</head>' );
 	return false === $head ? $html : substr( $html, 0, $head ) . $inject . substr( $html, $head );
 }
+
+/* ==========================================================================
+ * 1B. TẮT TRIỆT ĐỂ JETPACK STATS, WOOCOMMERCE ANALYTICS (stats.wp.com) & GRAVATAR
+ * ========================================================================== */
+
+/** Chặn nạp module Jetpack Stats và WooCommerce Analytics từ gốc. */
+function nexxi_perf_filter_jetpack_active_modules( $modules ) {
+	if ( ! is_array( $modules ) ) {
+		return $modules;
+	}
+	return array_values( array_diff( $modules, array( 'stats', 'woocommerce-analytics' ) ) );
+}
+add_filter( 'jetpack_active_modules', 'nexxi_perf_filter_jetpack_active_modules', 999 );
+add_filter( 'option_jetpack_active_modules', 'nexxi_perf_filter_jetpack_active_modules', 999 );
+
+add_filter(
+	'jetpack_is_module_active',
+	static function ( $active, $module ) {
+		if ( in_array( (string) $module, array( 'stats', 'woocommerce-analytics' ), true ) ) {
+			return false;
+		}
+		return $active;
+	},
+	999,
+	2
+);
+add_filter( 'woocommerce_analytics_enabled', '__return_false', 999 );
+add_filter( 'jetpack_woocommerce_analytics_enabled', '__return_false', 999 );
+
+/** Gỡ bỏ script Jetpack Stats / WC Analytics & action gắn footer của Jetpack Stats. */
+function nexxi_perf_dequeue_automattic_trackers() {
+	$handles = array(
+		'jetpack-stats',
+		'woocommerce-analytics',
+		'woocommerce-analytics-client',
+		'woocommerce-analytics-client-js',
+		'wc-analytics',
+		'devicepx',
+	);
+	foreach ( $handles as $handle ) {
+		wp_dequeue_script( $handle );
+		wp_deregister_script( $handle );
+	}
+}
+add_action( 'wp_enqueue_scripts', 'nexxi_perf_dequeue_automattic_trackers', 999 );
+add_action( 'wp_print_scripts', 'nexxi_perf_dequeue_automattic_trackers', 999 );
+add_action( 'wp_print_footer_scripts', 'nexxi_perf_dequeue_automattic_trackers', 1 );
+
+add_action(
+	'wp',
+	static function () {
+		remove_action( 'wp_footer', 'stats_footer', 101 );
+		remove_action( 'wp_footer', 'stats_add_shutdown_action' );
+		remove_action( 'wp_head', 'stats_add_shutdown_action' );
+		remove_action( 'shutdown', 'stats_footer' );
+	},
+	999
+);
+
+// Loại bỏ resource hints (dns-prefetch/preconnect) tới stats.wp.com, gravatar.com và Google Fonts.
+add_filter(
+	'wp_resource_hints',
+	static function ( $urls ) {
+		if ( ! is_array( $urls ) ) {
+			return $urls;
+		}
+		$blocked_hosts = array( 'stats.wp.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'gravatar.com', 'secure.gravatar.com' );
+		return array_values(
+			array_filter(
+				$urls,
+				static function ( $item ) use ( $blocked_hosts ) {
+					$href = is_array( $item ) ? (string) ( $item['href'] ?? '' ) : (string) $item;
+					foreach ( $blocked_hosts as $host ) {
+						if ( false !== stripos( $href, $host ) ) {
+							return false;
+						}
+					}
+					return true;
+				}
+			)
+		);
+	},
+	999,
+	1
+);
+
+/**
+ * Phòng thủ tầng HTML: gỡ sạch mọi thẻ tracking Automattic / Jetpack Stats / WooCommerce Analytics
+ * nếu plugin bản live vẫn cố in ra output (TUYỆT ĐỐI giữ nguyên fbevents.js, fbq, order-attribution, sourcebuster).
+ */
+function nexxi_perf_strip_automattic_trackers( $html ) {
+	if ( ! is_string( $html ) || '' === $html ) {
+		return $html;
+	}
+	// 1. External scripts pointing to stats.wp.com or woocommerce-analytics-client.
+	$html = preg_replace( '~<script\b[^>]*\bsrc=["\'][^"\']*(?:stats\.wp\.com|woocommerce-analytics(?:-client)?|devicepx)[^"\']*["\'][^>]*>\s*</script\s*>\s*~is', '', $html );
+	// 2. Script tags explicitly keyed by Jetpack Stats / WooCommerce Analytics IDs.
+	$html = preg_replace( '~<script\b[^>]*\bid=["\'](?:jetpack-stats|woocommerce-analytics|wc-analytics)[^"\']*["\'][^>]*>.*?</script\s*>\s*~is', '', $html );
+	// 3. Inline scripts pushing to Jetpack Stats (_stq) or WooCommerce Analytics (wcAnalytics / window._wca).
+	$html = preg_replace_callback(
+		'~<script\b[^>]*>(.*?)</script\s*>~is',
+		static function ( $m ) {
+			$body = $m[1];
+			if (
+				false !== strpos( $body, '_stq.push' ) ||
+				false !== strpos( $body, 'window._stq' ) ||
+				false !== strpos( $body, 'wcAnalytics' ) ||
+				false !== strpos( $body, 'window._wca' ) ||
+				false !== strpos( $body, 'stats.wp.com/e-' )
+			) {
+				return '';
+			}
+			return $m[0];
+		},
+		$html
+	);
+	// 4. Tracking pixel <img> / <noscript> pointing to stats.wp.com and stray <link> hints to stats.wp.com / gravatar.com.
+	$html = preg_replace( '~<noscript>\s*<img\b[^>]*stats\.wp\.com[^>]*>\s*</noscript>\s*~is', '', $html );
+	$html = preg_replace( '~<img\b[^>]*stats\.wp\.com[^>]*>\s*~is', '', $html );
+	$html = preg_replace( '~<link\b[^>]*(?:stats\.wp\.com|gravatar\.com)[^>]*>\s*~is', '', $html );
+	return $html;
+}
+
+/**
+ * Tạo chuỗi 1–2 chữ cái đầu (UTF-8 tiếng Việt) cho ảnh đại diện SVG nội bộ thay thế hoàn toàn Gravatar.
+ */
+function nexxi_perf_avatar_initials( $name ) {
+	$clean = trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( (string) $name ) ) );
+	if ( '' === $clean ) {
+		return 'NX';
+	}
+	$parts = explode( ' ', $clean );
+	if ( count( $parts ) >= 2 ) {
+		$first = function_exists( 'mb_substr' ) ? mb_substr( $parts[0], 0, 1, 'UTF-8' ) : substr( $parts[0], 0, 1 );
+		$last  = function_exists( 'mb_substr' ) ? mb_substr( $parts[ count( $parts ) - 1 ], 0, 1, 'UTF-8' ) : substr( $parts[ count( $parts ) - 1 ], 0, 1 );
+		$init  = $first . $last;
+	} else {
+		$init = function_exists( 'mb_substr' ) ? mb_substr( $clean, 0, 2, 'UTF-8' ) : substr( $clean, 0, 2 );
+	}
+	return function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $init, 'UTF-8' ) : strtoupper( $init );
+}
+
+/** Tạo SVG data-URI nội bộ hiển thị chữ cái đầu tên người dùng (0 kết nối ra gravatar.com). */
+function nexxi_perf_initials_avatar_data_uri( $name ) {
+	$initials = nexxi_perf_avatar_initials( $name );
+	$svg      = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="' . esc_attr( $initials ) . '">'
+		. '<rect width="96" height="96" rx="48" fill="#031444"/>'
+		. '<text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="Quicksand,Nunito Sans,sans-serif" font-size="36" font-weight="700">' . esc_html( $initials ) . '</text>'
+		. '</svg>';
+	return 'data:image/svg+xml;charset=UTF-8,' . rawurlencode( $svg );
+}
+
+// Tắt Gravatar 100% trên toàn hệ thống.
+add_filter( 'pre_option_show_avatars', '__return_zero', 999 );
+add_filter(
+	'pre_get_avatar_data',
+	static function ( $args, $id_or_email ) {
+		$label = 'NX';
+		if ( $id_or_email instanceof WP_User ) {
+			$label = trim( $id_or_email->first_name . ' ' . $id_or_email->last_name );
+			if ( '' === $label ) {
+				$label = $id_or_email->display_name;
+			}
+		} elseif ( is_numeric( $id_or_email ) ) {
+			$u = get_userdata( (int) $id_or_email );
+			if ( $u instanceof WP_User ) {
+				$label = trim( $u->first_name . ' ' . $u->last_name );
+				if ( '' === $label ) {
+					$label = $u->display_name;
+				}
+			}
+		} elseif ( $id_or_email instanceof WP_Comment ) {
+			$label = (string) $id_or_email->comment_author;
+		} elseif ( is_string( $id_or_email ) && '' !== trim( $id_or_email ) ) {
+			$label = strstr( $id_or_email, '@', true ) ?: $id_or_email;
+		}
+		$args['url']          = nexxi_perf_initials_avatar_data_uri( $label );
+		$args['found_avatar'] = true;
+		return $args;
+	},
+	999,
+	2
+);
 
 /* ==========================================================================
  * 2. BỎ CSS / JS KHÔNG DÙNG TRÊN MÀN HÌNH STITCH
@@ -771,7 +958,7 @@ function nexxi_perf_page_cache_ttl() {
 
 /**
  * Bảo vệ tuyệt đối các script định danh nguồn đơn hàng (WooCommerce Order Attribution,
- * Sourcebuster), Meta Pixel và WooCommerce Analytics (tránh LiteSpeed rewrite đường dẫn làm gãy Webpack chunk ./591.js).
+ * Sourcebuster) và Meta Pixel để không ảnh hưởng đo lường quảng cáo.
  */
 add_filter(
 	'script_loader_tag',
@@ -789,21 +976,13 @@ add_filter(
 		if ( $is_tracking ) {
 			return preg_replace( '~<script\b(?![^>]*data-no-optimize)~i', '<script data-no-optimize="1" data-no-defer="1"', $tag );
 		}
-		$analytics_handles = array( 'woocommerce-analytics', 'woocommerce-analytics-client', 'woocommerce-analytics-client-js', 'wc-analytics' );
-		$is_wc_analytics   = in_array( $handle_str, $analytics_handles, true )
-			|| false !== stripos( $src_str, 'woocommerce-analytics' )
-			|| false !== stripos( $src_str, 'wc-analytics' )
-			|| false !== stripos( $src_str, 'client/analytics' );
-		if ( $is_wc_analytics ) {
-			return preg_replace( '~<script\b(?![^>]*data-no-optimize)~i', '<script data-no-optimize="1"', $tag );
-		}
 		return $tag;
 	},
 	999,
 	3
 );
 
-/** Loại trừ script đo lường & WooCommerce Analytics (chunk ./591.js) khỏi Minify / Combine / Defer / Delay của LiteSpeed Cache. */
+/** Loại trừ script đo lường quảng cáo & phân bổ đơn hàng khỏi Minify / Combine / Defer / Delay của LiteSpeed Cache. */
 function nexxi_perf_append_tracking_js_excludes( $list ) {
 	$list    = is_array( $list ) ? $list : array();
 	$needles = array(
@@ -813,11 +992,6 @@ function nexxi_perf_append_tracking_js_excludes( $list ) {
 		'fbevents.js',
 		'fbq(',
 		'_nexxi_utm',
-		'woocommerce-analytics',
-		'woocommerce-analytics-client',
-		'woocommerce-analytics-client-js',
-		'wc-analytics',
-		'client/analytics',
 	);
 	foreach ( $needles as $needle ) {
 		if ( ! in_array( $needle, $list, true ) ) {
@@ -841,11 +1015,6 @@ add_filter(
 			'sourcebuster',
 			'fbevents.js',
 			'fbq(',
-			'woocommerce-analytics',
-			'woocommerce-analytics-client',
-			'woocommerce-analytics-client-js',
-			'wc-analytics',
-			'client/analytics',
 		);
 		return array_values(
 			array_filter(
@@ -1050,6 +1219,7 @@ function nexxi_perf_finalize_html( $html ) {
 		return $html;
 	}
 	$html = nexxi_perf_optimize_fonts( $html );
+	$html = nexxi_perf_strip_automattic_trackers( $html );
 	$html = nexxi_perf_prefer_webp( $html );
 	$html = nexxi_perf_polish_accessibility_and_seo( $html );
 	return $html;

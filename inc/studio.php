@@ -1104,10 +1104,12 @@ function nexxi_studio_apply_fonts( $html ) {
 	}
 
 	// Collect Google Fonts & custom @font-face declarations needed.
-	$google_specs = array();
-	$custom_slots = array();
+	// Quicksand & Nunito Sans are self-hosted in assets/fonts/nexxi-fonts.css (0 external Google Fonts calls on frontend).
+	$selfhosted_families = array( 'Quicksand', 'Nunito Sans' );
+	$google_specs        = array();
+	$custom_slots        = array();
 	foreach ( $resolved as $font ) {
-		if ( ! empty( $font['google'] ) ) {
+		if ( ! empty( $font['google'] ) && ! in_array( (string) $font['family'], $selfhosted_families, true ) ) {
 			$google_specs[ $font['family'] ] = $font['google'];
 		}
 		if ( ! empty( $font['custom_slot'] ) ) {
@@ -1199,7 +1201,7 @@ function nexxi_studio_apply_fonts( $html ) {
 	$css .= '.material-symbols-outlined { font-family: "Material Symbols Outlined" !important; font-weight: normal; font-style: normal; }';
 
 	$inject = '';
-	if ( $google_specs ) {
+	if ( $google_specs && function_exists( 'is_customize_preview' ) && is_customize_preview() ) {
 		$families = implode( '&family=', array_values( $google_specs ) );
 		$inject .= '<link id="nexxi-studio-google-fonts" data-no-optimize="1" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=' . esc_attr( $families ) . '&display=swap">';
 	}

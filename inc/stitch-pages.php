@@ -22,25 +22,7 @@ function nexxi_kids_page_shell( $title, $eyebrow, $body, $intro = '' ) {
 
 /** Rendered editor content of the current page. */
 function nexxi_kids_page_content( $post ) {
-	$post_obj = get_post( $post );
-	$raw      = get_post_field( 'post_content', $post );
-	if ( $post_obj instanceof WP_Post && function_exists( 'nexxi_kids_default_pages' ) ) {
-		$defs = nexxi_kids_default_pages();
-		$slug = $post_obj->post_name;
-		if ( isset( $defs[ $slug ] ) && ( false !== stripos( $raw, '30 ngày' ) || false !== stripos( $raw, 'hộp quà' ) || false !== stripos( $raw, '90 ngày' ) || false !== stripos( $raw, '299' ) || false !== stripos( $raw, 'Hà Nội' ) || false !== stripos( $raw, '2–4 ngày' ) || false !== stripos( $raw, '2-4 ngày' ) ) ) {
-			$raw = $defs[ $slug ]['content'];
-			wp_update_post( array(
-				'ID'           => $post_obj->ID,
-				'post_title'   => $defs[ $slug ]['title'],
-				'post_content' => $raw,
-			) );
-		}
-	}
-	$raw = str_ireplace(
-		array( 'đổi size hoặc đổi mẫu miễn phí trong 30 ngày', 'miễn phí trong 30 ngày', '30 ngày', 'Nội thành Hà Nội, TP.HCM:', 'Nội thành Hà Nội và TP.HCM 1–2 ngày, các tỉnh thành khác 2–4 ngày làm việc.', '2–4 ngày làm việc', '2-4 ngày làm việc' ),
-		array( 'hỗ trợ đổi size hoặc đổi mẫu trong vòng 15 ngày', 'trong vòng 15 ngày', '15 ngày', 'Nội thành TP.HCM:', 'Nội thành TP.HCM: 1–2 ngày làm việc, các tỉnh thành khác: 3–5 ngày làm việc.', '3–5 ngày làm việc', '3–5 ngày làm việc' ),
-		$raw
-	);
+	$raw     = (string) get_post_field( 'post_content', $post );
 	$content = apply_filters( 'the_content', $raw ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
 	return trim( wp_strip_all_tags( $content ) ) ? '<div class="bg-surface-container-lowest rounded-xl p-space-lg md:p-space-xl shadow-[0_8px_24px_-4px_rgba(27,42,89,0.05)] nexxi-prose">' . $content . '</div>' : '';
 }
@@ -336,6 +318,100 @@ function nexxi_kids_about_main( $post = null ) {
 		<div class="bg-tertiary-fixed/40 rounded-2xl px-space-lg py-space-md flex items-center gap-space-sm text-primary font-label-lg text-label-lg">
 			<span class="material-symbols-outlined text-secondary text-[22px] shrink-0">verified_user</span>
 			<span>Chúng tôi tin rằng mối quan hệ lâu dài được xây dựng từ sự chỉn chu trong sản phẩm và cách phục vụ mỗi ngày.</span>
+		</div>
+	</section>
+
+	<!-- SECTION 4.5: THÔNG TIN ĐƠN VỊ CHỦ QUẢN & 6 ƯU ĐÃI CHÍNH THỨC -->
+	<?php
+	$about_legal_name  = nexxi_kids_setting( 'nexxi_kids_legal_name' );
+	$about_tax_id      = nexxi_kids_setting( 'nexxi_kids_tax_id' );
+	$about_address     = nexxi_kids_setting( 'nexxi_kids_address' );
+	$about_hotline     = nexxi_kids_setting( 'nexxi_kids_hotline' );
+	$about_email       = nexxi_kids_setting( 'nexxi_kids_email' );
+	$about_chat        = nexxi_kids_setting( 'nexxi_kids_chat_url' );
+	$about_privacy_url = nexxi_kids_page_url( 'chinh-sach-bao-mat' );
+	$about_terms_url   = nexxi_kids_page_url( 'dieu-khoan-su-dung' );
+	$about_offers      = array(
+		'Giảm giá lên đến 40%',
+		'Freeship cho toàn bộ đơn hàng',
+		'Đổi trả trong vòng 15 ngày',
+		'Mua 2 sản phẩm giảm thêm 5%',
+		'Mua 3 sản phẩm giảm thêm 7%',
+		'Mua 4 sản phẩm giảm thêm 10%',
+	);
+	?>
+	<section id="thong-tin-phap-ly" class="bg-surface-container-lowest rounded-3xl p-space-lg md:p-space-xl shadow-[0_8px_24px_-4px_rgba(27,42,89,0.05)] border border-outline-variant/15 scroll-mt-28">
+		<div class="max-w-3xl mb-space-lg">
+			<span class="inline-flex items-center gap-1.5 font-label-sm text-label-sm text-secondary bg-secondary-fixed px-space-md py-1 rounded-full uppercase font-bold">
+				<span class="material-symbols-outlined text-[16px]">verified</span>
+				<span>Minh bạch pháp lý &amp; Chính sách bán hàng</span>
+			</span>
+			<h2 class="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-primary mt-space-xs">Thông Tin Đơn Vị Chủ Quản &amp; 6 Ưu Đãi Chính Thức</h2>
+		</div>
+
+		<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-lg">
+			<div class="lg:col-span-7 bg-surface-container-low rounded-2xl p-space-lg space-y-3">
+				<div class="flex items-center gap-2 text-primary">
+					<span class="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0">
+						<span class="material-symbols-outlined text-[20px]">storefront</span>
+					</span>
+					<h3 class="font-title-md text-title-md text-primary font-bold m-0"><?php echo esc_html( $about_legal_name ); ?></h3>
+				</div>
+
+				<ul class="space-y-2 font-body-md text-body-md text-on-surface-variant m-0 p-0 list-none">
+					<li><strong class="text-primary">Mã số thuế (MST):</strong> <?php echo esc_html( $about_tax_id ); ?></li>
+					<li><strong class="text-primary">Địa chỉ trụ sở:</strong> <?php echo esc_html( $about_address ); ?></li>
+					<li>
+						<strong class="text-primary">Hotline/Zalo:</strong>
+						<a class="text-secondary font-bold hover:underline" href="<?php echo esc_url( nexxi_kids_tel( $about_hotline ) ); ?>"><?php echo esc_html( $about_hotline ); ?></a>
+						<?php if ( $about_chat ) : ?>
+							· <a class="text-primary font-semibold hover:text-secondary underline" href="<?php echo esc_url( $about_chat ); ?>" target="_blank" rel="noopener noreferrer">Nhắn tin Zalo</a>
+						<?php endif; ?>
+					</li>
+					<li>
+						<strong class="text-primary">Email liên hệ:</strong>
+						<a class="text-primary font-semibold hover:text-secondary underline" href="<?php echo esc_url( 'mailto:' . $about_email ); ?>"><?php echo esc_html( $about_email ); ?></a>
+					</li>
+				</ul>
+
+				<div class="pt-2 flex flex-wrap items-center gap-space-sm">
+					<a href="https://online.gov.vn/nen-tang/7e10ce7d-19e7-47bc-a785-5cf68d3a1247" target="_blank" rel="noopener noreferrer" aria-label="Đã thông báo Bộ Công Thương" class="inline-flex items-center gap-2 bg-surface-container-lowest px-3 py-2 rounded-xl border border-outline-variant/30 hover:border-secondary transition-colors no-underline">
+						<img src="{{STITCH_ASSET}}/images/da-thong-bao-bct.png" alt="Đã thông báo Bộ Công Thương" width="230" height="86" class="h-10 w-auto object-contain" style="height:40px;width:auto;">
+						<span class="font-label-sm text-label-sm text-primary font-bold inline-flex items-center gap-1">Hồ sơ Bộ Công Thương <span class="material-symbols-outlined text-[15px] text-secondary">open_in_new</span></span>
+					</a>
+				</div>
+
+				<div class="pt-1 flex flex-wrap items-center gap-space-sm font-label-md text-label-md">
+					<a class="inline-flex items-center gap-1.5 text-secondary font-bold hover:underline" href="<?php echo esc_url( $about_privacy_url ); ?>">
+						<span class="material-symbols-outlined text-[18px]">policy</span>
+						<span>Chính sách bảo mật thông tin</span>
+					</a>
+					<span class="text-outline">·</span>
+					<a class="inline-flex items-center gap-1.5 text-primary font-bold hover:text-secondary hover:underline" href="<?php echo esc_url( $about_terms_url ); ?>">
+						<span class="material-symbols-outlined text-[18px]">gavel</span>
+						<span>Điều khoản sử dụng &amp; mua hàng</span>
+					</a>
+				</div>
+			</div>
+
+			<div class="lg:col-span-5 bg-secondary-fixed/40 rounded-2xl p-space-lg border border-secondary-fixed flex flex-col justify-between gap-space-md">
+				<div>
+					<div class="flex items-center gap-2 mb-space-sm">
+						<span class="w-10 h-10 rounded-full bg-secondary text-on-secondary flex items-center justify-center shrink-0">
+							<span class="material-symbols-outlined text-[20px]">local_offer</span>
+						</span>
+						<h3 class="font-title-md text-title-md text-primary font-bold m-0">6 Ưu Đãi Chính Thức Trên nexxi.vn</h3>
+					</div>
+					<ul class="space-y-2.5 m-0 p-0 list-none">
+						<?php foreach ( $about_offers as $offer_text ) : ?>
+						<li class="flex items-center gap-2 font-body-md text-body-md text-primary font-semibold bg-surface-container-lowest/90 px-3.5 py-2 rounded-xl shadow-sm">
+							<span class="material-symbols-outlined text-secondary text-[18px] shrink-0">check_circle</span>
+							<span><?php echo esc_html( $offer_text ); ?></span>
+						</li>
+						<?php endforeach; ?>
+					</ul>
+				</div>
+			</div>
 		</div>
 	</section>
 

@@ -31,8 +31,7 @@ add_filter( 'litespeed_optm_js_defer_exc', static function ( $list ) {
 }, 999 );
 add_filter( 'litespeed_optm_css_exc', static function ( $list ) {
 	$list   = is_array( $list ) ? $list : array();
-	$list[] = 'fonts.googleapis.com';
-	$list[] = 'Material+Symbols+Outlined';
+	$list[] = 'nexxi-fonts.css';
 	$list[] = 'woocommerce-stitch.css';
 	$list[] = 'stitch-tailwind.css';
 	return $list;
@@ -42,7 +41,7 @@ add_action( 'init', static function () {
 	if ( ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 		return;
 	}
-	$purge_ver = '20261224_email_verified_order_sync_v68';
+	$purge_ver = '20261224_p01_p1_privacy_v69';
 	if ( get_option( 'nexxi_lscache_purge_ver' ) !== $purge_ver ) {
 		update_option( 'nexxi_lscache_purge_ver', $purge_ver, true );
 		// Remove legacy multi-MB var_export PHP catalog file that caused PHP memory exhaustion during batch AJAX scans
