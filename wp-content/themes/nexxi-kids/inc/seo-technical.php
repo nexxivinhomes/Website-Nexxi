@@ -376,7 +376,7 @@ function nexxi_seo_build_authoritative_llms_txt() {
 	$lines   = array();
 	$lines[] = '# NEXXI Kids Fashion';
 	$lines[] = '';
-	$lines[] = '> Thương hiệu thời trang trẻ em thiết kế nội địa Việt Nam mang cảm hứng Hàn Quốc tại ' . $home_url . ' (dải size tiêu chuẩn 1–16 từ 8–55kg, chủ lực 12–45kg và có dòng size đại tùy mẫu): đầm bé gái, chân váy, set phối, áo polo và đồ bộ bé trai chất vải mềm thoáng. Ưu đãi chính thức trên website: Giảm giá 40%, Freeship cho toàn bộ đơn hàng, Đổi trả trong vòng 15 ngày, Mua 2 sản phẩm giảm thêm 5%, Mua 3 sản phẩm giảm thêm 7%, Mua 4 sản phẩm giảm thêm 10%.';
+	$lines[] = '> Thương hiệu thời trang trẻ em thiết kế nội địa Việt Nam mang cảm hứng Hàn Quốc tại ' . $home_url . ' (dải size tiêu chuẩn 1–16 từ 8–55kg, chủ lực 12–45kg và có dòng size đại tùy mẫu): đầm bé gái, chân váy, set phối, áo polo và đồ bộ bé trai chất vải mềm thoáng. Ưu đãi chính thức trên website: Giảm giá lên đến 40%, Freeship cho toàn bộ đơn hàng, Đổi trả trong vòng 15 ngày, Mua 2 sản phẩm giảm thêm 5%, Mua 3 sản phẩm giảm thêm 7%, Mua 4 sản phẩm giảm thêm 10%.';
 	$lines[] = '';
 	$lines[] = '- **Đơn vị chủ quản:** HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN';
 	$lines[] = '- **Mã số thuế (MST):** 079177011195';
@@ -2236,7 +2236,7 @@ function nexxi_seo_static_page_meta( $slug ) {
 	$map = array(
 		'gioi-thieu'         => array(
 			'title' => 'Giới Thiệu NEXXI Kids – Thời Trang Trẻ Em Thiết Kế Hàn Quốc',
-			'desc'  => 'Tìm hiểu thương hiệu thời trang trẻ em thiết kế NEXXI Kids (12–45kg): cảm hứng Hàn Quốc, chất liệu mềm mát, phom chuẩn Việt, hỗ trợ đổi hàng 15 ngày.',
+			'desc'  => 'Giới thiệu NEXXI Kids Fashion (Hộ Kinh Doanh Ái Loan): thời trang trẻ em Hàn Quốc 12–45kg, giảm giá lên đến 40%, freeship toàn quốc, đổi trả 15 ngày.',
 		),
 		'lien-he'            => array(
 			'title' => 'Liên Hệ Tư Vấn Size & Hỗ Trợ Khách Hàng | NEXXI Kids',

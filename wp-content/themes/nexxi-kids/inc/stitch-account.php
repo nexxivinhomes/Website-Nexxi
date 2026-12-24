@@ -181,7 +181,7 @@ function nexxi_kids_account_sidebar( WP_User $user ) {
 	ob_start(); ?>
 <div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col items-center text-center relative overflow-hidden">
 <div class="absolute -top-12 -right-12 w-28 h-28 bg-secondary-fixed/50 rounded-full blur-xl pointer-events-none"></div>
-<div class="relative mb-space-sm"><div class="w-24 h-24 rounded-full bg-surface-container-high p-1 shadow-inner"><img class="w-full h-full object-cover rounded-full shadow-sm" src="<?php echo esc_url( get_avatar_url( $user->ID, array( 'size' => 192 ) ) ); ?>" alt="<?php echo esc_attr( nexxi_kids_account_name( $user ) ); ?>"></div></div>
+<div class="relative mb-space-sm"><div class="w-24 h-24 rounded-full bg-surface-container-high p-1 shadow-inner"><div class="w-full h-full rounded-full bg-primary text-on-primary font-headline-md text-headline-md font-bold flex items-center justify-center shadow-sm select-none" aria-label="<?php echo esc_attr( nexxi_kids_account_name( $user ) ); ?>"><?php echo esc_html( function_exists( 'nexxi_perf_avatar_initials' ) ? nexxi_perf_avatar_initials( nexxi_kids_account_name( $user ) ) : 'NX' ); ?></div></div></div>
 <h2 class="font-headline-sm text-headline-sm text-primary mb-1"><?php echo esc_html( nexxi_kids_account_name( $user ) ); ?></h2>
 <p class="font-body-sm text-body-sm text-on-surface-variant mb-1 break-all"><?php echo esc_html( $user->user_email ); ?></p>
 <?php if ( function_exists( 'nexxi_kids_is_email_verified' ) && nexxi_kids_is_email_verified( $user ) ) : ?>
@@ -2835,7 +2835,18 @@ function nexxi_kids_run_p0_privacy_migration_20261224() {
 }
 add_action( 'init', 'nexxi_kids_run_p0_privacy_migration_20261224', 25 );
 
-// Save name and phone number when a customer registers directly on /tai-khoan/.
+// Enforce explicit opt-in consent checkbox (#reg-terms) on /tai-khoan/ registration form (no pre-ticked consent).
+add_filter( 'woocommerce_registration_errors', static function ( $errors ) {
+	if ( isset( $_POST['register'] ) && empty( $_POST['nexxi_reg_terms'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$errors->add(
+			'nexxi_reg_terms_required',
+			'Vui lòng tích xác nhận từ đủ 18 tuổi và đồng ý với Điều khoản sử dụng & Chính sách bảo mật trước khi đăng ký tài khoản.'
+		);
+	}
+	return $errors;
+}, 20, 1 );
+
+// Save name, phone number, explicit registration consent log, and trigger email verification on /tai-khoan/.
 add_action( 'woocommerce_created_customer', static function ( $customer_id ) {
 	$raw_reg_name = '';
 	if ( ! empty( $_POST['nexxi_reg_fullname'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
@@ -2858,6 +2869,27 @@ add_action( 'woocommerce_created_customer', static function ( $customer_id ) {
 		update_user_meta( $customer_id, 'billing_phone', $phone );
 		update_user_meta( $customer_id, 'shipping_phone', $phone );
 		update_user_meta( $customer_id, 'nexxi_phone_normalized', nexxi_kids_normalize_phone( $phone ) );
+	}
+
+	// Record auditable consent log (Điều 9 K3 Luật 91/2025/QH15) with salted SHA-256 IP hash.
+	if ( ! empty( $_POST['nexxi_reg_terms'] ) || isset( $_POST['register'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$client_ip = '';
+		if ( class_exists( 'WC_Geolocation' ) && method_exists( 'WC_Geolocation', 'get_ip_address' ) ) {
+			$client_ip = (string) WC_Geolocation::get_ip_address();
+		} elseif ( ! empty( $_SERVER['REMOTE_ADDR'] ) ) {
+			$client_ip = sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) );
+		}
+		update_user_meta(
+			$customer_id,
+			'nexxi_reg_consent_log',
+			array(
+				'version'     => '2.1',
+				'purpose'     => 'account_registration',
+				'accepted'    => true,
+				'accepted_at' => current_time( 'mysql' ),
+				'ip_hash'     => hash( 'sha256', wp_salt( 'auth' ) . '|' . $client_ip ),
+			)
+		);
 	}
 
 	// Never sync past guest orders before email ownership is verified!
