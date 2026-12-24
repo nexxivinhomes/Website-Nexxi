@@ -42,7 +42,7 @@ add_action( 'init', static function () {
 	if ( ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 		return;
 	}
-	$purge_ver = '20261214_order_integrity_v66';
+	$purge_ver = '20261224_p0_legal_privacy_v67';
 	if ( get_option( 'nexxi_lscache_purge_ver' ) !== $purge_ver ) {
 		update_option( 'nexxi_lscache_purge_ver', $purge_ver, true );
 		// Remove legacy multi-MB var_export PHP catalog file that caused PHP memory exhaustion during batch AJAX scans
@@ -783,6 +783,17 @@ function nexxi_kids_stitch_footer( $html ) {
 	if ( $hours ) {
 		$footer = preg_replace( '~(<li[^>]*data-nexxi-footer-hours[^>]*>).*?(</li>)~s', '$1Giờ mở cửa: ' . esc_html( $hours ) . '$2', $footer );
 	}
+	$legal_name = nexxi_kids_setting( 'nexxi_kids_legal_name' );
+	$tax_id     = nexxi_kids_setting( 'nexxi_kids_tax_id' );
+	$address    = nexxi_kids_setting( 'nexxi_kids_address' );
+	$email      = nexxi_kids_setting( 'nexxi_kids_email' );
+	if ( false !== strpos( $footer, 'data-nexxi-footer-legal="1"' ) ) {
+		$legal_inner = '<p class="font-bold text-primary">' . esc_html( $legal_name ) . '</p>'
+			. '<p>MST: <span class="font-semibold text-primary">' . esc_html( $tax_id ) . '</span></p>'
+			. '<p>Địa chỉ: ' . esc_html( $address ) . '</p>'
+			. '<p>Hotline: <a data-href-fixed="1" class="hover:text-secondary transition-colors font-semibold text-primary" href="' . esc_url( nexxi_kids_tel( $hotline ) ) . '">' . esc_html( $hotline ) . '</a> · Email: <a data-href-fixed="1" class="hover:text-secondary transition-colors" href="' . esc_url( 'mailto:' . $email ) . '">' . esc_html( $email ) . '</a></p>';
+		$footer = nexxi_dom_set_inner( $footer, 'data-nexxi-footer-legal="1"', $legal_inner );
+	}
 	$footer = preg_replace_callback( '~<img\b[^>]*logo-transparent[^>]*>~i', static function ( $m ) {
 		$tag = nexxi_dom_tag_with_attr( $m[0], 'alt', 'NEXXI Kids' );
 		$tag = nexxi_dom_tag_with_attr( $tag, 'width', '512' );
@@ -797,14 +808,12 @@ function nexxi_kids_stitch_footer( $html ) {
 }
 
 function nexxi_kids_stitch_login_forms( $html ) {
-	$prefill_email = isset( $_GET['nexxi_login_email'] ) ? sanitize_email( wp_unslash( $_GET['nexxi_login_email'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	$html = preg_replace_callback( '~<form\b[^>]*onsubmit="handleAuthSubmit\(event, \'(login|register)\'\)"[^>]*>.*?</form>~s', static function ( $match ) use ( $prefill_email ) {
+	$html = preg_replace_callback( '~<form\b[^>]*onsubmit="handleAuthSubmit\(event, \'(login|register)\'\)"[^>]*>.*?</form>~s', static function ( $match ) {
 		$kind = $match[1];
 		$form = $match[0];
 		if ( 'login' === $kind ) {
 			$form = str_replace( 'onsubmit="handleAuthSubmit(event, \'login\')"', 'method="post"', $form );
-			$val_attr = $prefill_email ? ' value="' . esc_attr( $prefill_email ) . '"' : '';
-			$form = str_replace( 'id="login-account"', 'id="login-account" name="username" autocomplete="username"' . $val_attr, $form );
+			$form = str_replace( 'id="login-account"', 'id="login-account" name="username" autocomplete="username"', $form );
 			$form = str_replace( 'id="login-password"', 'id="login-password" name="password" autocomplete="current-password"', $form );
 			$form = str_replace( 'type="checkbox"', 'type="checkbox" name="rememberme" value="forever"', $form );
 			$form = str_replace( 'type="submit"', 'type="submit" name="login" value="Đăng nhập"', $form );
@@ -822,21 +831,18 @@ function nexxi_kids_stitch_login_forms( $html ) {
 		return str_replace( '</form>', $nonce . '</form>', $form );
 	}, $html );
 
+	$notices_html = '';
 	if ( function_exists( 'wc_print_notices' ) ) {
 		ob_start();
 		wc_print_notices();
 		$notices_html = trim( ob_get_clean() );
-		if ( $prefill_email ) {
-			$notices_html .= '<div class="mb-4 p-3.5 rounded-xl bg-secondary-fixed/60 border border-secondary text-primary font-body-sm text-body-sm">Vui lòng đăng nhập tài khoản <strong>' . esc_html( $prefill_email ) . '</strong> (Mật khẩu mặc định là <strong>Số điện thoại đặt hàng</strong> nếu tài khoản được tạo tự động) để kiểm tra điểm thành viên NEXXI và ưu đãi của bạn.</div>';
-		}
-		if ( '' !== $notices_html ) {
-			$html = str_replace(
-				'<div class="space-y-space-md" id="login-form-container">',
-				'<div class="nexxi-login-notices mb-space-md">' . $notices_html . '</div><div class="space-y-space-md" id="login-form-container">',
-				$html
-			);
-		}
 	}
+	$notices_html .= '<div class="mb-4 p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-on-surface-variant font-body-sm text-body-sm">Đăng nhập bằng Email hoặc Số điện thoại và mật khẩu bạn đã thiết lập. Nếu quên mật khẩu hoặc từng đặt hàng nhanh trước đây, hãy chọn <a class="text-secondary font-bold underline" href="' . esc_url( wp_lostpassword_url() ) . '">Quên mật khẩu</a> để tạo mật khẩu mới an toàn.</div>';
+	$html = str_replace(
+		'<div class="space-y-space-md" id="login-form-container">',
+		'<div class="nexxi-login-notices mb-space-md">' . $notices_html . '</div><div class="space-y-space-md" id="login-form-container">',
+		$html
+	);
 
 	$html = preg_replace( '~(<a\b[^>]*href=")#("[^>]*>\s*<span[^>]*>arrow_back</span>)~s', '$1' . esc_url( home_url( '/' ) ) . '$2', $html, 1 );
 	$hotline = nexxi_kids_setting( 'nexxi_kids_hotline' );

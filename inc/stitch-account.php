@@ -799,9 +799,6 @@ function nexxi_kids_account_dashboard( WP_User $user ) {
 	$open = wc_get_orders( array( 'customer_id' => $uid, 'status' => array( 'wc-pending', 'wc-processing', 'wc-on-hold' ), 'return' => 'ids', 'limit' => -1 ) );
 	$recent = wc_get_orders( array( 'customer_id' => $uid, 'limit' => 3, 'orderby' => 'date', 'order' => 'DESC' ) );
 	$wishlist = nexxi_kids_account_wishlist_count( $uid );
-	$baby_name = (string) get_user_meta( $uid, 'nexxi_baby_name', true );
-	$baby_bday = (string) get_user_meta( $uid, 'nexxi_baby_birthday', true );
-	$baby_gen  = (string) get_user_meta( $uid, 'nexxi_baby_gender', true );
 	$orders_url = wc_get_account_endpoint_url( 'orders' );
 	$address_url = wc_get_account_endpoint_url( 'edit-address' );
 	$account_url = wc_get_account_endpoint_url( 'edit-account' );
@@ -821,36 +818,6 @@ function nexxi_kids_account_dashboard( WP_User $user ) {
 <a class="bg-surface-container-low hover:bg-surface-container-high/60 rounded-lg p-space-md flex flex-col gap-1 transition-colors" href="<?php echo esc_url( $stat[3] ); ?>"><span class="w-9 h-9 rounded-full bg-secondary-fixed text-secondary flex items-center justify-center"><span class="material-symbols-outlined text-[20px]"><?php echo esc_html( $stat[0] ); ?></span></span><span class="font-label-sm text-label-sm text-outline mt-1"><?php echo esc_html( $stat[1] ); ?></span><span class="font-title-md text-title-md text-primary font-bold"><?php echo wp_kses_post( $stat[2] ); ?></span></a>
 <?php endforeach; ?>
 </div>
-
-<!-- Baby Birthday Profile Box -->
-<form method="post" class="mt-space-md p-space-md rounded-xl bg-surface-container-low border border-outline-variant/30 flex flex-col md:flex-row md:items-end justify-between gap-space-sm">
-	<?php wp_nonce_field( 'nexxi_save_baby', 'nexxi_baby_nonce' ); ?>
-	<input type="hidden" name="nexxi_save_baby_profile" value="1">
-	<div class="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-space-sm">
-		<div>
-			<label class="block font-label-sm text-label-sm text-primary font-bold mb-1">👶 Tên thân mật của bé</label>
-			<input type="text" name="baby_name" value="<?php echo esc_attr( $baby_name ); ?>" placeholder="VD: Bé Bắp, Bé Sóc..." class="w-full bg-surface-container-lowest border border-outline-variant/40 rounded-full px-3.5 py-2 font-body-sm text-body-sm text-on-surface outline-none">
-		</div>
-		<div>
-			<label class="block font-label-sm text-label-sm text-primary font-bold mb-1">🎂 Ngày sinh nhật của bé</label>
-			<input type="date" name="baby_birthday" value="<?php echo esc_attr( $baby_bday ); ?>" class="w-full bg-surface-container-lowest border border-outline-variant/40 rounded-full px-3.5 py-2 font-body-sm text-body-sm text-on-surface outline-none">
-		</div>
-		<div>
-			<label class="block font-label-sm text-label-sm text-primary font-bold mb-1">🎀 Giới tính của bé</label>
-			<select name="baby_gender" class="w-full bg-surface-container-lowest border border-outline-variant/40 rounded-full px-3.5 py-2 font-body-sm text-body-sm text-on-surface outline-none">
-				<option value="" <?php selected( $baby_gen, '' ); ?>>-- Chọn --</option>
-				<option value="girl" <?php selected( $baby_gen, 'girl' ); ?>>👧 Bé gái</option>
-				<option value="boy" <?php selected( $baby_gen, 'boy' ); ?>>👦 Bé trai</option>
-				<option value="both" <?php selected( $baby_gen, 'both' ); ?>>👧👦 Cả hai</option>
-			</select>
-		</div>
-	</div>
-	<button type="submit" class="inline-flex items-center justify-center gap-1.5 bg-secondary text-on-secondary px-space-md py-2 rounded-full font-label-sm text-label-sm font-bold hover:bg-secondary-container transition-all shadow-sm shrink-0 border-0 cursor-pointer">
-		<span class="material-symbols-outlined text-[16px]">cake</span>
-		<span>Lưu sinh nhật bé</span>
-	</button>
-</form>
-<p class="mt-2 font-label-sm text-label-sm text-outline">Thông tin tùy chọn nội bộ dành riêng cho phụ huynh thành viên (18+) nhận ưu đãi sinh nhật từ NEXXI Club — tuyệt đối không chia sẻ cho bất kỳ công cụ quảng cáo hay bên thứ ba nào.</p>
 </section>
 <section class="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm">
 <?php echo nexxi_kids_account_section_head( 'Mục 02', 'Đơn Hàng Gần Đây', $count ? '<a class="inline-flex items-center gap-1 font-label-md text-label-md text-secondary font-bold hover:underline self-start sm:self-auto" href="' . esc_url( $orders_url ) . '">Xem tất cả <span class="material-symbols-outlined text-[16px]">arrow_forward</span></a>' : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
@@ -1832,12 +1799,13 @@ add_action( 'wp_footer', 'nexxi_kids_vn_address_script', 30 );
 /* ------------------------------------------------------------------ Guest Checkout Auto-Account, Existing Account Linking & Member Points */
 
 // 1. Always allow guest checkout & disable WC's built-in checkout registration check so existing emails never trigger a blocking error.
+// Keep WooCommerce's native `woocommerce_order_received_verify_known_shoppers` enabled so freshly placed guest orders still view
+// the Thank You page within the session/grace period while leaked or stale order-received URLs require email verification.
 add_filter( 'pre_option_woocommerce_enable_guest_checkout', static function () {
 	return 'yes';
 } );
 add_filter( 'woocommerce_checkout_registration_enabled', '__return_false', 999 );
 add_filter( 'woocommerce_checkout_registration_required', '__return_false', 999 );
-add_filter( 'woocommerce_order_received_verify_known_shoppers', '__return_false', 999 );
 
 // 2. Ensure COD ("Thanh toán khi nhận hàng (COD)") is enabled when no payment gateway is active.
 add_action( 'init', static function () {
@@ -2088,9 +2056,9 @@ add_action( 'woocommerce_after_checkout_validation', static function ( $data, $e
 
 /**
  * Main Checkout handler:
- * - Guest with NO existing email/phone -> auto-create account (username = email, password = phone), link order, auto-login.
- * - Guest with EXISTING email or phone -> link order to existing account, update order/profile info, notify customer to log in.
- * - Logged-in user -> link order to current account.
+ * - Logged-in user -> link order to current authenticated account and sync saved address profile.
+ * - Guest checkout -> keep strictly as a Guest Order (never auto-create accounts with phone-as-password,
+ *   never disclose existing member emails, and never mutate another user's profile without authentication).
  *
  * @param int           $order_id    Order ID.
  * @param array         $posted_data Posted checkout data.
@@ -2107,12 +2075,6 @@ function nexxi_kids_handle_checkout_account_and_points( $order_id, $posted_data 
 		return;
 	}
 
-	$email         = sanitize_email( $order->get_billing_email() );
-	$raw_phone     = trim( (string) $order->get_billing_phone() );
-	$compact_phone = preg_replace( '/\s+/', '', $raw_phone );
-	$norm_phone    = nexxi_kids_normalize_phone( $raw_phone );
-	$recipient     = trim( $order->get_billing_first_name() . ' ' . $order->get_billing_last_name() );
-
 	// Case 1: Customer is already logged in when placing the order.
 	if ( is_user_logged_in() ) {
 		$uid = get_current_user_id();
@@ -2126,95 +2088,25 @@ function nexxi_kids_handle_checkout_account_and_points( $order_id, $posted_data 
 		return;
 	}
 
-	// Guest checkout: check if email or phone already exists in the account system.
-	$existing_user = nexxi_kids_find_user_by_email_or_phone( $email, $raw_phone );
+	// Case 2 & 3 (Guest checkout): keep strictly as Guest Order without disclosing account existence
+	// or auto-creating accounts using weak phone-number passwords.
+	$order->update_meta_data( '_nexxi_checkout_account_status', 'guest_order' );
+	$order->update_meta_data( '_nexxi_checkout_account_processed', 'yes' );
+	$order->save();
 
-	// Case 2: Existing account found by Email OR Phone (Customer ordered without logging in).
-	if ( $existing_user instanceof WP_User ) {
-		$uid        = (int) $existing_user->ID;
-		$acct_email = $existing_user->user_email ? $existing_user->user_email : $email;
-
-		$order->set_customer_id( $uid );
-		nexxi_kids_sync_order_to_user_profile( $uid, $order );
-
-		$order->update_meta_data( '_nexxi_checkout_account_status', 'linked_existing' );
-		$order->update_meta_data( '_nexxi_linked_account_email', $acct_email );
-		$order->update_meta_data( '_nexxi_checkout_account_processed', 'yes' );
-		$order->save();
-
-		if ( function_exists( 'wc_add_notice' ) ) {
-			wc_add_notice(
-				sprintf(
-					'Đơn hàng đã được đặt và liên kết vào tài khoản %s. Vui lòng đăng nhập để theo dõi đơn hàng của bạn.',
-					esc_html( $acct_email )
-				),
-				'success'
-			);
-		}
-		return;
-	}
-
-	// Case 3: Neither Email nor Phone exists in the system -> Automatically create account!
-	// Username = email, Password = phone number.
-	if ( '' !== $email && is_email( $email ) && '' !== $compact_phone ) {
-		$user_login = $email;
-		if ( username_exists( $user_login ) ) {
-			$user_login = $email . '_' . strtolower( wp_generate_password( 4, false, false ) );
-		}
-
-		$new_user_id = wp_insert_user(
-			array(
-				'user_login'   => $user_login,
-				'user_email'   => $email,
-				'user_pass'    => $compact_phone,
-				'first_name'   => $recipient ? $recipient : $email,
-				'display_name' => $recipient ? $recipient : $email,
-				'role'         => 'customer',
-			)
+	if ( function_exists( 'wc_add_notice' ) ) {
+		wc_add_notice(
+			'Đơn hàng đã được đặt thành công. Nếu bạn đã có tài khoản NEXXI Club, vui lòng đăng nhập để theo dõi đơn hàng.',
+			'success'
 		);
-
-		if ( ! is_wp_error( $new_user_id ) && $new_user_id > 0 ) {
-			update_user_meta( $new_user_id, 'billing_first_name', $recipient );
-			update_user_meta( $new_user_id, 'billing_phone', $raw_phone );
-			update_user_meta( $new_user_id, 'billing_email', $email );
-			update_user_meta( $new_user_id, 'shipping_first_name', $recipient );
-			update_user_meta( $new_user_id, 'shipping_phone', $raw_phone );
-			update_user_meta( $new_user_id, 'nexxi_phone_normalized', $norm_phone );
-			update_user_meta( $new_user_id, 'nexxi_auto_created_phone_pass', '1' );
-
-			nexxi_kids_sync_order_to_user_profile( $new_user_id, $order );
-
-			$order->set_customer_id( $new_user_id );
-			$order->update_meta_data( '_nexxi_checkout_account_status', 'created_new' );
-			$order->update_meta_data( '_nexxi_created_account_email', $email );
-			$order->update_meta_data( '_nexxi_created_account_phone', $compact_phone );
-			$order->update_meta_data( '_nexxi_checkout_account_processed', 'yes' );
-			$order->save();
-
-			// Log the newly created customer in automatically so they can access their account immediately.
-			if ( function_exists( 'wc_set_customer_auth_cookie' ) && ! headers_sent() ) {
-				wc_set_customer_auth_cookie( $new_user_id );
-			}
-			wp_set_current_user( $new_user_id );
-
-			if ( function_exists( 'wc_add_notice' ) ) {
-				wc_add_notice(
-					sprintf(
-						'Đơn hàng đã được đặt thành công! Tài khoản thành viên NEXXI của bạn đã được tạo tự động (Tên đăng nhập: %s | Mật khẩu: %s).',
-						esc_html( $email ),
-						esc_html( $compact_phone )
-					),
-					'success'
-				);
-			}
-		}
 	}
 }
 add_action( 'woocommerce_checkout_order_processed', 'nexxi_kids_handle_checkout_account_and_points', 10, 3 );
 add_action( 'woocommerce_store_api_checkout_order_processed', 'nexxi_kids_handle_checkout_account_and_points', 10, 1 );
 
 /**
- * Render prominent NEXXI Club Account notification banner on the Order Received (Thank You) page.
+ * Render polite NEXXI Club invitation banner on the Order Received (Thank You) page for guest checkouts
+ * without disclosing existing member emails or auto-generated passwords.
  *
  * @param int $order_id Order ID.
  */
@@ -2230,97 +2122,74 @@ function nexxi_kids_render_thankyou_account_banner( $order_id ) {
 	}
 	$rendered[ $order_id ] = true;
 
-	$status      = (string) $order->get_meta( '_nexxi_checkout_account_status' );
+	$status = (string) $order->get_meta( '_nexxi_checkout_account_status' );
+	if ( is_user_logged_in() || 'logged_in' === $status ) {
+		return;
+	}
+
 	$account_url = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : home_url( '/tai-khoan/' );
-
-	if ( 'linked_existing' === $status ) {
-		$acct_email = (string) $order->get_meta( '_nexxi_linked_account_email' );
-		if ( '' === $acct_email ) {
-			$acct_email = $order->get_billing_email();
-		}
-		$login_url = add_query_arg( 'nexxi_login_email', rawurlencode( $acct_email ), $account_url );
-		?>
-		<div class="nexxi-thankyou-account-banner mb-space-lg p-space-lg rounded-2xl bg-gradient-to-r from-secondary-fixed/80 via-surface-container-lowest to-primary-fixed/50 border-2 border-secondary shadow-md">
-			<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md">
-				<div class="flex items-start gap-space-md">
-					<span class="w-12 h-12 rounded-full bg-secondary text-on-secondary flex items-center justify-center shrink-0 shadow-sm mt-0.5">
-						<span class="material-symbols-outlined text-[26px]">verified_user</span>
-					</span>
-					<div class="space-y-1.5">
-						<div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-secondary text-on-secondary font-label-sm text-label-sm font-bold uppercase tracking-wider">
-							<span>Tài Khoản Thành Viên NEXXI</span>
-						</div>
-						<p class="font-title-md text-title-md text-primary font-bold leading-relaxed m-0">
-							Đơn hàng đã được đặt và liên kết tự động vào tài khoản <span class="text-secondary underline decoration-2 underline-offset-2"><?php echo esc_html( $acct_email ); ?></span>.
-						</p>
-						<p class="font-body-sm text-body-sm text-on-surface-variant m-0">
-							Thông tin đơn hàng #<?php echo esc_html( $order->get_order_number() ); ?> đã được cập nhật vào hồ sơ thành viên của bạn.
-						</p>
+	?>
+	<div class="nexxi-thankyou-account-banner mb-space-lg p-space-lg rounded-2xl bg-gradient-to-r from-secondary-fixed/80 via-surface-container-lowest to-primary-fixed/50 border-2 border-secondary shadow-md">
+		<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+			<div class="flex items-start gap-space-md">
+				<span class="w-12 h-12 rounded-full bg-secondary text-on-secondary flex items-center justify-center shrink-0 shadow-sm mt-0.5">
+					<span class="material-symbols-outlined text-[26px]">verified_user</span>
+				</span>
+				<div class="space-y-1.5">
+					<div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-secondary text-on-secondary font-label-sm text-label-sm font-bold uppercase tracking-wider">
+						<span>Thành Viên NEXXI Club</span>
 					</div>
+					<p class="font-title-md text-title-md text-primary font-bold leading-relaxed m-0">
+						Đơn hàng #<?php echo esc_html( $order->get_order_number() ); ?> đã được đặt thành công!
+					</p>
+					<p class="font-body-sm text-body-sm text-on-surface-variant m-0">
+						Nếu bạn đã có tài khoản NEXXI Club, vui lòng đăng nhập để theo dõi đơn hàng. Hoặc tạo tài khoản thành viên mới tại trang Tài khoản với mật khẩu bảo mật do bạn tự thiết lập để quản lý đơn hàng và nhận ưu đãi thành viên.
+					</p>
 				</div>
-				<a href="<?php echo esc_url( $login_url ); ?>" class="inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-container text-on-primary px-space-lg py-3.5 rounded-full font-label-lg text-label-lg font-bold shadow-md transition-all shrink-0 no-underline">
-					<span class="material-symbols-outlined text-[20px]">login</span>
-					<span>Đăng nhập quản lý đơn</span>
-				</a>
 			</div>
+			<a href="<?php echo esc_url( $account_url ); ?>" class="inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-container text-on-primary px-space-lg py-3.5 rounded-full font-label-lg text-label-lg font-bold shadow-md transition-all shrink-0 no-underline">
+				<span class="material-symbols-outlined text-[20px]">account_circle</span>
+				<span>Đăng nhập / Tạo tài khoản</span>
+			</a>
 		</div>
-		<?php
-		return;
-	}
-
-	if ( 'created_new' === $status ) {
-		$login_email = (string) $order->get_meta( '_nexxi_created_account_email' );
-		$login_phone = (string) $order->get_meta( '_nexxi_created_account_phone' );
-		if ( '' === $login_email ) {
-			$login_email = $order->get_billing_email();
-		}
-		if ( '' === $login_phone ) {
-			$login_phone = preg_replace( '/\s+/', '', (string) $order->get_billing_phone() );
-		}
-		?>
-		<div class="nexxi-thankyou-account-banner mb-space-lg p-space-lg rounded-2xl bg-gradient-to-r from-secondary-fixed/80 via-surface-container-lowest to-primary-fixed/50 border-2 border-secondary shadow-md">
-			<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md">
-				<div class="flex items-start gap-space-md">
-					<span class="w-12 h-12 rounded-full bg-secondary text-on-secondary flex items-center justify-center shrink-0 shadow-sm mt-0.5">
-						<span class="material-symbols-outlined text-[26px]">how_to_reg</span>
-					</span>
-					<div class="space-y-2">
-						<div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-secondary text-on-secondary font-label-sm text-label-sm font-bold uppercase tracking-wider">
-							<span>Tài Khoản Thành Viên Mới • NEXXI Club</span>
-						</div>
-						<p class="font-title-md text-title-md text-primary font-bold leading-relaxed m-0">
-							Đơn hàng đã được đặt thành công! Hệ thống đã tự động tạo tài khoản thành viên NEXXI cho bạn:
-						</p>
-						<div class="flex flex-wrap items-center gap-3 pt-1">
-							<span class="px-3.5 py-1.5 rounded-xl bg-surface-container-lowest border border-outline-variant/40 font-body-md text-body-md text-on-surface">
-								Tên đăng nhập (Email): <strong class="text-primary"><?php echo esc_html( $login_email ); ?></strong>
-							</span>
-							<span class="px-3.5 py-1.5 rounded-xl bg-surface-container-lowest border border-outline-variant/40 font-body-md text-body-md text-on-surface">
-								Mật khẩu (Số điện thoại): <strong class="text-secondary"><?php echo esc_html( $login_phone ); ?></strong>
-							</span>
-						</div>
-					</div>
-				</div>
-				<a href="<?php echo esc_url( $account_url ); ?>" class="inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-container text-on-primary px-space-lg py-3.5 rounded-full font-label-lg text-label-lg font-bold shadow-md transition-all shrink-0 no-underline">
-					<span class="material-symbols-outlined text-[20px]">account_circle</span>
-					<span>Quản lý tài khoản</span>
-				</a>
-			</div>
-		</div>
-		<?php
-		return;
-	}
+	</div>
+	<?php
 }
 add_action( 'woocommerce_before_thankyou', 'nexxi_kids_render_thankyou_account_banner', 5 );
 add_action( 'woocommerce_thankyou', 'nexxi_kids_render_thankyou_account_banner', 5 );
 
 /* ------------------------------------------------------------------ Login & Registration Enhancements (Email or Phone Login) */
 
-// Allow customers to log in using their Email OR Phone number, and handle phone-as-password with or without spaces.
+/**
+ * Helper: build user-facing error when a legacy auto-created phone-password account must reset password.
+ *
+ * @return WP_Error
+ */
+function nexxi_kids_legacy_password_reset_error() {
+	return new WP_Error(
+		'nexxi_password_reset_required',
+		sprintf(
+			'Vì lý do bảo mật dữ liệu cá nhân, tài khoản từng được tạo nhanh bằng số điện thoại cần thiết lập mật khẩu mới. Vui lòng nhấn <a href="%s" style="text-decoration:underline;font-weight:700;">Quên mật khẩu</a> để đặt mật khẩu an toàn qua email.',
+			esc_url( wp_lostpassword_url() )
+		)
+	);
+}
+
+// Allow customers to log in using their Email OR Phone number with their real password,
+// while strictly blocking legacy auto-created phone-password accounts until password reset.
 add_filter( 'authenticate', static function ( $user, $username, $password ) {
 	if ( $user instanceof WP_User ) {
+		$legacy_flag = (string) get_user_meta( $user->ID, 'nexxi_auto_created_phone_pass', true );
+		if ( in_array( $legacy_flag, array( '1', 'reset_required' ), true ) && ! user_can( $user->ID, 'manage_options' ) ) {
+			if ( '1' === $legacy_flag ) {
+				wp_set_password( wp_generate_password( 24, true, true ), $user->ID );
+				update_user_meta( $user->ID, 'nexxi_auto_created_phone_pass', 'reset_required' );
+			}
+			return nexxi_kids_legacy_password_reset_error();
+		}
 		return $user;
 	}
+
 	$username = trim( (string) $username );
 	$password = (string) $password;
 	if ( '' === $username || '' === $password ) {
@@ -2335,25 +2204,118 @@ add_filter( 'authenticate', static function ( $user, $username, $password ) {
 		return $user;
 	}
 
-	// Check exact password first, then trimmed / space-normalized password (for phone number passwords).
-	$pass_candidates = array_unique(
-		array_filter(
-			array(
-				$password,
-				trim( $password ),
-				preg_replace( '/\s+/', '', $password ),
-				nexxi_kids_normalize_phone( $password ),
-			)
-		)
-	);
-	foreach ( $pass_candidates as $try_pass ) {
-		if ( wp_check_password( $try_pass, $candidate->user_pass, $candidate->ID ) ) {
-			return $candidate;
+	$legacy_flag = (string) get_user_meta( $candidate->ID, 'nexxi_auto_created_phone_pass', true );
+	if ( in_array( $legacy_flag, array( '1', 'reset_required' ), true ) && ! user_can( $candidate->ID, 'manage_options' ) ) {
+		if ( '1' === $legacy_flag ) {
+			wp_set_password( wp_generate_password( 24, true, true ), $candidate->ID );
+			update_user_meta( $candidate->ID, 'nexxi_auto_created_phone_pass', 'reset_required' );
 		}
+		return nexxi_kids_legacy_password_reset_error();
+	}
+
+	if ( wp_check_password( $password, $candidate->user_pass, $candidate->ID ) ) {
+		return $candidate;
 	}
 
 	return $user;
 }, 30, 3 );
+
+// Clear legacy password-reset flag once the user sets a new secure password.
+add_action( 'after_password_reset', static function ( $user ) {
+	if ( $user instanceof WP_User ) {
+		delete_user_meta( $user->ID, 'nexxi_auto_created_phone_pass' );
+	}
+}, 10, 1 );
+
+add_action( 'woocommerce_customer_reset_password', static function ( $user ) {
+	if ( $user instanceof WP_User ) {
+		delete_user_meta( $user->ID, 'nexxi_auto_created_phone_pass' );
+	}
+}, 10, 1 );
+
+add_action( 'woocommerce_save_account_details', static function ( $user_id ) {
+	if ( ! empty( $_POST['password_1'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		delete_user_meta( (int) $user_id, 'nexxi_auto_created_phone_pass' );
+	}
+}, 20, 1 );
+
+/* ------------------------------------------------------------------ One-time Idempotent P0 Privacy & Security DB Migration */
+
+/**
+ * Run once to:
+ * 1. Rotate weak phone-number passwords on all legacy auto-created accounts (`nexxi_auto_created_phone_pass = '1'`)
+ *    and require secure password reset via email (`reset_required`).
+ * 2. Purge plaintext phone-password order meta (`_nexxi_created_account_phone`) from both postmeta and HPOS wc_orders_meta.
+ * 3. Purge all children profile meta (`nexxi_baby_name`, `nexxi_baby_birthday`, `nexxi_baby_gender`) from wp_usermeta.
+ */
+function nexxi_kids_run_p0_privacy_migration_20261224() {
+	if ( 'done' === get_option( 'nexxi_p0_privacy_migration_20261224' ) ) {
+		return;
+	}
+	if ( ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) ) {
+		return;
+	}
+	if ( get_transient( 'nexxi_p0_privacy_migration_lock' ) ) {
+		return;
+	}
+	set_transient( 'nexxi_p0_privacy_migration_lock', '1', 60 );
+
+	global $wpdb;
+
+	// 1. Rotate passwords for every legacy auto-created phone-password customer account.
+	$legacy_uids = $wpdb->get_col(
+		$wpdb->prepare(
+			"SELECT DISTINCT user_id FROM {$wpdb->usermeta} WHERE meta_key = %s AND meta_value = %s",
+			'nexxi_auto_created_phone_pass',
+			'1'
+		)
+	); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+	foreach ( (array) $legacy_uids as $raw_uid ) {
+		$uid = (int) $raw_uid;
+		if ( $uid <= 0 || user_can( $uid, 'manage_options' ) ) {
+			continue;
+		}
+		wp_set_password( wp_generate_password( 24, true, true ), $uid );
+		update_user_meta( $uid, 'nexxi_auto_created_phone_pass', 'reset_required' );
+		if ( class_exists( 'WP_Session_Tokens' ) ) {
+			$sessions = WP_Session_Tokens::get_instance( $uid );
+			if ( $sessions ) {
+				$sessions->destroy_all();
+			}
+		}
+	}
+
+	// 2. Delete plaintext `_nexxi_created_account_phone` meta from postmeta & HPOS wc_orders_meta (if present).
+	$wpdb->delete(
+		$wpdb->postmeta,
+		array( 'meta_key' => '_nexxi_created_account_phone' ),
+		array( '%s' )
+	); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+
+	$hpos_meta_table = $wpdb->prefix . 'wc_orders_meta';
+	$hpos_exists     = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $hpos_meta_table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+	if ( $hpos_exists === $hpos_meta_table ) {
+		$wpdb->delete(
+			$hpos_meta_table,
+			array( 'meta_key' => '_nexxi_created_account_phone' ),
+			array( '%s' )
+		); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+	}
+
+	// 3. Purge all legacy baby profile metadata from wp_usermeta (Option A).
+	$wpdb->query(
+		$wpdb->prepare(
+			"DELETE FROM {$wpdb->usermeta} WHERE meta_key IN (%s, %s, %s)",
+			'nexxi_baby_name',
+			'nexxi_baby_birthday',
+			'nexxi_baby_gender'
+		)
+	); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+
+	update_option( 'nexxi_p0_privacy_migration_20261224', 'done', true );
+	delete_transient( 'nexxi_p0_privacy_migration_lock' );
+}
+add_action( 'init', 'nexxi_kids_run_p0_privacy_migration_20261224', 25 );
 
 // Save name and phone number when a customer registers directly on /tai-khoan/.
 add_action( 'woocommerce_created_customer', static function ( $customer_id ) {
