@@ -42,7 +42,7 @@ add_action( 'init', static function () {
 	if ( ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 		return;
 	}
-	$purge_ver = '20261224_p0_legal_privacy_v67';
+	$purge_ver = '20261224_email_verified_order_sync_v68';
 	if ( get_option( 'nexxi_lscache_purge_ver' ) !== $purge_ver ) {
 		update_option( 'nexxi_lscache_purge_ver', $purge_ver, true );
 		// Remove legacy multi-MB var_export PHP catalog file that caused PHP memory exhaustion during batch AJAX scans
@@ -836,6 +836,12 @@ function nexxi_kids_stitch_login_forms( $html ) {
 		ob_start();
 		wc_print_notices();
 		$notices_html = trim( ob_get_clean() );
+	}
+	$verify_status = isset( $_GET['nexxi_email_verified'] ) ? sanitize_key( wp_unslash( $_GET['nexxi_email_verified'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( '1' === $verify_status ) {
+		$notices_html = '<div class="mb-4 p-3.5 rounded-xl font-body-sm text-body-sm font-semibold" style="background:#dcfce7;border:1px solid #86efac;color:#166534;">Xác thực email thành công! Vui lòng đăng nhập vào tài khoản NEXXI Club của bạn để theo dõi lịch sử đơn hàng.</div>' . $notices_html;
+	} elseif ( 'invalid' === $verify_status ) {
+		$notices_html = '<div class="mb-4 p-3.5 rounded-xl bg-error-container text-on-error-container font-body-sm text-body-sm">Liên kết xác thực email không hợp lệ hoặc đã hết hạn (24 giờ). Vui lòng đăng nhập vào tài khoản và nhấn "Gửi lại email xác thực" để nhận liên kết mới.</div>' . $notices_html;
 	}
 	$notices_html .= '<div class="mb-4 p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-on-surface-variant font-body-sm text-body-sm">Đăng nhập bằng Email hoặc Số điện thoại và mật khẩu bạn đã thiết lập. Nếu quên mật khẩu hoặc từng đặt hàng nhanh trước đây, hãy chọn <a class="text-secondary font-bold underline" href="' . esc_url( wp_lostpassword_url() ) . '">Quên mật khẩu</a> để tạo mật khẩu mới an toàn.</div>';
 	$html = str_replace(
