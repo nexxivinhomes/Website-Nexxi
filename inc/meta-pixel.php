@@ -1309,7 +1309,7 @@ function nexxi_meta_pixel_print_head() {
 	var keepPaidFbc = '', fbLoaded = false, marketingRevoked = false, grantSubscribed = false;
 	var initPixelId = <?php echo $pixel_id_js; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>;
 	var initAdvMatch = <?php echo $adv_json_js; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>;
-	var inited = {}, pvSent = false;
+	var inited = {}, pvSent = false, deferredPageEvents = [];
 	var getCookieDomain = function() {
 		var host = (f.location.hostname || '').replace(/^www\./i, '');
 		var isLocal = !host || host === 'localhost' || /^\d+(\.\d+){3}$/.test(host) || host.indexOf(':') !== -1 || /\.(local|localhost|test|invalid)$/i.test(host);
@@ -1354,7 +1354,7 @@ function nexxi_meta_pixel_print_head() {
 			var utmSource = gp('utm_source'), utmId = gp('utm_id'), utmCamp = gp('utm_campaign');
 			var hasPaid = !!(utmSource || utmId || utmCamp);
 			var ckStr = b.cookie || '';
-			if (utmSource || utmId) {
+			if (utmSource || utmId || utmCamp) {
 				var uObj = {};
 				['utm_source','utm_medium','utm_campaign','utm_content','utm_term','utm_id'].forEach(function(uk){
 					var uv = gp(uk);
@@ -1388,6 +1388,16 @@ function nexxi_meta_pixel_print_head() {
 	if (!f.fbq) {
 		n = f.fbq = function() {
 			var a = Array.prototype.slice.call(arguments);
+			if (a[0] === 'track' && (a[1] === 'ViewContent' || a[1] === 'InitiateCheckout')) {
+				var alreadySaved = false;
+				for (var di = 0; di < deferredPageEvents.length; di++) {
+					if (deferredPageEvents[di][1] === a[1]) {
+						alreadySaved = true;
+						break;
+					}
+				}
+				if (!alreadySaved) deferredPageEvents.push(a.slice());
+			}
 			if (marketingRevoked && a[0] !== 'consent') return;
 			if (a[0] === 'init' && a[1]) {
 				var isEmptyInit = !a[2] || (typeof a[2] === 'object' && Object.keys(a[2]).length === 0);
@@ -1425,6 +1435,7 @@ function nexxi_meta_pixel_print_head() {
 		marketingRevoked = false;
 		bootstrapFirstPartyCookies();
 		if (fbLoaded) {
+			inited[initPixelId] = 1;
 			if (n && n.callMethod) {
 				try { n.callMethod('consent', 'grant'); } catch (e3) {}
 			}
@@ -1441,6 +1452,21 @@ function nexxi_meta_pixel_print_head() {
 		if (!pvSent) {
 			f.fbq('track', 'PageView', {}, { eventID: 'nexxi_pv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10) });
 		}
+		if (deferredPageEvents.length && n && n.queue) {
+			for (var ri = 0; ri < deferredPageEvents.length; ri++) {
+				var ev = deferredPageEvents[ri];
+				var existsInQueue = false;
+				for (var qi = 0; qi < n.queue.length; qi++) {
+					if (n.queue[qi] && n.queue[qi][0] === 'track' && n.queue[qi][1] === ev[1]) {
+						existsInQueue = true;
+						break;
+					}
+				}
+				if (!existsInQueue) {
+					f.fbq.apply(f, ev);
+				}
+			}
+		}
 		t = b.createElement(e); t.async = !0; t.src = v;
 		if (keepPaidFbc) {
 			t.onload = function() {
@@ -1452,7 +1478,12 @@ function nexxi_meta_pixel_print_head() {
 				} catch (e2) {}
 			};
 		}
-		s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s);
+		s = b.getElementsByTagName(e)[0];
+		if (s && s.parentNode) {
+			s.parentNode.insertBefore(t, s);
+		} else {
+			(b.head || b.documentElement).appendChild(t);
+		}
 	};
 	var subscribeGrant = function() {
 		if (!grantSubscribed && f.nexxiConsent && typeof f.nexxiConsent.onGrant === 'function') {
@@ -1489,6 +1520,11 @@ add_action( 'wp_head', 'nexxi_meta_pixel_print_head', 2 );
  */
 function nexxi_meta_pixel_capture_add_to_cart( $cart_item_key, $product_id, $quantity, $variation_id ) {
 	if ( nexxi_meta_pixel_external_plugin_active() || ! function_exists( 'WC' ) ) {
+		return;
+	}
+	// Defense-in-depth (Law No. 91/2025/QH15): never persist AddToCart tracking payloads in WC()->session
+	// or AJAX fragments unless explicit Marketing Consent is active.
+	if ( ! function_exists( 'nexxi_has_marketing_consent' ) || ! nexxi_has_marketing_consent() ) {
 		return;
 	}
 	$target_id = $variation_id ? (int) $variation_id : (int) $product_id;
@@ -1573,15 +1609,17 @@ function nexxi_meta_pixel_print_ecommerce_events() {
 	$calls = array();
 	$curr  = function_exists( 'get_woocommerce_currency' ) ? get_woocommerce_currency() : 'VND';
 
-	// A. Hàng đợi AddToCart từ thao tác POST form (ví dụ nút Mua Ngay chuyển thẳng sang Thanh toán)
+	// A. Hàng đợi AddToCart từ thao tác POST form (chỉ xuất khi còn Marketing Consent; dọn sạch session nếu đã rút đồng ý)
 	if ( WC()->session ) {
 		$queued = WC()->session->get( 'nexxi_fbq_atc_queue', array() );
 		if ( ! empty( $queued ) && is_array( $queued ) ) {
-			foreach ( $queued as $ev ) {
-				if ( is_array( $ev ) ) {
-					$eid = ! empty( $ev['event_id'] ) ? (string) $ev['event_id'] : ( 'nexxi_atc_' . wp_generate_uuid4() );
-					unset( $ev['event_id'] );
-					$calls[] = array( 'AddToCart', $ev, array( 'eventID' => $eid ) );
+			if ( function_exists( 'nexxi_has_marketing_consent' ) && nexxi_has_marketing_consent() ) {
+				foreach ( $queued as $ev ) {
+					if ( is_array( $ev ) ) {
+						$eid = ! empty( $ev['event_id'] ) ? (string) $ev['event_id'] : ( 'nexxi_atc_' . wp_generate_uuid4() );
+						unset( $ev['event_id'] );
+						$calls[] = array( 'AddToCart', $ev, array( 'eventID' => $eid ) );
+					}
 				}
 			}
 			WC()->session->set( 'nexxi_fbq_atc_queue', array() );
@@ -2085,7 +2123,7 @@ function nexxi_meta_capi_render_admin_page() {
 
 /** Tự động làm mới LiteSpeed Cache 1 lần khi bản nâng cấp Meta CAPI Consent-First được kích hoạt. */
 add_action( 'init', static function () {
-	$ver = '20261224_meta_capi_consent_v21_4';
+	$ver = '20261225_meta_capi_consent_v1_1_25';
 	if ( get_option( 'nexxi_meta_capi_lscache_ver' ) !== $ver ) {
 		update_option( 'nexxi_meta_capi_lscache_ver', $ver, true );
 		do_action( 'litespeed_purge_all' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
