@@ -377,7 +377,7 @@ add_action(
 		$analytics = ! empty( $_POST['analytics'] ) && '1' === (string) wp_unslash( $_POST['analytics'] );
 		$marketing = ! empty( $_POST['marketing'] ) && '1' === (string) wp_unslash( $_POST['marketing'] );
 		$source    = isset( $_POST['source'] ) ? sanitize_key( wp_unslash( $_POST['source'] ) ) : 'cmp_banner';
-		if ( ! in_array( $source, array( 'cmp_banner', 'cmp_modal', 'checkout_optin' ), true ) ) {
+		if ( ! in_array( $source, array( 'cmp_choice_modal', 'cmp_banner', 'cmp_modal', 'checkout_optin' ), true ) ) {
 			$source = 'cmp_banner';
 		}
 
@@ -765,6 +765,9 @@ add_action(
 		},
 		closeModal: function() {
 			if (typeof api._closeModal === 'function') api._closeModal();
+		},
+		dismissChoice: function() {
+			if (typeof api._dismissChoice === 'function') api._dismissChoice();
 		}
 	};
 
@@ -799,8 +802,58 @@ add_action(
 );
 
 /* ==========================================================================
- * 5. CMP BOTTOM-SHEET BANNER & PREFERENCES MODAL (HIDDEN BY DEFAULT FOR ZERO CLS)
+ * 5. PA 2 CMP: CENTER CHOICE MODAL, POLICY BOTTOM BANNER, QUIET PILL & T2 MODAL
+ *    (100% LITESPEED FULL-PAGE CACHE SAFE — HIDDEN BY DEFAULT FOR ZERO CLS)
  * ========================================================================== */
+
+/**
+ * Determine static CMP presentation mode for the current route without branching by visitor cookies.
+ * - `policy`: Legal/policy pages -> compact bottom banner (`#nexxi-cmp-banner`), never center modal.
+ * - `quiet` : Checkout, Order Received & Account pages -> compact corner pill (`#nexxi-cmp-pill`), never center modal.
+ * - `choice`: Storefront & content pages -> 1-tap center choice dialog (`#nexxi-cmp-choice`) after LCP paint.
+ *
+ * @return string 'policy'|'quiet'|'choice'
+ */
+function nexxi_consent_get_page_mode() {
+	$req_path = '';
+	if ( ! empty( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ) {
+		$parsed_path = wp_parse_url( wp_unslash( $_SERVER['REQUEST_URI'] ), PHP_URL_PATH );
+		if ( is_string( $parsed_path ) ) {
+			$req_path = '/' . trim( strtolower( $parsed_path ), '/' ) . '/';
+		}
+	}
+
+	$policy_slugs = array( 'chinh-sach-bao-mat', 'dieu-khoan-su-dung', 'doi-tra', 'van-chuyen' );
+	if ( function_exists( 'is_page' ) && is_page( $policy_slugs ) ) {
+		return 'policy';
+	}
+	foreach ( $policy_slugs as $slug ) {
+		if ( '' !== $req_path && 0 === strpos( $req_path, '/' . $slug . '/' ) ) {
+			return 'policy';
+		}
+	}
+
+	if (
+		( function_exists( 'is_checkout' ) && is_checkout() )
+		|| ( function_exists( 'is_order_received_page' ) && is_order_received_page() )
+		|| ( function_exists( 'is_wc_endpoint_url' ) && is_wc_endpoint_url( 'order-received' ) )
+		|| ( function_exists( 'is_account_page' ) && is_account_page() )
+	) {
+		return 'quiet';
+	}
+	if (
+		'' !== $req_path
+		&& (
+			0 === strpos( $req_path, '/thanh-toan/' )
+			|| 0 === strpos( $req_path, '/tai-khoan/' )
+			|| false !== strpos( $req_path, '/order-received/' )
+		)
+	) {
+		return 'quiet';
+	}
+
+	return 'choice';
+}
 
 add_action(
 	'wp_footer',
@@ -811,106 +864,156 @@ add_action(
 		$privacy_cookie_url = function_exists( 'nexxi_kids_page_url' )
 			? nexxi_kids_page_url( 'chinh-sach-bao-mat' ) . '#cookie'
 			: home_url( '/chinh-sach-bao-mat/#cookie' );
+		$cmp_mode = nexxi_consent_get_page_mode();
 		?>
 <style id="nexxi-cmp-style" data-no-optimize="1">
-#nexxi-cmp-banner{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:99990;max-width:980px;margin:0 auto;background:#fffaf7;color:#1b1c1a;border:1px solid #f0d7ce;border-radius:20px;box-shadow:0 16px 40px rgba(3,20,68,.16);padding:16px 18px;font-family:"Nunito Sans",sans-serif;font-size:13.5px;line-height:1.5}
-#nexxi-cmp-banner[hidden],#nexxi-cmp-modal[hidden]{display:none!important}
+#nexxi-cmp-choice[hidden],#nexxi-cmp-banner[hidden],#nexxi-cmp-pill[hidden],#nexxi-cmp-modal[hidden],#nexxi-cmp-gpc-note[hidden]{display:none!important}
+.nexxi-cmp-btn{box-sizing:border-box;appearance:none;display:inline-flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:11px 16px;border-radius:999px;font-family:"Quicksand",sans-serif;font-size:14px;font-weight:700;line-height:1.25;letter-spacing:0;margin:0;cursor:pointer;text-decoration:none;box-shadow:none;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+.nexxi-cmp-btn:focus-visible{outline:2px solid #031444;outline-offset:2px}
+.nexxi-cmp-btn--accept{background:#ae3115;color:#ffffff;border:1.5px solid #ae3115}
+.nexxi-cmp-btn--accept:hover{background:#8c240d;border-color:#8c240d}
+.nexxi-cmp-btn--reject{background:#031444;color:#ffffff;border:1.5px solid #031444}
+.nexxi-cmp-btn--reject:hover{background:#020d2e;border-color:#020d2e}
+.nexxi-cmp-btn--outline{background:#ffffff;color:#031444;border:1.5px solid #031444}
+.nexxi-cmp-btn--outline:hover{background:#f5f3ef;border-color:#020d2e}
+.nexxi-cmp-btn-link{box-sizing:border-box;appearance:none;display:inline-flex;align-items:center;justify-content:center;width:100%;min-height:36px;margin:8px 0 0;padding:6px 12px;border:1px solid transparent;border-radius:999px;background:transparent;font-family:"Quicksand",sans-serif;font-size:13px;font-weight:700;line-height:1.25;color:#031444;text-decoration:underline;text-underline-offset:3px;cursor:pointer;transition:background-color .15s ease}
+.nexxi-cmp-btn-link:hover{background:rgba(3,20,68,.06)}
+.nexxi-cmp-btn-link:focus-visible{outline:2px solid #031444;outline-offset:2px}
+.nexxi-cmp-equal-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:stretch;width:100%}
+.nexxi-cmp-equal-grid .nexxi-cmp-btn{width:100%}
+#nexxi-cmp-choice{position:fixed;inset:0;z-index:99994;background:rgba(3,20,68,.54);display:flex;align-items:center;justify-content:center;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));font-family:"Nunito Sans",sans-serif;box-sizing:border-box}
+.nexxi-cmp-choice-dialog{box-sizing:border-box;width:100%;max-width:520px;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto;-webkit-overflow-scrolling:touch;background:#fffaf7;color:#1b1c1a;border-radius:24px;border:1px solid #f0d7ce;box-shadow:0 24px 60px rgba(3,20,68,.26);padding:24px}
+.nexxi-cmp-choice-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
+.nexxi-cmp-choice-title{margin:0;font-family:"Quicksand",sans-serif;font-size:19px;font-weight:700;line-height:1.3;color:#031444;outline:none}
+.nexxi-cmp-choice-close,.nexxi-cmp-close{box-sizing:border-box;appearance:none;width:36px;height:36px;border-radius:999px;border:1px solid #d7cfc7;background:#ffffff;color:#031444;font-size:21px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;margin:0;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+.nexxi-cmp-choice-close:hover,.nexxi-cmp-close:hover{background:#ffdad2;color:#ae3115;border-color:#ae3115}
+.nexxi-cmp-choice-close:focus-visible,.nexxi-cmp-close:focus-visible{outline:2px solid #031444;outline-offset:2px}
+.nexxi-cmp-choice-desc{margin:0 0 18px;color:#45464f;font-size:14px;line-height:1.6}
+.nexxi-cmp-choice-desc a,.nexxi-cmp-text a{color:#ae3115;font-weight:700;text-decoration:underline}
+.nexxi-cmp-choice-note{margin:10px 0 0;font-size:12px;line-height:1.5;color:#5b5d67;text-align:center}
+#nexxi-cmp-banner{box-sizing:border-box;position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:99990;max-width:980px;margin:0 auto;background:#fffaf7;color:#1b1c1a;border:1px solid #f0d7ce;border-radius:20px;box-shadow:0 16px 40px rgba(3,20,68,.16);padding:16px 18px;font-family:"Nunito Sans",sans-serif;font-size:13.5px;line-height:1.5}
 .nexxi-cmp-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
-.nexxi-cmp-copy{flex:1 1 360px;min-width:0}
+.nexxi-cmp-copy{flex:1 1 340px;min-width:0}
 .nexxi-cmp-title{margin:0 0 4px;font-family:"Quicksand",sans-serif;font-size:15px;font-weight:700;color:#031444}
-.nexxi-cmp-text{margin:0;color:#45464f;font-size:13px}
-.nexxi-cmp-text a{color:#ae3115;font-weight:700;text-decoration:underline}
-.nexxi-cmp-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex-shrink:0}
-.nexxi-cmp-btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:9px 15px;border-radius:999px;font-family:"Quicksand",sans-serif;font-size:13px;font-weight:700;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease;line-height:1.2;white-space:nowrap}
-.nexxi-cmp-btn--primary{background:#ae3115;color:#fff;border:1.5px solid #ae3115}
-.nexxi-cmp-btn--primary:hover{background:#8c240d;border-color:#8c240d}
-.nexxi-cmp-btn--equal{background:#fff;color:#031444;border:1.5px solid #031444}
-.nexxi-cmp-btn--equal:hover{background:#f5f3ef}
-.nexxi-cmp-btn--neutral{background:#f5f3ef;color:#031444;border:1.5px solid #d7cfc7}
-.nexxi-cmp-btn--neutral:hover{background:#ebe5df}
-#nexxi-cmp-modal{position:fixed;inset:0;z-index:99995;background:rgba(3,20,68,.52);display:flex;align-items:center;justify-content:center;padding:16px;font-family:"Nunito Sans",sans-serif}
-.nexxi-cmp-dialog{width:100%;max-width:560px;max-height:90vh;overflow-y:auto;background:#fffaf7;color:#1b1c1a;border-radius:24px;border:1px solid #f0d7ce;box-shadow:0 24px 60px rgba(3,20,68,.26);padding:22px}
+.nexxi-cmp-text{margin:0;color:#45464f;font-size:13px;line-height:1.55}
+.nexxi-cmp-banner-actions{flex:1 1 420px;max-width:460px;min-width:280px}
+.nexxi-cmp-banner-actions .nexxi-cmp-btn-link{margin-top:6px}
+#nexxi-cmp-pill{box-sizing:border-box;position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:99985;appearance:none;display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:8px 14px;border-radius:999px;background:#fffaf7;color:#031444;border:1.5px solid #031444;box-shadow:0 8px 24px rgba(3,20,68,.16);font-family:"Quicksand",sans-serif;font-size:12.5px;font-weight:700;line-height:1.2;cursor:pointer;transition:background-color .15s ease,border-color .15s ease}
+#nexxi-cmp-pill:hover{background:#f5f3ef}
+#nexxi-cmp-pill:focus-visible{outline:2px solid #ae3115;outline-offset:2px}
+#nexxi-cmp-modal{box-sizing:border-box;position:fixed;inset:0;z-index:99996;background:rgba(3,20,68,.54);display:flex;align-items:center;justify-content:center;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));font-family:"Nunito Sans",sans-serif}
+.nexxi-cmp-dialog{box-sizing:border-box;width:100%;max-width:560px;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto;-webkit-overflow-scrolling:touch;background:#fffaf7;color:#1b1c1a;border-radius:24px;border:1px solid #f0d7ce;box-shadow:0 24px 60px rgba(3,20,68,.26);padding:22px}
 .nexxi-cmp-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
-.nexxi-cmp-dialog-title{margin:0;font-family:"Quicksand",sans-serif;font-size:18px;font-weight:700;color:#031444}
-.nexxi-cmp-close{appearance:none;width:34px;height:34px;border-radius:999px;border:1px solid #d7cfc7;background:#fff;color:#031444;font-size:20px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
-.nexxi-cmp-close:hover{background:#ffdad2;color:#ae3115;border-color:#ae3115}
-.nexxi-cmp-gpc-note{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#eef2ff;border:1px solid #c7d2fe;color:#1e3a8a;font-size:12.5px}
-.nexxi-cmp-group{padding:12px 14px;border-radius:14px;background:#fff;border:1px solid #ece4dc;margin-bottom:10px}
+.nexxi-cmp-dialog-title{margin:0;font-family:"Quicksand",sans-serif;font-size:18px;font-weight:700;color:#031444;outline:none}
+.nexxi-cmp-gpc-note{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#eef2ff;border:1px solid #c7d2fe;color:#1e3a8a;font-size:12.5px;line-height:1.5}
+.nexxi-cmp-group{padding:12px 14px;border-radius:14px;background:#ffffff;border:1px solid #ece4dc;margin-bottom:10px}
 .nexxi-cmp-group-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px}
 .nexxi-cmp-group-name{font-family:"Quicksand",sans-serif;font-size:14px;font-weight:700;color:#031444}
 .nexxi-cmp-group-desc{margin:0;font-size:12.5px;color:#45464f;line-height:1.5}
 .nexxi-cmp-badge{display:inline-block;padding:3px 10px;border-radius:999px;background:#dcfce7;color:#166534;font-family:"Quicksand",sans-serif;font-size:11.5px;font-weight:700}
 .nexxi-cmp-toggle{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-family:"Quicksand",sans-serif;font-size:12.5px;font-weight:700;color:#031444}
 .nexxi-cmp-toggle input{width:18px;height:18px;accent-color:#ae3115;cursor:pointer}
-.nexxi-cmp-dialog-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-top:16px;padding-top:12px;border-top:1px solid #ece4dc}
-@media (max-width:640px){#nexxi-cmp-banner{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));padding:14px}.nexxi-cmp-actions{width:100%}.nexxi-cmp-actions .nexxi-cmp-btn{flex:1 1 auto;padding:9px 10px;font-size:12.5px}.nexxi-cmp-dialog-foot .nexxi-cmp-btn{flex:1 1 auto}}
+.nexxi-cmp-dialog-foot{display:flex;flex-direction:column;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid #ece4dc}
+.nexxi-cmp-dialog-foot .nexxi-cmp-btn--outline{width:100%}
+@media (max-width:768px){#nexxi-cmp-pill{left:12px;bottom:calc(76px + env(safe-area-inset-bottom,0px))}}
+@media (max-width:640px){.nexxi-cmp-choice-dialog,.nexxi-cmp-dialog{padding:20px;border-radius:20px}.nexxi-cmp-choice-title{font-size:17px}.nexxi-cmp-equal-grid{grid-template-columns:1fr}#nexxi-cmp-banner{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));padding:14px}.nexxi-cmp-banner-actions{max-width:none;min-width:0;width:100%}}
 </style>
 
-<div id="nexxi-cmp-banner" role="region" aria-label="Tùy chọn Cookie và quyền riêng tư" hidden style="display:none;">
-	<div class="nexxi-cmp-row">
-		<div class="nexxi-cmp-copy">
-			<p class="nexxi-cmp-title">Quyền riêng tư &amp; Tùy chọn Cookie tại NEXXI</p>
-			<p class="nexxi-cmp-text">
-				NEXXI sử dụng Cookie thiết yếu để duy trì giỏ hàng và bảo mật phiên truy cập. Các công cụ phân tích lưu lượng và đo lường quảng cáo chỉ kích hoạt khi Quý khách đồng ý.
-				<a href="<?php echo esc_url( $privacy_cookie_url ); ?>">Xem Chính sách Cookie</a>.
+<div id="nexxi-cmp-root" data-nexxi-cmp-mode="<?php echo esc_attr( $cmp_mode ); ?>">
+	<div id="nexxi-cmp-choice" role="dialog" aria-modal="true" aria-labelledby="nexxi-cmp-choice-title" hidden style="display:none;">
+		<div class="nexxi-cmp-choice-dialog">
+			<div class="nexxi-cmp-choice-head">
+				<h2 id="nexxi-cmp-choice-title" class="nexxi-cmp-choice-title" tabindex="-1">Tùy chọn Cookie &amp; Quyền riêng tư tại NEXXI</h2>
+				<button type="button" class="nexxi-cmp-choice-close" aria-label="Đóng hộp thoại tùy chọn Cookie (giữ mặc định tắt nhóm không thiết yếu)" data-nexxi-cmp-action="choice-dismiss">&times;</button>
+			</div>
+			<p class="nexxi-cmp-choice-desc">
+				NEXXI dùng Cookie thiết yếu để giữ giỏ hàng và bảo mật phiên truy cập. Cookie phân tích và đo lường quảng cáo mặc định đang tắt, chỉ bật khi Quý khách đồng ý để cải thiện trang web và gợi ý ưu đãi phù hợp.
+				<a href="<?php echo esc_url( $privacy_cookie_url ); ?>">Xem Chính sách Cookie.</a>
 			</p>
-		</div>
-		<div class="nexxi-cmp-actions">
-			<button type="button" class="nexxi-cmp-btn nexxi-cmp-btn--primary" data-nexxi-cmp-action="accept">Đồng ý tất cả</button>
-			<button type="button" class="nexxi-cmp-btn nexxi-cmp-btn--equal" data-nexxi-cmp-action="reject">Từ chối không thiết yếu</button>
-			<button type="button" class="nexxi-cmp-btn nexxi-cmp-btn--neutral" data-nexxi-cmp-action="customize">Tùy chỉnh</button>
+			<div class="nexxi-cmp-equal-grid">
+				<button type="button" class="nexxi-cmp-btn nexxi-cmp-btn--accept" data-nexxi-cmp-action="choice-accept">Đồng ý tất cả</button>
+				<button type="button" class="nexxi-cmp-btn nexxi-cmp-btn--reject" data-nexxi-cmp-action="choice-reject">Từ chối không thiết yếu</button>
+			</div>
+			<button type="button" class="nexxi-cmp-btn-link" data-nexxi-cmp-action="customize">Tùy chỉnh</button>
+			<p class="nexxi-cmp-choice-note">Chọn &quot;Từ chối không thiết yếu&quot; vẫn mua sắm và hưởng ưu đãi bình thường; có thể đổi lựa chọn bất cứ lúc nào ở chân trang.</p>
 		</div>
 	</div>
-</div>
 
-<div id="nexxi-cmp-modal" role="dialog" aria-modal="true" aria-labelledby="nexxi-cmp-modal-title" hidden style="display:none;">
-	<div class="nexxi-cmp-dialog">
-		<div class="nexxi-cmp-dialog-head">
-			<h2 id="nexxi-cmp-modal-title" class="nexxi-cmp-dialog-title">Tùy chỉnh quyền riêng tư &amp; Cookie</h2>
-			<button type="button" class="nexxi-cmp-close" aria-label="Đóng bảng tùy chọn Cookie" data-nexxi-cmp-action="close">&times;</button>
-		</div>
-		<p class="nexxi-cmp-text" style="margin:0 0 12px;">
-			Quý khách có thể lựa chọn đồng ý hoặc từ chối từng nhóm Cookie không thiết yếu theo Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 và thay đổi quyết định bất cứ lúc nào.
-			<a href="<?php echo esc_url( $privacy_cookie_url ); ?>">Chi tiết Chính sách Cookie</a>.
-		</p>
-		<p id="nexxi-cmp-gpc-note" class="nexxi-cmp-gpc-note" hidden>
-			Trình duyệt của Quý khách đang bật tín hiệu từ chối theo dõi (GPC / Do Not Track). Các nhóm Cookie không thiết yếu được giữ ở trạng thái tắt trừ khi Quý khách chủ động bật lại.
-		</p>
-
-		<div class="nexxi-cmp-group">
-			<div class="nexxi-cmp-group-top">
-				<span class="nexxi-cmp-group-name">1. Cookie thiết yếu</span>
-				<span class="nexxi-cmp-badge">Luôn hoạt động</span>
+	<div id="nexxi-cmp-banner" role="region" aria-label="Tùy chọn Cookie và quyền riêng tư" hidden style="display:none;">
+		<div class="nexxi-cmp-row">
+			<div class="nexxi-cmp-copy">
+				<p class="nexxi-cmp-title">Tùy chọn Cookie &amp; Quyền riêng tư tại NEXXI</p>
+				<p class="nexxi-cmp-text">
+					NEXXI dùng Cookie thiết yếu để giữ giỏ hàng và bảo mật phiên truy cập. Cookie phân tích và đo lường quảng cáo mặc định đang tắt, chỉ bật khi Quý khách đồng ý để cải thiện trang web và gợi ý ưu đãi phù hợp.
+					<a href="<?php echo esc_url( $privacy_cookie_url ); ?>">Xem Chính sách Cookie.</a>
+				</p>
 			</div>
-			<p class="nexxi-cmp-group-desc">Cần thiết cho giỏ hàng, thanh toán, đăng nhập tài khoản, bảo mật biểu mẫu và ghi nhớ lựa chọn Cookie của Quý khách.</p>
-		</div>
-
-		<div class="nexxi-cmp-group">
-			<div class="nexxi-cmp-group-top">
-				<span class="nexxi-cmp-group-name">2. Phân tích &amp; Đo lường</span>
-				<label class="nexxi-cmp-toggle">
-					<input type="checkbox" id="nexxi-cmp-opt-analytics">
-					<span>Cho phép</span>
-				</label>
+			<div class="nexxi-cmp-banner-actions">
+				<div class="nexxi-cmp-equal-grid">
+					<button type="button" class="nexxi-cmp-btn nexxi-cmp-btn--accept" data-nexxi-cmp-action="accept">Đồng ý tất cả</button>
+					<button type="button" class="nexxi-cmp-btn nexxi-cmp-btn--reject" data-nexxi-cmp-action="reject">Từ chối không thiết yếu</button>
+				</div>
+				<button type="button" class="nexxi-cmp-btn-link" data-nexxi-cmp-action="customize">Tùy chỉnh</button>
 			</div>
-			<p class="nexxi-cmp-group-desc">Giúp NEXXI thống kê lượt truy cập, nguồn giới thiệu đơn hàng và cải thiện hiệu năng website (Google Tag, WooCommerce Order Attribution).</p>
 		</div>
+	</div>
 
-		<div class="nexxi-cmp-group">
-			<div class="nexxi-cmp-group-top">
-				<span class="nexxi-cmp-group-name">3. Quảng cáo &amp; Tiếp thị</span>
-				<label class="nexxi-cmp-toggle">
-					<input type="checkbox" id="nexxi-cmp-opt-marketing">
-					<span>Cho phép</span>
-				</label>
+	<button type="button" id="nexxi-cmp-pill" aria-label="Mở tùy chọn Cookie và quyền riêng tư" data-nexxi-cmp-action="customize" hidden style="display:none;">
+		<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+		<span>Tùy chọn Cookie</span>
+	</button>
+
+	<div id="nexxi-cmp-modal" role="dialog" aria-modal="true" aria-labelledby="nexxi-cmp-modal-title" hidden style="display:none;">
+		<div class="nexxi-cmp-dialog">
+			<div class="nexxi-cmp-dialog-head">
+				<h2 id="nexxi-cmp-modal-title" class="nexxi-cmp-dialog-title" tabindex="-1">Tùy chỉnh quyền riêng tư &amp; Cookie</h2>
+				<button type="button" class="nexxi-cmp-close" aria-label="Đóng bảng tùy chọn Cookie" data-nexxi-cmp-action="close">&times;</button>
 			</div>
-			<p class="nexxi-cmp-group-desc">Phục vụ đo lường chuyển đổi mua sắm và tối ưu hiển thị ưu đãi phù hợp cho phụ huynh, khách hàng trưởng thành từ đủ 18 tuổi (Meta Pixel, Meta Conversions API).</p>
-		</div>
+			<p class="nexxi-cmp-text" style="margin:0 0 12px;">
+				Quý khách có thể lựa chọn đồng ý hoặc từ chối từng nhóm Cookie không thiết yếu theo Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 và thay đổi quyết định bất cứ lúc nào.
+				<a href="<?php echo esc_url( $privacy_cookie_url ); ?>">Xem Chính sách Cookie.</a>
+			</p>
+			<p id="nexxi-cmp-gpc-note" class="nexxi-cmp-gpc-note" hidden>
+				Trình duyệt của Quý khách đang bật tín hiệu từ chối theo dõi (GPC / Do Not Track). Các nhóm Cookie không thiết yếu được giữ ở trạng thái tắt trừ khi Quý khách chủ động bật lại.
+			</p>
 
-		<div class="nexxi-cmp-dialog-foot">
-			<button type="button" class="nexxi-cmp-btn nexxi-cmp-btn--neutral" data-nexxi-cmp-action="modal-reject">Từ chối không thiết yếu</button>
-			<button type="button" class="nexxi-cmp-btn nexxi-cmp-btn--equal" data-nexxi-cmp-action="modal-save">Lưu tùy chọn</button>
-			<button type="button" class="nexxi-cmp-btn nexxi-cmp-btn--primary" data-nexxi-cmp-action="modal-accept">Đồng ý tất cả</button>
+			<div class="nexxi-cmp-group">
+				<div class="nexxi-cmp-group-top">
+					<span class="nexxi-cmp-group-name">1. Cookie thiết yếu</span>
+					<span class="nexxi-cmp-badge">Luôn hoạt động</span>
+				</div>
+				<p class="nexxi-cmp-group-desc">Cần thiết cho giỏ hàng, thanh toán, đăng nhập tài khoản, bảo mật biểu mẫu và ghi nhớ lựa chọn Cookie của Quý khách.</p>
+			</div>
+
+			<div class="nexxi-cmp-group">
+				<div class="nexxi-cmp-group-top">
+					<span class="nexxi-cmp-group-name">2. Phân tích &amp; Đo lường</span>
+					<label class="nexxi-cmp-toggle">
+						<input type="checkbox" id="nexxi-cmp-opt-analytics">
+						<span>Cho phép</span>
+					</label>
+				</div>
+				<p class="nexxi-cmp-group-desc">Giúp NEXXI thống kê lượt truy cập, nguồn giới thiệu đơn hàng và cải thiện hiệu năng website (Google Tag, WooCommerce Order Attribution).</p>
+			</div>
+
+			<div class="nexxi-cmp-group">
+				<div class="nexxi-cmp-group-top">
+					<span class="nexxi-cmp-group-name">3. Quảng cáo &amp; Tiếp thị</span>
+					<label class="nexxi-cmp-toggle">
+						<input type="checkbox" id="nexxi-cmp-opt-marketing">
+						<span>Cho phép</span>
+					</label>
+				</div>
+				<p class="nexxi-cmp-group-desc">Phục vụ đo lường chuyển đổi mua sắm và tối ưu hiển thị ưu đãi phù hợp cho phụ huynh, khách hàng trưởng thành từ đủ 18 tuổi (Meta Pixel, Meta Conversions API).</p>
+			</div>
+
+			<div class="nexxi-cmp-dialog-foot">
+				<div class="nexxi-cmp-equal-grid">
+					<button type="button" class="nexxi-cmp-btn nexxi-cmp-btn--accept" data-nexxi-cmp-action="modal-accept">Đồng ý tất cả</button>
+					<button type="button" class="nexxi-cmp-btn nexxi-cmp-btn--reject" data-nexxi-cmp-action="modal-reject">Từ chối không thiết yếu</button>
+				</div>
+				<button type="button" class="nexxi-cmp-btn nexxi-cmp-btn--outline" data-nexxi-cmp-action="modal-save">Lưu tùy chọn</button>
+			</div>
 		</div>
 	</div>
 </div>
@@ -927,11 +1030,23 @@ window.NexxiConsentAjax = <?php echo wp_json_encode( array( 'url' => admin_url( 
 	var cmp = w.nexxiConsent;
 	if (!cmp) return;
 
+	var root = d.getElementById('nexxi-cmp-root');
+	var choice = d.getElementById('nexxi-cmp-choice');
+	var choiceTitle = d.getElementById('nexxi-cmp-choice-title');
 	var banner = d.getElementById('nexxi-cmp-banner');
+	var pill = d.getElementById('nexxi-cmp-pill');
 	var modal = d.getElementById('nexxi-cmp-modal');
+	var modalTitle = d.getElementById('nexxi-cmp-modal-title');
 	var chkAnalytics = d.getElementById('nexxi-cmp-opt-analytics');
 	var chkMarketing = d.getElementById('nexxi-cmp-opt-marketing');
 	var gpcNote = d.getElementById('nexxi-cmp-gpc-note');
+
+	var DISMISS_KEY = 'nexxi_cmp_dismissed';
+	var dismissedFallback = false;
+	var choiceTimer = null;
+	var scrollLocked = false;
+	var prevBodyOverflow = '';
+	var lastFocusedEl = null;
 
 	function showEl(el, displayVal) {
 		if (!el) return;
@@ -944,35 +1059,254 @@ window.NexxiConsentAjax = <?php echo wp_json_encode( array( 'url' => admin_url( 
 		el.style.display = 'none';
 	}
 
+	function lockBodyScroll() {
+		if (scrollLocked || !d.body) return;
+		prevBodyOverflow = d.body.style.overflow || '';
+		d.body.style.overflow = 'hidden';
+		scrollLocked = true;
+	}
+	function unlockBodyScroll() {
+		if (!scrollLocked || !d.body) return;
+		d.body.style.overflow = prevBodyOverflow;
+		scrollLocked = false;
+	}
+
+	function focusHeading(el) {
+		if (!el || typeof el.focus !== 'function') return;
+		try {
+			el.focus({ preventScroll: true });
+		} catch (e) {
+			try { el.focus(); } catch (e2) {}
+		}
+	}
+
+	function restoreFocus(fallbackEl) {
+		var target = (lastFocusedEl && typeof lastFocusedEl.focus === 'function' && d.contains(lastFocusedEl)) ? lastFocusedEl : fallbackEl;
+		lastFocusedEl = null;
+		if (target && typeof target.focus === 'function') {
+			try { target.focus({ preventScroll: true }); } catch (e) {}
+		}
+	}
+
+	function isBotOrCrawler() {
+		var ua = (w.navigator && w.navigator.userAgent) ? String(w.navigator.userAgent) : '';
+		if (/Googlebot|Google-InspectionTool|Bingbot|Applebot|DuckDuckBot|Yandex|Baiduspider|facebookexternalhit|Chrome-Lighthouse|PTST|HeadlessChrome/i.test(ua)) {
+			return true;
+		}
+		if (w.navigator && w.navigator.webdriver === true) {
+			return true;
+		}
+		return false;
+	}
+
+	function resolvePageMode() {
+		var path = '/';
+		try {
+			path = '/' + String((w.location && w.location.pathname) || '').toLowerCase().replace(/^\/+|\/+$/g, '') + '/';
+			if (path === '//') path = '/';
+		} catch (e) {}
+		if (/^\/(chinh-sach-bao-mat|dieu-khoan-su-dung|doi-tra|van-chuyen)\//.test(path)) {
+			return 'policy';
+		}
+		if (/^\/(thanh-toan|tai-khoan)\//.test(path) || path.indexOf('/order-received/') !== -1) {
+			return 'quiet';
+		}
+		var attr = root ? String(root.getAttribute('data-nexxi-cmp-mode') || '').trim() : '';
+		if (attr === 'policy' || attr === 'quiet' || attr === 'choice') {
+			return attr;
+		}
+		return 'choice';
+	}
+
+	function isChoiceDismissed() {
+		try {
+			return Boolean(w.sessionStorage && w.sessionStorage.getItem(DISMISS_KEY) === '1');
+		} catch (e) {
+			return dismissedFallback;
+		}
+	}
+	function markChoiceDismissed() {
+		dismissedFallback = true;
+		try {
+			if (w.sessionStorage) w.sessionStorage.setItem(DISMISS_KEY, '1');
+		} catch (e) {}
+	}
+	function clearChoiceDismissed() {
+		dismissedFallback = false;
+		try {
+			if (w.sessionStorage) w.sessionStorage.removeItem(DISMISS_KEY);
+		} catch (e) {}
+	}
+
+	function cancelChoiceTimer() {
+		if (choiceTimer !== null) {
+			w.clearTimeout(choiceTimer);
+			choiceTimer = null;
+		}
+	}
+
+	function openChoice() {
+		var st = cmp.get();
+		if (st.decided || st.gpc || isBotOrCrawler() || isChoiceDismissed()) return;
+		if (modal && !modal.hidden) return;
+		if (resolvePageMode() !== 'choice') return;
+		lastFocusedEl = d.activeElement || null;
+		hideEl(banner);
+		hideEl(pill);
+		showEl(choice, 'flex');
+		lockBodyScroll();
+		focusHeading(choiceTitle);
+	}
+
+	function scheduleChoiceOpen() {
+		if (choiceTimer !== null || (choice && !choice.hidden)) return;
+		var raf = w.requestAnimationFrame || function(cb) { return w.setTimeout(cb, 16); };
+		raf(function() {
+			choiceTimer = w.setTimeout(function() {
+				choiceTimer = null;
+				openChoice();
+			}, 250);
+		});
+	}
+
+	function dismissChoice() {
+		cancelChoiceTimer();
+		markChoiceDismissed();
+		hideEl(choice);
+		unlockBodyScroll();
+		var st = cmp.get();
+		if (!st.decided && !isBotOrCrawler() && (!modal || modal.hidden)) {
+			showEl(pill, 'inline-flex');
+			restoreFocus(pill);
+		} else {
+			restoreFocus(null);
+		}
+	}
+
 	function syncUI() {
 		var st = cmp.get();
 		if (chkAnalytics) chkAnalytics.checked = Boolean(st.analytics);
 		if (chkMarketing) chkMarketing.checked = Boolean(st.marketing);
 		if (gpcNote) gpcNote.hidden = !st.gpc;
-		if (!st.decided && (!modal || modal.hidden)) {
-			showEl(banner, 'block');
-		} else {
+
+		if (modal && !modal.hidden) {
+			cancelChoiceTimer();
+			hideEl(choice);
 			hideEl(banner);
+			hideEl(pill);
+			return;
 		}
+
+		if (st.decided) {
+			cancelChoiceTimer();
+			clearChoiceDismissed();
+			hideEl(choice);
+			hideEl(banner);
+			hideEl(pill);
+			unlockBodyScroll();
+			return;
+		}
+
+		if (isBotOrCrawler()) {
+			cancelChoiceTimer();
+			hideEl(choice);
+			hideEl(banner);
+			hideEl(pill);
+			unlockBodyScroll();
+			return;
+		}
+
+		if (st.gpc) {
+			cancelChoiceTimer();
+			hideEl(choice);
+			hideEl(banner);
+			unlockBodyScroll();
+			showEl(pill, 'inline-flex');
+			return;
+		}
+
+		var mode = resolvePageMode();
+		if (mode === 'policy') {
+			cancelChoiceTimer();
+			hideEl(choice);
+			hideEl(pill);
+			unlockBodyScroll();
+			showEl(banner, 'block');
+			return;
+		}
+
+		if (mode === 'quiet') {
+			cancelChoiceTimer();
+			hideEl(choice);
+			hideEl(banner);
+			unlockBodyScroll();
+			showEl(pill, 'inline-flex');
+			return;
+		}
+
+		if (isChoiceDismissed()) {
+			cancelChoiceTimer();
+			hideEl(choice);
+			hideEl(banner);
+			unlockBodyScroll();
+			showEl(pill, 'inline-flex');
+			return;
+		}
+
+		hideEl(banner);
+		hideEl(pill);
+		scheduleChoiceOpen();
 	}
 
 	function openModal() {
+		cancelChoiceTimer();
 		var st = cmp.get();
 		if (chkAnalytics) chkAnalytics.checked = Boolean(st.analytics);
 		if (chkMarketing) chkMarketing.checked = Boolean(st.marketing);
 		if (gpcNote) gpcNote.hidden = !st.gpc;
+		if (!lastFocusedEl) {
+			lastFocusedEl = d.activeElement || null;
+		}
+		hideEl(choice);
 		hideEl(banner);
+		hideEl(pill);
 		showEl(modal, 'flex');
+		lockBodyScroll();
+		focusHeading(modalTitle);
 	}
 
 	function closeModal() {
+		var st = cmp.get();
+		if (!st.decided && !st.gpc && !isBotOrCrawler() && resolvePageMode() === 'choice') {
+			markChoiceDismissed();
+		}
 		hideEl(modal);
+		unlockBodyScroll();
 		syncUI();
+		restoreFocus(pill && !pill.hidden ? pill : null);
+	}
+
+	function trapTabKey(dialogContainer, e) {
+		if (!dialogContainer) return;
+		var focusables = dialogContainer.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])');
+		if (!focusables || !focusables.length) return;
+		var first = focusables[0];
+		var last = focusables[focusables.length - 1];
+		if (e.shiftKey) {
+			if (d.activeElement === first || !dialogContainer.contains(d.activeElement)) {
+				e.preventDefault();
+				last.focus();
+			}
+		} else if (d.activeElement === last || !dialogContainer.contains(d.activeElement)) {
+			e.preventDefault();
+			first.focus();
+		}
 	}
 
 	cmp._syncUI = syncUI;
 	cmp._openModal = openModal;
 	cmp._closeModal = closeModal;
+	cmp._dismissChoice = dismissChoice;
 
 	d.addEventListener('click', function(e) {
 		var target = e.target;
@@ -988,41 +1322,100 @@ window.NexxiConsentAjax = <?php echo wp_json_encode( array( 'url' => admin_url( 
 		var actionBtn = target.closest('[data-nexxi-cmp-action]');
 		if (actionBtn) {
 			var act = actionBtn.getAttribute('data-nexxi-cmp-action');
-			if (act === 'accept') {
+			if (act === 'choice-accept') {
+				cancelChoiceTimer();
+				clearChoiceDismissed();
+				hideEl(choice);
+				hideEl(modal);
+				unlockBodyScroll();
+				cmp.acceptAll('cmp_choice_modal');
+				restoreFocus(null);
+			} else if (act === 'choice-reject') {
+				cancelChoiceTimer();
+				clearChoiceDismissed();
+				hideEl(choice);
+				hideEl(modal);
+				unlockBodyScroll();
+				cmp.rejectAll('cmp_choice_modal');
+				restoreFocus(null);
+			} else if (act === 'choice-dismiss') {
+				dismissChoice();
+			} else if (act === 'accept') {
+				cancelChoiceTimer();
+				clearChoiceDismissed();
+				hideEl(modal);
+				unlockBodyScroll();
 				cmp.acceptAll('cmp_banner');
-				hideEl(modal);
 			} else if (act === 'reject') {
-				cmp.rejectAll('cmp_banner');
+				cancelChoiceTimer();
+				clearChoiceDismissed();
 				hideEl(modal);
+				unlockBodyScroll();
+				cmp.rejectAll('cmp_banner');
 			} else if (act === 'customize') {
 				openModal();
 			} else if (act === 'close') {
 				closeModal();
 			} else if (act === 'modal-accept') {
+				cancelChoiceTimer();
+				clearChoiceDismissed();
+				hideEl(modal);
+				hideEl(choice);
+				unlockBodyScroll();
 				cmp.acceptAll('cmp_modal');
-				hideEl(modal);
+				restoreFocus(null);
 			} else if (act === 'modal-reject') {
-				cmp.rejectAll('cmp_modal');
+				cancelChoiceTimer();
+				clearChoiceDismissed();
 				hideEl(modal);
+				hideEl(choice);
+				unlockBodyScroll();
+				cmp.rejectAll('cmp_modal');
+				restoreFocus(null);
 			} else if (act === 'modal-save') {
+				cancelChoiceTimer();
+				clearChoiceDismissed();
+				hideEl(modal);
+				hideEl(choice);
+				unlockBodyScroll();
 				cmp.set({
 					analytics: Boolean(chkAnalytics && chkAnalytics.checked),
 					marketing: Boolean(chkMarketing && chkMarketing.checked),
 					source: 'cmp_modal'
 				});
-				hideEl(modal);
+				restoreFocus(null);
 			}
 			return;
 		}
 
 		if (modal && !modal.hidden && target === modal) {
 			closeModal();
+			return;
+		}
+		if (choice && !choice.hidden && target === choice) {
+			dismissChoice();
 		}
 	});
 
 	d.addEventListener('keydown', function(e) {
-		if ((e.key === 'Escape' || e.keyCode === 27) && modal && !modal.hidden) {
-			closeModal();
+		var isEsc = (e.key === 'Escape' || e.keyCode === 27);
+		var isTab = (e.key === 'Tab' || e.keyCode === 9);
+		if (modal && !modal.hidden) {
+			if (isEsc) {
+				e.preventDefault();
+				closeModal();
+			} else if (isTab) {
+				trapTabKey(modal, e);
+			}
+			return;
+		}
+		if (choice && !choice.hidden) {
+			if (isEsc) {
+				e.preventDefault();
+				dismissChoice();
+			} else if (isTab) {
+				trapTabKey(choice, e);
+			}
 		}
 	});
 
