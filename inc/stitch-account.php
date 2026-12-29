@@ -896,9 +896,11 @@ $privacy_url  = nexxi_kids_page_url( 'chinh-sach-bao-mat' );
 $dsar_action  = admin_url( 'admin-post.php' );
 $dsar_notice  = '';
 if ( 'export_sent' === $dsar_status ) {
-	$dsar_notice = '<div class="mb-space-md p-3.5 rounded-xl font-body-sm text-body-sm" style="background:#dcfce7;border:1px solid #86efac;color:#166534;" role="status"><strong>Đã tiếp nhận yêu cầu tải bản sao dữ liệu cá nhân!</strong> Vui lòng kiểm tra hộp thư <strong>' . esc_html( $user->user_email ) . '</strong> (kể cả mục Spam/Quảng cáo) và nhấn liên kết xác nhận. Thời hạn xử lý tối đa 10 ngày (hoặc 15 ngày nếu liên quan bên thứ ba) theo Điều 5 Nghị định 356/2025/NĐ-CP.</div>';
+	$dsar_notice = '<div class="mb-space-md p-3.5 rounded-xl font-body-sm text-body-sm" style="background:#dcfce7;border:1px solid #86efac;color:#166534;" role="status"><strong>Đã tiếp nhận yêu cầu tải bản sao dữ liệu cá nhân!</strong> Vui lòng kiểm tra hộp thư <strong>' . esc_html( $user->user_email ) . '</strong> (kể cả mục Spam/Quảng cáo) và nhấn liên kết xác nhận. Theo Điều 5 Nghị định 356/2025/NĐ-CP, NEXXI phản hồi sơ bộ trong <strong>02 ngày làm việc</strong> và xử lý cung cấp bản sao tối đa <strong>10 ngày</strong> (hoặc 15 ngày nếu liên quan bên thứ ba).</div>';
 } elseif ( 'erase_sent' === $dsar_status ) {
-	$dsar_notice = '<div class="mb-space-md p-3.5 rounded-xl font-body-sm text-body-sm" style="background:#dcfce7;border:1px solid #86efac;color:#166534;" role="status"><strong>Đã tiếp nhận yêu cầu xóa dữ liệu cá nhân!</strong> Vui lòng kiểm tra hộp thư <strong>' . esc_html( $user->user_email ) . '</strong> và nhấn liên kết xác nhận theo quy trình bảo mật. Dữ liệu đơn hàng/chứng từ kế toán và bằng chứng đồng ý ẩn danh được lưu giữ theo quy định pháp luật; thời hạn xử lý tối đa 20–30 ngày theo Điều 5 Nghị định 356/2025/NĐ-CP.</div>';
+	$dsar_notice = '<div class="mb-space-md p-3.5 rounded-xl font-body-sm text-body-sm" style="background:#dcfce7;border:1px solid #86efac;color:#166534;" role="status"><strong>Đã tiếp nhận yêu cầu xóa dữ liệu cá nhân!</strong> Vui lòng kiểm tra hộp thư <strong>' . esc_html( $user->user_email ) . '</strong> (kể cả mục Spam/Quảng cáo) và nhấn liên kết xác nhận theo quy trình bảo mật. Dữ liệu đơn hàng/chứng từ kế toán và bản ghi chứng cứ đồng ý ẩn danh được lưu giữ theo quy định pháp luật; theo Điều 5 Nghị định 356/2025/NĐ-CP, NEXXI phản hồi sơ bộ trong <strong>02 ngày làm việc</strong> và xử lý tối đa <strong>20 ngày</strong> (hoặc 30 ngày nếu liên quan bên thứ ba).</div>';
+} elseif ( 'mail_failed' === $dsar_status ) {
+	$dsar_notice = '<div class="mb-space-md p-3.5 rounded-xl font-body-sm text-body-sm" style="background:#fff7ed;border:1px solid #fdba74;color:#9a3412;" role="alert"><strong>Yêu cầu đã được ghi nhận vào hệ thống và báo về bộ phận hỗ trợ NEXXI</strong>, nhưng hệ thống gửi email xác nhận tới <strong>' . esc_html( $user->user_email ) . '</strong> đang gặp sự cố tạm thời. Quý khách vui lòng liên hệ Hotline/Zalo <strong>0942 958 091</strong> để được xác minh và xử lý đúng thời hạn theo Điều 5 Nghị định 356/2025/NĐ-CP (phản hồi sơ bộ trong 02 ngày làm việc; xử lý tối đa 10 ngày với tải bản sao / 20 ngày với xóa dữ liệu).</div>';
 } elseif ( 'duplicate' === $dsar_status ) {
 	$dsar_notice = '<div class="mb-space-md p-3.5 rounded-xl font-body-sm text-body-sm" style="background:#fef3c7;border:1px solid #fde68a;color:#92400e;" role="status">Hiện đã có một yêu cầu cùng loại đang chờ xác nhận cho email <strong>' . esc_html( $user->user_email ) . '</strong>. Mẹ vui lòng kiểm tra hộp thư hoặc chờ hoàn tất yêu cầu trước đó nhé.</div>';
 } elseif ( 'rate_limited' === $dsar_status ) {
@@ -1015,10 +1017,17 @@ function nexxi_kids_handle_dsar_request() {
 		exit;
 	}
 
-	$send_res = wp_send_user_request( $request_id );
-	if ( is_wp_error( $send_res ) ) {
-		wp_safe_redirect( add_query_arg( 'nexxi_dsar', 'error', $account_url ) . '#quyen-rieng-tu' );
-		exit;
+	$GLOBALS['nexxi_last_mail_error'] = null;
+	$send_res                         = wp_send_user_request( $request_id );
+	$mail_err_obj                     = ! empty( $GLOBALS['nexxi_last_mail_error'] ) && is_array( $GLOBALS['nexxi_last_mail_error'] )
+		? $GLOBALS['nexxi_last_mail_error']
+		: null;
+	$mail_ok                          = ! is_wp_error( $send_res ) && empty( $mail_err_obj );
+	$mail_err_txt                     = '';
+	if ( ! empty( $mail_err_obj ) ) {
+		$mail_err_txt = (string) ( $mail_err_obj['code'] ?? 'wp_mail_failed' ) . ': ' . (string) ( $mail_err_obj['message'] ?? '' );
+	} elseif ( is_wp_error( $send_res ) ) {
+		$mail_err_txt = $send_res->get_error_code() . ': ' . $send_res->get_error_message();
 	}
 
 	set_transient( $rl_key, $rl_count + 1, DAY_IN_SECONDS );
@@ -1032,10 +1041,21 @@ function nexxi_kids_handle_dsar_request() {
 				'purpose'  => 'dsar_' . $dsar_type,
 				'accepted' => 1,
 				'meta'     => array(
-					'page_path' => '/tai-khoan/',
+					'page_path'  => '/tai-khoan/',
+					'request_id' => (int) $request_id,
+					'mail_ok'    => $mail_ok ? 1 : 0,
 				),
 			)
 		);
+	}
+
+	if ( function_exists( 'nexxi_zalo_notify_dsar_request' ) ) {
+		nexxi_zalo_notify_dsar_request( (int) $request_id, $dsar_type, $user->user_email, $mail_ok, $mail_err_txt );
+	}
+
+	if ( ! $mail_ok ) {
+		wp_safe_redirect( add_query_arg( 'nexxi_dsar', 'mail_failed', $account_url ) . '#quyen-rieng-tu' );
+		exit;
 	}
 
 	$ok_code = ( 'erase' === $dsar_type ) ? 'erase_sent' : 'export_sent';
