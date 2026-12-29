@@ -379,7 +379,8 @@ function nexxi_seo_build_authoritative_llms_txt() {
 	$lines[] = '> Thương hiệu thời trang trẻ em thiết kế nội địa Việt Nam mang cảm hứng Hàn Quốc tại ' . $home_url . ' (dải size tiêu chuẩn 1–16 từ 8–55kg, chủ lực 12–45kg và có dòng size đại tùy mẫu): đầm bé gái, chân váy, set phối, áo polo và đồ bộ bé trai chất vải mềm thoáng. Ưu đãi chính thức trên website: Giảm giá lên đến 40%, Freeship cho toàn bộ đơn hàng, Đổi trả trong vòng 15 ngày, Mua 2 sản phẩm giảm thêm 5%, Mua 3 sản phẩm giảm thêm 7%, Mua 4 sản phẩm giảm thêm 10%.';
 	$lines[] = '';
 	$lines[] = '- **Đơn vị chủ quản:** HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN';
-	$lines[] = '- **Mã số thuế (MST):** 079177011195';
+	$lines[] = '- **Mã số thuế (MST) / Mã số HKD:** 079177011195';
+	$lines[] = '- **Giấy chứng nhận ĐKHKD:** Đăng ký lần đầu 27/04/2016; thay đổi lần thứ 2: 17/11/2026 (Nơi cấp: Phòng Kinh tế, Hạ tầng và Đô thị Tân Sơn Nhì - TP. Hồ Chí Minh)';
 	$lines[] = '- **Địa chỉ trụ sở:** 40 Phan Chu Trinh, Phường Tân Sơn Nhì, Thành phố Hồ Chí Minh';
 	$lines[] = '- **Hotline/Zalo:** 0942 958 091 | **Email:** nexxivinhomes@gmail.com';
 	$lines[] = '';

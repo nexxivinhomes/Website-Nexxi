@@ -756,38 +756,6 @@
 </div>
 </div>
 </section>
-<!-- Notification Signup for Upcoming Slots -->
-<section data-nxr="flash-notify" class="w-full px-margin-mobile md:px-margin mb-space-xl">
-<div class="max-w-5xl mx-auto bg-primary text-on-primary rounded-xl p-space-lg md:p-space-xl shadow-lg relative overflow-hidden">
-<!-- Decorative Backdrop Circles -->
-<div class="absolute -right-10 -bottom-10 w-60 h-60 bg-secondary-container/20 rounded-full blur-2xl pointer-events-none"></div>
-<div class="relative z-10 flex flex-col md:flex-row items-center justify-between gap-space-lg">
-<div class="max-w-xl space-y-2 text-center md:text-left">
-<div data-nxe="flash-notify__t2" class="inline-flex items-center gap-1.5 bg-primary-container text-on-primary-container px-space-md py-1 rounded-full font-label-sm text-label-sm font-bold">
-<span data-nxe="flash-notify__t1" class="material-symbols-outlined text-[16px]">notifications_active</span>
-            Nhắc Hẹn Giờ Vàng Tự Động
-          </div>
-<h3 data-nxe="flash-notify__t3" class="font-headline-lg text-headline-lg text-on-primary font-bold">
-            Mẹ Bận Chăm Bé Sợ Bỏ Lỡ Khung Giờ Sau?
-          </h3>
-<p data-nxe="flash-notify__t4" class="font-body-md text-body-md text-outline-variant">
-            Để lại số điện thoại hoặc Zalo, hệ thống trợ lý NEXXI sẽ gửi tin nhắn nhắc mẹ trước 5 phút khi khung giờ 12:00, 15:00 và 20:00 chính thức mở bán nhé!
-          </p>
-</div>
-<!-- Form Widget -->
-<form class="w-full md:w-auto flex flex-col sm:flex-row items-center gap-space-xs shrink-0" onsubmit="handleNotificationSubmit(event)">
-<input data-nxp="flash-notify__p1" class="w-full sm:w-64 bg-surface-container-lowest text-on-surface px-space-md py-3 rounded-full font-body-sm text-body-sm outline-none focus:ring-2 focus:ring-secondary-container shadow-sm" id="phone-input" placeholder="Số điện thoại / Zalo mẹ..." required="" type="tel">
-<button data-nxe="flash-notify__t6" class="w-full sm:w-auto bg-secondary-container hover:bg-secondary text-on-secondary px-space-lg py-3 rounded-full font-label-md text-label-md font-bold transition-all shadow-md shrink-0 flex items-center justify-center gap-1.5 active:scale-95" type="submit">
-<span data-nxe="flash-notify__t5" class="material-symbols-outlined text-[18px]">alarm_on</span>
-            Nhắc Tôi Ngay
-          </button>
-</form>
-</div>
-<div data-nxe="flash-notify__t7" class="hidden mt-4 p-3 bg-secondary/30 rounded-lg text-center font-label-md text-label-md text-secondary-fixed" id="notify-success">
-        ✨ Đã lưu số điện thoại thành công! NEXXI sẽ nhắn tin nhắc mẹ trước 5 phút nhé!
-      </div>
-</div>
-</section>
 <!-- Interactive Logic Micro-Script -->
 <script>
     // Live Countdown Timer Simulation
@@ -840,20 +808,6 @@
       btn.classList.remove('bg-secondary-container', 'hover:bg-secondary');
       btn.classList.add('bg-surface-container-high', 'text-on-surface-variant', 'cursor-default');
       btn.disabled = true;
-    }
-
-    // Notification Submit Interactive State
-    function handleNotificationSubmit(e) {
-      e.preventDefault();
-      const input = document.getElementById('phone-input');
-      const successBox = document.getElementById('notify-success');
-      if (input && input.value) {
-        input.value = '';
-        successBox.classList.remove('hidden');
-        setTimeout(() => {
-          successBox.classList.add('hidden');
-        }, 5000);
-      }
     }
   </script>
 </div></main><footer class="w-full bg-surface-container-low pt-space-xl pb-space-lg"><div class="w-full px-margin"><div class="bg-surface-container-lowest rounded-lg p-space-lg mb-space-xl shadow-[0_4px_16px_rgba(27,42,89,0.04)] grid grid-cols-1 md:grid-cols-3 gap-space-lg"><div class="flex items-center gap-space-md"><div class="w-12 h-12 rounded-full bg-secondary-fixed flex items-center justify-center text-secondary"><span class="material-symbols-outlined text-[24px]">eco</span></div><div><h4 class="font-title-md text-title-md text-primary">100% Vải An Toàn Cho Bé</h4><p class="font-body-sm text-body-sm text-on-surface-variant">Sợi bông Organic mềm mại &amp; sợi tre kháng khuẩn tự nhiên.</p></div></div><div class="flex items-center gap-space-md"><div class="w-12 h-12 rounded-full bg-secondary-fixed flex items-center justify-center text-secondary"><span class="material-symbols-outlined text-[24px]">styler</span></div><div><h4 class="font-title-md text-title-md text-primary">Đường May Giấu Chỉ Êm Ái</h4><p class="font-body-sm text-body-sm text-on-surface-variant">Không cộm ngứa, chuẩn form tôn nét hồn nhiên cho con.</p></div></div><div class="flex items-center gap-space-md"><div class="w-12 h-12 rounded-full bg-secondary-fixed flex items-center justify-center text-secondary"><span class="material-symbols-outlined text-[24px]">featured_seasonal_and_gifts</span></div><div><h4 class="font-title-md text-title-md text-primary">Đóng Gói Quà Tặng Xinh</h4><p class="font-body-sm text-body-sm text-on-surface-variant">Hộp thắt nơ &amp; thiệp chúc may mắn gửi trọn tình yêu cho bé.</p></div></div></div><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-xl mb-space-xl"><div class="space-y-space-md"><div class="flex items-center gap-space-xs"><span class="font-headline-md text-headline-md text-primary font-bold">NEXXI</span><span class="font-label-sm text-label-sm text-secondary bg-secondary-fixed px-space-xs py-0.5 rounded-full">Boutique</span></div><p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">NEXXI Kids Fashion Boutique – Thương hiệu thời trang trẻ em cao cấp mang đến sự êm dịu thuần khiết nhất từ thiên nhiên. Từng đường kim mũi chỉ là tấm lòng nâng niu từng bước khôn lớn của bé thơ.</p><div class="flex items-center gap-space-xs text-on-surface-variant font-label-md text-label-md"><span class="material-symbols-outlined text-secondary text-[20px]">verified</span>Cam kết kiểm định an toàn Oeko-Tex</div></div><div class="space-y-space-md"><h3 class="font-title-md text-title-md text-primary font-bold">Bé &amp; Mẹ Yêu Thích</h3><ul class="space-y-space-sm font-body-md text-body-md text-on-surface-variant"><li><a class="hover:text-secondary transition-colors" href="#">Thời trang Bé Gái Xinh Xắn</a></li><li><a class="hover:text-secondary transition-colors" href="#">Bộ Sưu Tập Bé Trai Năng Động</a></li><li><a class="hover:text-secondary transition-colors" href="#">Đồ Sơ Sinh Pure Organic</a></li><li><a class="hover:text-secondary transition-colors" href="#">Cẩm Nang Chuẩn Size Bé</a></li></ul></div><div class="space-y-space-md"><h3 class="font-title-md text-title-md text-primary font-bold">Chăm Sóc Khách Hàng</h3><ul class="space-y-space-sm font-body-md text-body-md text-on-surface-variant"><li><a class="hover:text-secondary transition-colors" href="#">Chính Sách Đổi Trả 30 Ngày Tận Nhà</a></li><li><a class="hover:text-secondary transition-colors" href="#">Bảo Hành Chỉ May &amp; Cúc Bấm</a></li><li><a class="hover:text-secondary transition-colors" href="#">Tra Cứu Tiến Độ Vận Đơn</a></li><li><a class="hover:text-secondary transition-colors font-bold text-primary" href="#">Hotline Mẹ &amp; Bé: 1900 8888</a></li></ul></div><div class="space-y-space-md"><h3 class="font-title-md text-title-md text-primary font-bold">Nhận Quà Xinh Cho Bé</h3><p class="font-body-md text-body-md text-on-surface-variant">Đăng ký thành viên CLB Mẹ Bỉm NEXXI để nhận ngay voucher 50.000đ cho đơn hàng đầu tiên!</p><div class="flex flex-col sm:flex-row gap-space-xs"><input class="bg-surface-container-lowest px-space-md py-space-xs rounded-full font-body-sm text-body-sm text-on-surface placeholder:text-outline outline-none ring-1 ring-outline-variant focus:ring-2 focus:ring-secondary-container" placeholder="Nhập email mẹ nhé..." type="email"><button class="bg-secondary-container hover:bg-secondary text-on-secondary px-space-md py-space-xs rounded-full font-label-md text-label-md transition-all shadow-[0_4px_12px_rgba(253,106,73,0.3)]">Nhận Ngay</button></div></div></div><div class="pt-space-lg text-center font-body-sm text-body-sm text-outline"><p>© 2025 NEXXI Kids Fashion Boutique. All rights reserved. Cùng mẹ chăm chút tuổi thơ ngọt ngào của bé.</p></div></div></footer></body></html>

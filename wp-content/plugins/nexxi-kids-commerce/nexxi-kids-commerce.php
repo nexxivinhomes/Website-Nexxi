@@ -2,7 +2,7 @@
 /**
  * Plugin Name: NEXXI Kids Commerce
  * Description: Size recommendations, Pancake POS SKU & Variation Image Manager, Yoast SEO REST Bridge, Unlimited WC REST Variations Sync Bridge, Edge .htaccess Rules & Fast Well-Known 404 Guard, and NEXXI Kids service details for WooCommerce.
- * Version: 1.6.6
+ * Version: 1.6.7
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
@@ -183,7 +183,7 @@ add_action(
 );
 
 final class Nexxi_Kids_Commerce {
-	const VERSION = '1.6.6';
+	const VERSION = '1.6.7';
 
 	public function __construct() {
 		add_action( 'wp_enqueue_scripts', array( $this, 'assets' ) );

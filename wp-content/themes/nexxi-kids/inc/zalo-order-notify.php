@@ -1020,6 +1020,90 @@ function nexxi_kids_zalo_extract_chat_from_update( array $update ) {
 }
 
 /**
+ * Verify Zalo Bot Webhook / Scan REST secret via `X-Bot-Api-Secret-Token` header or `secret` query param.
+ *
+ * @param WP_REST_Request $request REST request.
+ * @param array           $cfg     Zalo notify settings.
+ * @return bool
+ */
+function nexxi_kids_zalo_verify_rest_secret( WP_REST_Request $request, array $cfg ) {
+	$expected = isset( $cfg['secret_token'] ) ? trim( (string) $cfg['secret_token'] ) : '';
+	if ( '' === $expected ) {
+		return false;
+	}
+	$provided = trim( (string) $request->get_header( 'x_bot_api_secret_token' ) );
+	if ( '' === $provided && ! empty( $_SERVER['HTTP_X_BOT_API_SECRET_TOKEN'] ) ) {
+		$provided = trim( (string) wp_unslash( $_SERVER['HTTP_X_BOT_API_SECRET_TOKEN'] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+	}
+	if ( '' === $provided ) {
+		$provided = trim( (string) $request->get_param( 'secret' ) );
+	}
+	return '' !== $provided && hash_equals( $expected, $provided );
+}
+
+/**
+ * Mask customer phone number for warehouse Zalo messages (keep first 3 + **** + last 3 digits).
+ * Example: `0942958091` -> `094****091`.
+ *
+ * @param string $phone Raw phone string.
+ * @return string
+ */
+function nexxi_kids_zalo_mask_phone( $phone ) {
+	$raw    = trim( (string) $phone );
+	if ( '' === $raw ) {
+		return '';
+	}
+	$digits = preg_replace( '/\D+/', '', $raw );
+	$len    = strlen( (string) $digits );
+	if ( $len >= 7 ) {
+		return substr( $digits, 0, 3 ) . '****' . substr( $digits, -3 );
+	}
+	if ( $len >= 4 ) {
+		return substr( $digits, 0, 2 ) . str_repeat( '*', max( 2, $len - 4 ) ) . substr( $digits, -2 );
+	}
+	return '****';
+}
+
+/**
+ * Mask street address (`billing_address_1` / `shipping_address_1`) for warehouse Zalo messages.
+ * Displays only Ward + City/Province with a note pointing warehouse staff to Pancake POS for full details.
+ *
+ * @param WC_Order $order WooCommerce order.
+ * @return string
+ */
+function nexxi_kids_zalo_mask_address( WC_Order $order ) {
+	$ward = trim( (string) $order->get_meta( '_billing_ward' ) );
+	if ( '' === $ward ) {
+		$ward = trim( (string) $order->get_meta( '_shipping_ward' ) );
+	}
+	$city = trim( (string) $order->get_billing_city() );
+	if ( '' === $city ) {
+		$city = trim( (string) $order->get_shipping_city() );
+	}
+	$area_parts = array_values( array_filter( array( $ward, $city ) ) );
+	if ( ! empty( $area_parts ) ) {
+		return '*** (' . implode( ', ', $area_parts ) . ' — xem chi tiết trên Pancake POS)';
+	}
+	return '*** (xem địa chỉ chi tiết trên Pancake POS)';
+}
+
+/**
+ * Mask customer email address for warehouse Zalo messages (reduce PII exposure in chat groups).
+ *
+ * @param string $email Raw email address.
+ * @return string
+ */
+function nexxi_kids_zalo_mask_email( $email ) {
+	$email = trim( (string) $email );
+	if ( '' === $email || false === strpos( $email, '@' ) ) {
+		return '';
+	}
+	list( $local, $domain ) = explode( '@', $email, 2 );
+	$prefix = strlen( $local ) > 2 ? substr( $local, 0, 2 ) : substr( $local, 0, 1 );
+	return $prefix . '***@' . $domain;
+}
+
+/**
  * Register REST API Webhook endpoint (`/wp-json/nexxi/v1/zalo-bot-webhook`)
  * and Scanner trigger endpoint (`/wp-json/nexxi/v1/zalo-bot-scan`)
  * so when anyone messages the Zalo Bot (e.g. `/id`, `/start`, `kho`), the website
@@ -1030,9 +1114,11 @@ add_action(
 	'rest_api_init',
 	static function () {
 		$scan_callback = static function ( WP_REST_Request $request ) {
-			$sec              = trim( (string) $request->get_param( 'secret' ) );
 			$cfg              = nexxi_kids_zalo_notify_settings();
-			$has_valid_secret = ( '' !== $sec && '' !== $cfg['secret_token'] && hash_equals( $cfg['secret_token'], $sec ) );
+			$has_valid_secret = nexxi_kids_zalo_verify_rest_secret( $request, $cfg );
+			if ( ! $has_valid_secret && ! current_user_can( 'manage_woocommerce' ) ) {
+				return new WP_REST_Response( array( 'ok' => false, 'error' => 'forbidden' ), 403 );
+			}
 			$force            = ( '1' === (string) $request->get_param( 'force' ) ) && ( $has_valid_secret || current_user_can( 'manage_options' ) );
 
 			if ( ! $force ) {
@@ -1108,6 +1194,11 @@ add_action(
 				'methods'             => array( 'POST', 'GET' ),
 				'permission_callback' => '__return_true',
 				'callback'            => static function ( WP_REST_Request $request ) use ( $scan_callback ) {
+					$cfg = nexxi_kids_zalo_notify_settings();
+					if ( ! nexxi_kids_zalo_verify_rest_secret( $request, $cfg ) ) {
+						return new WP_REST_Response( array( 'ok' => false, 'error' => 'forbidden' ), 403 );
+					}
+
 					if ( 'trigger_scan' === sanitize_key( (string) $request->get_param( 'action' ) ) ) {
 						return call_user_func( $scan_callback, $request );
 					}
@@ -1121,7 +1212,6 @@ add_action(
 						return new WP_REST_Response( array( 'ok' => true ), 200 );
 					}
 
-					$cfg = nexxi_kids_zalo_notify_settings();
 					if ( '1' !== $cfg['webhook_auto_add'] ) {
 						return new WP_REST_Response( array( 'ok' => true, 'ignored' => 'webhook_auto_add_disabled' ), 200 );
 					}
@@ -1168,19 +1258,11 @@ function nexxi_kids_format_zalo_order_message( WC_Order $order ) {
 	if ( '' === $recipient ) {
 		$recipient = trim( $order->get_shipping_first_name() . ' ' . $order->get_shipping_last_name() );
 	}
-	$phone = trim( (string) $order->get_billing_phone() );
-	$email = trim( (string) $order->get_billing_email() );
-
-	$addr1 = trim( (string) $order->get_billing_address_1() );
-	$ward  = trim( (string) $order->get_meta( '_billing_ward' ) );
-	$city  = trim( (string) $order->get_billing_city() );
-
-	$addr_parts = array_filter( array( $addr1, $ward, $city ) );
-	// Avoid duplicating ward if already appended to addr1.
-	if ( '' !== $ward && false !== stripos( $addr1, $ward ) ) {
-		$addr_parts = array_filter( array( $addr1, $city ) );
-	}
-	$full_address = implode( ', ', $addr_parts );
+	$phone          = trim( (string) $order->get_billing_phone() );
+	$masked_phone   = nexxi_kids_zalo_mask_phone( $phone );
+	$email          = trim( (string) $order->get_billing_email() );
+	$masked_email   = nexxi_kids_zalo_mask_email( $email );
+	$masked_address = nexxi_kids_zalo_mask_address( $order );
 
 	$payment_title = $order->get_payment_method_title();
 	$customer_note = trim( (string) $order->get_customer_note() );
@@ -1279,11 +1361,11 @@ function nexxi_kids_format_zalo_order_message( WC_Order $order ) {
 	$lines[] = '⏰ Thời gian: ' . $time_str;
 	$lines[] = '────────────────────';
 	$lines[] = '👤 Người nhận: ' . ( '' !== $recipient ? $recipient : 'Khách lẻ' );
-	$lines[] = '📞 Điện thoại: ' . ( '' !== $phone ? $phone : 'Chưa có' );
-	if ( '' !== $email ) {
-		$lines[] = '✉️ Email: ' . $email;
+	$lines[] = '📞 Điện thoại: ' . ( '' !== $masked_phone ? $masked_phone : 'Chưa có' );
+	if ( '' !== $masked_email ) {
+		$lines[] = '✉️ Email: ' . $masked_email;
 	}
-	$lines[] = '📍 Địa chỉ giao: ' . ( '' !== $full_address ? $full_address : 'Chưa cập nhật' );
+	$lines[] = '📍 Địa chỉ giao: ' . $masked_address;
 	$lines[] = '💳 Thanh toán: ' . ( '' !== $payment_title ? $payment_title : 'COD' );
 	if ( '' !== $customer_note ) {
 		$lines[] = '📝 Ghi chú của khách: ' . $customer_note;
@@ -1308,9 +1390,9 @@ function nexxi_kids_format_zalo_order_message( WC_Order $order ) {
 			'created_at'   => $time_str,
 			'customer'     => array(
 				'name'    => $recipient,
-				'phone'   => $phone,
-				'email'   => $email,
-				'address' => $full_address,
+				'phone'   => $masked_phone,
+				'email'   => $masked_email,
+				'address' => $masked_address,
 				'note'    => $customer_note,
 			),
 			'payment'      => $payment_title,
@@ -1636,20 +1718,13 @@ function nexxi_kids_build_zalo_batch_order_chunks( array $orders, $from_ts, $to_
 		if ( '' === $recipient ) {
 			$recipient = trim( $order->get_shipping_first_name() . ' ' . $order->get_shipping_last_name() );
 		}
-		$phone = trim( (string) $order->get_billing_phone() );
+		$phone        = trim( (string) $order->get_billing_phone() );
+		$masked_phone = nexxi_kids_zalo_mask_phone( $phone );
+		$masked_addr  = nexxi_kids_zalo_mask_address( $order );
 
-		$addr1      = trim( (string) $order->get_billing_address_1() );
-		$ward       = trim( (string) $order->get_meta( '_billing_ward' ) );
-		$city       = trim( (string) $order->get_billing_city() );
-		$addr_parts = array_filter( array( $addr1, $ward, $city ) );
-		if ( '' !== $ward && false !== stripos( $addr1, $ward ) ) {
-			$addr_parts = array_filter( array( $addr1, $city ) );
-		}
-		$full_addr = implode( ', ', $addr_parts );
-
-		$line_block = $idx . '. Đơn #' . $order_number . ' (' . $order_time . ') — ' . ( '' !== $recipient ? $recipient : 'Khách lẻ' ) . ( '' !== $phone ? ' - ' . $phone : '' );
-		if ( '' !== $full_addr ) {
-			$line_block .= "\n   • Đ/c: " . $full_addr;
+		$line_block = $idx . '. Đơn #' . $order_number . ' (' . $order_time . ') — ' . ( '' !== $recipient ? $recipient : 'Khách lẻ' ) . ( '' !== $masked_phone ? ' - ' . $masked_phone : '' );
+		if ( '' !== $masked_addr ) {
+			$line_block .= "\n   • Đ/c: " . $masked_addr;
 		}
 		$line_block .= "\n   • Tổng: " . number_format( $order_total, 0, ',', '.' ) . 'đ (' . ( $order->get_payment_method_title() ?: 'COD' ) . ')';
 
@@ -1661,8 +1736,8 @@ function nexxi_kids_build_zalo_batch_order_chunks( array $orders, $from_ts, $to_
 				'order_number' => $order_number,
 				'time'         => $order_time,
 				'customer'     => $recipient,
-				'phone'        => $phone,
-				'address'      => $full_addr,
+				'phone'        => $masked_phone,
+				'address'      => $masked_addr,
 				'items_count'  => $ord_qty,
 				'items_text'   => implode( '; ', $item_brief ),
 				'total'        => $order_total,
@@ -2607,8 +2682,8 @@ add_action(
 					. "📦 Phát sinh mới: 1 ĐƠN HÀNG\n"
 					. "🛍️ Tổng SL cần nhặt: 2 sản phẩm  |  💰 Tổng: 350.000đ\n"
 					. "────────────────────\n"
-					. '1. Đơn #9999 (' . wp_date( 'H:i' ) . ") — Mẹ Thanh Thảo (Đơn Test) - 0942958091\n"
-					. "   • Đ/c: 53 Bà Huyện Thanh Quan, Phường Xuân Hòa, TP. Hồ Chí Minh\n"
+					. '1. Đơn #9999 (' . wp_date( 'H:i' ) . ") — Mẹ Thanh Thảo (Đơn Test) - 094****091\n"
+					. "   • Đ/c: *** (Phường Tân Sơn Nhì, TP. Hồ Chí Minh — xem chi tiết trên Pancake POS)\n"
 					. "   • Tổng: 350.000đ (Thanh toán khi nhận hàng (COD))\n"
 					. "────────────────────\n"
 					. "👉 Kho vui lòng kiểm tra và xử lý đóng hàng cho 1 đơn trên!\n"
@@ -2618,8 +2693,8 @@ add_action(
 					. '⏰ Thời gian: ' . wp_date( 'H:i - d/m/Y' ) . "\n"
 					. "────────────────────\n"
 					. "👤 Người nhận: Mẹ Thanh Thảo (Đơn Test)\n"
-					. "📞 Điện thoại: 0942 958 091\n"
-					. "📍 Địa chỉ giao: 53 Bà Huyện Thanh Quan, Phường Xuân Hòa, TP. Hồ Chí Minh\n"
+					. "📞 Điện thoại: 094****091\n"
+					. "📍 Địa chỉ giao: *** (Phường Tân Sơn Nhì, TP. Hồ Chí Minh — xem chi tiết trên Pancake POS)\n"
 					. "💳 Thanh toán: Thanh toán khi nhận hàng (COD)\n"
 					. "────────────────────\n"
 					. "🛍️ Tổng SL cần nhặt: 2 sản phẩm\n"

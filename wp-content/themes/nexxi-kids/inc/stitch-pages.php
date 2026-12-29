@@ -462,7 +462,9 @@ function nexxi_kids_contact_body( $post ) {
 	if ( $legal_name || $tax_id || $address ) {
 		$legal_lines = array();
 		if ( $legal_name ) { $legal_lines[] = $legal_name; }
-		if ( $tax_id ) { $legal_lines[] = 'MST: ' . $tax_id; }
+		if ( $tax_id ) { $legal_lines[] = 'MST / Mã số HKD: ' . $tax_id; }
+		$legal_lines[] = 'ĐK lần đầu: 27/04/2016 · Thay đổi lần 2: 17/11/2026';
+		$legal_lines[] = 'Nơi cấp: Phòng Kinh tế, Hạ tầng và Đô thị Tân Sơn Nhì - TP. Hồ Chí Minh';
 		if ( $address ) { $legal_lines[] = 'Địa chỉ: ' . $address; }
 		$cards[] = array(
 			'storefront',
@@ -479,14 +481,18 @@ function nexxi_kids_contact_body( $post ) {
 	}
 	if ( $email ) { $cards[] = array( 'mail', 'Email', $email, 'mailto:' . $email ); }
 
-	$status = isset( $_GET['nexxi_contact'] ) ? sanitize_key( wp_unslash( $_GET['nexxi_contact'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	$notice = '';
+	$status          = isset( $_GET['nexxi_contact'] ) ? sanitize_key( wp_unslash( $_GET['nexxi_contact'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$consent_status  = isset( $_GET['contact_consent'] ) ? sanitize_key( wp_unslash( $_GET['contact_consent'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$notice          = '';
 	if ( 'sent' === $status ) {
-		$notice = '<div class="bg-secondary-fixed/50 text-on-secondary-fixed rounded-lg p-space-md font-label-md text-label-md flex items-center gap-space-xs" role="status"><span class="material-symbols-outlined text-secondary">check_circle</span>Cảm ơn mẹ! NEXXI đã nhận được lời nhắn và sẽ phản hồi sớm nhất.</div>';
+		$notice = '<div class="bg-secondary-fixed/50 text-on-secondary-fixed rounded-lg p-space-md font-label-md text-label-md flex items-center gap-space-xs" role="status"><span class="material-symbols-outlined text-secondary">check_circle</span>Cảm ơn mẹ! NEXXI đã nhận được lời nhắn và sẽ phản hồi trong thời gian sớm.</div>';
+	} elseif ( 'missing' === $consent_status ) {
+		$notice = '<div class="bg-error-container text-on-error-container rounded-lg p-space-md font-label-md text-label-md flex items-center gap-space-xs" role="alert"><span class="material-symbols-outlined">error</span>Vui lòng đánh dấu xác nhận từ đủ 18 tuổi trở lên và đồng ý Chính sách bảo mật trước khi gửi lời nhắn cho NEXXI.</div>';
 	} elseif ( 'error' === $status ) {
 		$notice = '<div class="bg-error-container text-on-error-container rounded-lg p-space-md font-label-md text-label-md flex items-center gap-space-xs" role="alert"><span class="material-symbols-outlined">error</span>Mẹ kiểm tra lại họ tên, số điện thoại/email và lời nhắn giúp NEXXI nhé.</div>';
 	}
-	$input = 'w-full bg-surface-container-low px-space-md py-3 rounded-lg font-body-md text-body-md text-on-surface outline-none focus:ring-2 focus:ring-secondary-container';
+	$input       = 'w-full bg-surface-container-low px-space-md py-3 rounded-lg font-body-md text-body-md text-on-surface outline-none focus:ring-2 focus:ring-secondary-container';
+	$privacy_url = nexxi_kids_page_url( 'chinh-sach-bao-mat' );
 
 	ob_start(); ?>
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter items-start">
@@ -508,12 +514,17 @@ function nexxi_kids_contact_body( $post ) {
 </div>
 <label class="block"><span class="block font-label-md text-label-md text-primary mb-1">Email</span><input class="<?php echo esc_attr( $input ); ?>" type="email" name="nexxi_email" maxlength="120" autocomplete="email"></label>
 <label class="block"><span class="block font-label-md text-label-md text-primary mb-1">Chủ đề</span><select class="<?php echo esc_attr( $input ); ?>" name="nexxi_topic"><option>Tư vấn chọn size</option><option>Đơn hàng &amp; giao hàng</option><option>Hỗ trợ đổi hàng 15 ngày</option><option>Hợp tác</option><option>Khác</option></select></label>
-<label class="block"><span class="block font-label-md text-label-md text-primary mb-1">Lời nhắn *</span><textarea class="<?php echo esc_attr( $input ); ?>" name="nexxi_message" rows="5" required maxlength="3000" placeholder="Mẹ cần tư vấn chọn size trang phục, kiểm tra trạng thái đơn hàng hoặc hỗ trợ đổi mẫu trong 15 ngày..."></textarea></label>
+<label class="block"><span class="block font-label-md text-label-md text-primary mb-1">Lời nhắn *</span><textarea class="<?php echo esc_attr( $input ); ?>" name="nexxi_message" rows="5" required maxlength="3000" placeholder="Mẹ cần tư vấn chọn size trang phục, kiểm tra trạng thái đơn hàng hoặc hỗ trợ đổi mẫu trong 15 ngày... (Vui lòng không ghi thông tin nhạy cảm hoặc họ tên, ngày sinh của bé)"></textarea><span class="block font-body-sm text-body-sm text-outline mt-1">Lưu ý: Vui lòng không nhập thông tin nhạy cảm (số tài khoản, CCCD) hoặc họ tên, ngày sinh của bé trong lời nhắn.</span></label>
 <label class="hidden" aria-hidden="true">Website<input type="text" name="nexxi_website" tabindex="-1" autocomplete="off"></label>
+<div class="p-3 rounded-lg bg-surface-container-low border border-outline-variant/30">
+<label class="flex items-start gap-2.5 cursor-pointer font-body-sm text-body-sm text-on-surface-variant leading-relaxed" for="nexxi-contact-consent">
+<input id="nexxi-contact-consent" type="checkbox" name="nexxi_contact_consent" value="1" required class="mt-1 w-4 h-4 accent-secondary shrink-0">
+<span>Tôi xác nhận từ đủ 18 tuổi trở lên và đồng ý cho NEXXI sử dụng họ tên, số điện thoại/email và nội dung lời nhắn để phản hồi yêu cầu hỗ trợ theo <a class="text-secondary font-semibold underline hover:text-primary transition-colors" href="<?php echo esc_url( $privacy_url ); ?>" target="_blank" rel="noopener">Chính sách bảo mật</a>. <span class="text-secondary">*</span></span>
+</label>
+</div>
 <input type="hidden" name="action" value="nexxi_contact"><input type="hidden" name="nexxi_return" value="<?php echo esc_url( get_permalink( $post ) ); ?>">
 <?php wp_nonce_field( 'nexxi_contact', 'nexxi_contact_nonce' ); ?>
 <button class="bg-secondary-container hover:bg-secondary text-on-secondary px-space-xl py-3.5 rounded-full font-label-lg text-label-lg font-bold transition-all shadow-[0_12px_28px_-6px_rgba(253,106,73,0.4)] inline-flex items-center gap-space-xs" type="submit"><span class="material-symbols-outlined text-[20px]">send</span> Gửi cho NEXXI</button>
-<p class="font-body-sm text-body-sm text-outline leading-relaxed">Thông tin liên hệ của bạn chỉ được NEXXI sử dụng để phản hồi yêu cầu tư vấn/hỗ trợ đơn hàng theo <a class="text-secondary underline hover:text-primary transition-colors" href="<?php echo esc_url( nexxi_kids_page_url( 'chinh-sach-bao-mat' ) ); ?>">Chính sách bảo mật thông tin</a>.</p>
 </form>
 </div>
 <?php
@@ -552,6 +563,10 @@ function nexxi_kids_handle_contact() {
 	};
 	if ( ! isset( $_POST['nexxi_contact_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['nexxi_contact_nonce'] ) ), 'nexxi_contact' ) ) { $fail(); }
 	if ( ! empty( $_POST['nexxi_website'] ) ) { wp_safe_redirect( add_query_arg( 'nexxi_contact', 'sent', $return ) . '#contact' ); exit; } // Honeypot.
+	if ( empty( $_POST['nexxi_contact_consent'] ) ) {
+		wp_safe_redirect( add_query_arg( 'contact_consent', 'missing', remove_query_arg( 'nexxi_contact', $return ) ) . '#contact' );
+		exit;
+	}
 	$name = isset( $_POST['nexxi_name'] ) ? sanitize_text_field( wp_unslash( $_POST['nexxi_name'] ) ) : '';
 	$phone = isset( $_POST['nexxi_phone'] ) ? preg_replace( '~[^0-9+ ]~', '', sanitize_text_field( wp_unslash( $_POST['nexxi_phone'] ) ) ) : '';
 	$email = isset( $_POST['nexxi_email'] ) ? sanitize_email( wp_unslash( $_POST['nexxi_email'] ) ) : '';
@@ -566,13 +581,30 @@ function nexxi_kids_handle_contact() {
 	if ( $hits >= 5 ) { $fail(); }
 	set_transient( $key, $hits + 1, 10 * MINUTE_IN_SECONDS );
 
+	$policy_ver = defined( 'NEXXI_CONSENT_POLICY_VERSION' ) ? NEXXI_CONSENT_POLICY_VERSION : '2.3';
+	if ( function_exists( 'nexxi_consent_record_server_log' ) ) {
+		nexxi_consent_record_server_log(
+			array(
+				'action'         => 'form_submit',
+				'source'         => 'contact_form',
+				'purpose'        => 'contact_support',
+				'accepted'       => 1,
+				'policy_version' => $policy_ver,
+				'meta'           => array(
+					'page_path' => '/lien-he/',
+				),
+			)
+		);
+	}
+
+	$vn_time = wp_date( 'Y-m-d H:i:s (P)' );
 	$to = nexxi_kids_setting( 'nexxi_kids_email' );
 	$subject = sprintf( '[NEXXI] %s – %s', $topic ? $topic : 'Liên hệ', $name );
-	$body = "Họ tên: {$name}\nĐiện thoại: {$phone}\nEmail: {$email}\nChủ đề: {$topic}\n\n{$message}\n\n— Gửi từ " . home_url( '/' );
+	$body = "Họ tên: {$name}\nĐiện thoại: {$phone}\nEmail: {$email}\nChủ đề: {$topic}\n\n{$message}\n\n— Gửi từ " . home_url( '/' ) . "\n[Đối chứng đồng ý] Đã xác nhận 18+ & đồng ý Chính sách bảo mật v{$policy_ver} lúc {$vn_time}";
 	$headers = $email ? array( 'Reply-To: ' . $name . ' <' . $email . '>' ) : array();
 	wp_mail( $to, $subject, $body, $headers );
 	do_action( 'nexxi_kids_contact_submitted', compact( 'name', 'phone', 'email', 'topic', 'message' ) );
-	wp_safe_redirect( add_query_arg( 'nexxi_contact', 'sent', $return ) . '#contact' );
+	wp_safe_redirect( add_query_arg( 'nexxi_contact', 'sent', remove_query_arg( 'contact_consent', $return ) ) . '#contact' );
 	exit;
 }
 add_action( 'admin_post_nexxi_contact', 'nexxi_kids_handle_contact' );

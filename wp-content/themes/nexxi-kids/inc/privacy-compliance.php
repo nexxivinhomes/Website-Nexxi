@@ -73,6 +73,14 @@ function nexxi_privacy_register_exporters( $exporters ) {
 		'exporter_friendly_name' => 'NEXXI — Dữ liệu kỹ thuật & phân bổ đơn hàng',
 		'callback'               => 'nexxi_privacy_export_order_tracking_meta',
 	);
+	$exporters['nexxi-server-consent-logs'] = array(
+		'exporter_friendly_name' => 'NEXXI — Nhật ký bằng chứng đồng ý trên máy chủ',
+		'callback'               => 'nexxi_privacy_export_server_consent_logs',
+	);
+	$exporters['nexxi-review-consent-logs'] = array(
+		'exporter_friendly_name' => 'NEXXI — Nhật ký đồng ý đánh giá sản phẩm',
+		'callback'               => 'nexxi_privacy_export_review_consent_logs',
+	);
 	return $exporters;
 }
 add_filter( 'wp_privacy_personal_data_exporters', 'nexxi_privacy_register_exporters', 20 );
@@ -186,6 +194,7 @@ function nexxi_privacy_export_order_tracking_meta( $email_address, $page = 1 ) {
 		'_nexxi_points_earned'        => 'Điểm NEXXI Club tích lũy từ đơn hàng',
 		'_nexxi_checkout_consent_log' => 'Nhật ký đồng ý Điều khoản & Chính sách bảo mật khi đặt hàng',
 		'_nexxi_consent_marketing'    => 'Trạng thái đồng ý Cookie Quảng cáo & Tiếp thị khi đặt hàng',
+		'_nexxi_consent_marketing_at' => 'Thời điểm đồng ý Quảng cáo & Tiếp thị (UTC)',
 		'_nexxi_consent_analytics'    => 'Trạng thái đồng ý Cookie Phân tích & Đo lường khi đặt hàng',
 		'_nexxi_consent_source'       => 'Nguồn ghi nhận tùy chọn đồng ý trên đơn hàng',
 	);
@@ -234,6 +243,137 @@ function nexxi_privacy_export_order_tracking_meta( $email_address, $page = 1 ) {
 	);
 }
 
+/**
+ * Export server-side consent audit log rows from `{$wpdb->prefix}nexxi_consent_logs` for the user's ID.
+ *
+ * @param string $email_address Data subject email address.
+ * @param int    $page          1-indexed pagination page.
+ * @return array{data:array<int,array<string,mixed>>,done:bool}
+ */
+function nexxi_privacy_export_server_consent_logs( $email_address, $page = 1 ) {
+	$email_address = sanitize_email( (string) $email_address );
+	$page          = max( 1, (int) $page );
+	$per_page      = 50;
+
+	if ( '' === $email_address || ! is_email( $email_address ) ) {
+		return array( 'data' => array(), 'done' => true );
+	}
+	$user = get_user_by( 'email', $email_address );
+	if ( ! $user instanceof WP_User ) {
+		return array( 'data' => array(), 'done' => true );
+	}
+
+	global $wpdb;
+	$table = function_exists( 'nexxi_consent_logs_table_name' )
+		? nexxi_consent_logs_table_name()
+		: ( $wpdb->prefix . 'nexxi_consent_logs' );
+
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+	if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
+		return array( 'data' => array(), 'done' => true );
+	}
+
+	$offset = ( $page - 1 ) * $per_page;
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$rows = $wpdb->get_results(
+		$wpdb->prepare(
+			"SELECT id, consent_id, action, source, purpose, analytics, marketing, accepted, policy_version, ip_hash, ua_hash, meta_json, created_at
+			 FROM {$table}
+			 WHERE user_id = %d
+			 ORDER BY id ASC
+			 LIMIT %d OFFSET %d",
+			(int) $user->ID,
+			$per_page,
+			$offset
+		),
+		ARRAY_A
+	);
+
+	$export_items = array();
+	foreach ( (array) $rows as $row ) {
+		$data_points = array(
+			array( 'name' => 'Mã bản ghi', 'value' => (string) $row['id'] ),
+			array( 'name' => 'Mã phiên đồng ý (consent_id)', 'value' => (string) $row['consent_id'] ),
+			array( 'name' => 'Hành động', 'value' => (string) $row['action'] ),
+			array( 'name' => 'Nguồn biểu mẫu / CMP', 'value' => (string) $row['source'] ),
+			array( 'name' => 'Mục đích xử lý', 'value' => (string) $row['purpose'] ),
+			array( 'name' => 'Phân tích & Đo lường', 'value' => null === $row['analytics'] ? 'Không áp dụng' : ( '1' === (string) $row['analytics'] ? 'Có' : 'Không' ) ),
+			array( 'name' => 'Quảng cáo & Tiếp thị', 'value' => null === $row['marketing'] ? 'Không áp dụng' : ( '1' === (string) $row['marketing'] ? 'Có' : 'Không' ) ),
+			array( 'name' => 'Trạng thái chấp thuận', 'value' => '1' === (string) $row['accepted'] ? 'Có' : 'Không' ),
+			array( 'name' => 'Phiên bản chính sách', 'value' => (string) $row['policy_version'] ),
+			array( 'name' => 'Thời điểm ghi nhận (UTC)', 'value' => (string) $row['created_at'] ),
+		);
+		if ( ! empty( $row['meta_json'] ) ) {
+			$data_points[] = array( 'name' => 'Ngữ cảnh phi-PII', 'value' => (string) $row['meta_json'] );
+		}
+
+		$export_items[] = array(
+			'group_id'          => 'nexxi-server-consent-logs',
+			'group_label'       => 'NEXXI — Nhật ký bằng chứng đồng ý trên máy chủ',
+			'group_description' => 'Bản ghi bằng chứng đồng ý lưu trên máy chủ theo Điều 9 Khoản 3 Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15.',
+			'item_id'           => 'nexxi-consent-log-' . (int) $row['id'],
+			'data'              => $data_points,
+		);
+	}
+
+	return array(
+		'data' => $export_items,
+		'done' => count( (array) $rows ) < $per_page,
+	);
+}
+
+/**
+ * Export `_nexxi_review_consent_log` metadata on product reviews matching the email address.
+ *
+ * @param string $email_address Data subject email address.
+ * @param int    $page          1-indexed pagination page.
+ * @return array{data:array<int,array<string,mixed>>,done:bool}
+ */
+function nexxi_privacy_export_review_consent_logs( $email_address, $page = 1 ) {
+	$email_address = sanitize_email( (string) $email_address );
+	$page          = max( 1, (int) $page );
+	$per_page      = 50;
+
+	if ( '' === $email_address || ! is_email( $email_address ) ) {
+		return array( 'data' => array(), 'done' => true );
+	}
+
+	$comments = get_comments(
+		array(
+			'author_email' => $email_address,
+			'number'       => $per_page,
+			'paged'        => $page,
+			'status'       => 'all',
+			'orderby'      => 'comment_ID',
+			'order'        => 'ASC',
+		)
+	);
+
+	$export_items = array();
+	foreach ( (array) $comments as $comment ) {
+		$log = get_comment_meta( (int) $comment->comment_ID, '_nexxi_review_consent_log', true );
+		if ( empty( $log ) ) {
+			continue;
+		}
+		$export_items[] = array(
+			'group_id'          => 'nexxi-review-consent-logs',
+			'group_label'       => 'NEXXI — Nhật ký đồng ý đánh giá sản phẩm',
+			'group_description' => 'Bằng chứng xác nhận đồng ý 18+ và Chính sách bảo mật khi gửi đánh giá sản phẩm.',
+			'item_id'           => 'nexxi-review-consent-' . (int) $comment->comment_ID,
+			'data'              => array(
+				array( 'name' => 'Mã đánh giá (Comment ID)', 'value' => (string) $comment->comment_ID ),
+				array( 'name' => 'Mã sản phẩm (Product ID)', 'value' => (string) $comment->comment_post_ID ),
+				array( 'name' => 'Nhật ký đồng ý đánh giá', 'value' => nexxi_privacy_format_export_value( $log ) ),
+			),
+		);
+	}
+
+	return array(
+		'data' => $export_items,
+		'done' => count( (array) $comments ) < $per_page,
+	);
+}
+
 /* ==========================================================================
  * 2. WORDPRESS PERSONAL DATA ERASERS (DSAR — RIGHT TO ERASURE)
  * ========================================================================== */
@@ -252,6 +392,14 @@ function nexxi_privacy_register_erasers( $erasers ) {
 	$erasers['nexxi-order-tracking-meta'] = array(
 		'eraser_friendly_name' => 'NEXXI — Xóa dữ liệu kỹ thuật & tracking trên đơn hàng',
 		'callback'             => 'nexxi_privacy_erase_order_tracking_meta',
+	);
+	$erasers['nexxi-server-consent-logs'] = array(
+		'eraser_friendly_name' => 'NEXXI — Ẩn danh hóa liên kết nhật ký đồng ý trên máy chủ',
+		'callback'             => 'nexxi_privacy_erase_server_consent_logs',
+	);
+	$erasers['nexxi-review-consent-logs'] = array(
+		'eraser_friendly_name' => 'NEXXI — Xử lý nhật ký đồng ý đánh giá sản phẩm',
+		'callback'             => 'nexxi_privacy_erase_review_consent_logs',
 	);
 	return $erasers;
 }
@@ -419,6 +567,103 @@ function nexxi_privacy_erase_order_tracking_meta( $email_address, $page = 1 ) {
 		'items_retained' => $items_retained,
 		'messages'       => $messages,
 		'done'           => count( (array) $orders ) < $per_page,
+	);
+}
+
+/**
+ * Anonymize `user_id` linkage on `{$wpdb->prefix}nexxi_consent_logs` while preserving
+ * non-identifying consent proof rows as required under Art. 9(3) & Art. 14(2) Law 91/2025/QH15.
+ *
+ * @param string $email_address Data subject email address.
+ * @param int    $page          Pagination page.
+ * @return array{items_removed:bool,items_retained:bool,messages:string[],done:bool}
+ */
+function nexxi_privacy_erase_server_consent_logs( $email_address, $page = 1 ) {
+	$email_address = sanitize_email( (string) $email_address );
+	if ( '' === $email_address || ! is_email( $email_address ) ) {
+		return array( 'items_removed' => false, 'items_retained' => false, 'messages' => array(), 'done' => true );
+	}
+	$user = get_user_by( 'email', $email_address );
+	if ( ! $user instanceof WP_User ) {
+		return array( 'items_removed' => false, 'items_retained' => false, 'messages' => array(), 'done' => true );
+	}
+
+	global $wpdb;
+	$table = function_exists( 'nexxi_consent_logs_table_name' )
+		? nexxi_consent_logs_table_name()
+		: ( $wpdb->prefix . 'nexxi_consent_logs' );
+
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+	if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
+		return array( 'items_removed' => false, 'items_retained' => false, 'messages' => array(), 'done' => true );
+	}
+
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$affected = $wpdb->query(
+		$wpdb->prepare(
+			"UPDATE {$table} SET user_id = 0 WHERE user_id = %d",
+			(int) $user->ID
+		)
+	);
+
+	if ( is_numeric( $affected ) && (int) $affected > 0 ) {
+		return array(
+			'items_removed'  => true,
+			'items_retained' => true,
+			'messages'       => array(
+				'Đã gỡ liên kết mã tài khoản (user_id = 0) trên nhật ký bằng chứng đồng ý tại bảng nexxi_consent_logs. Bản ghi chứng cứ ẩn danh được bảo lưu để chứng minh sự đồng ý hợp pháp theo Điều 9 Khoản 3 và Điều 14 Khoản 2 Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15.',
+			),
+			'done'           => true,
+		);
+	}
+
+	return array( 'items_removed' => false, 'items_retained' => false, 'messages' => array(), 'done' => true );
+}
+
+/**
+ * Retain anonymized review consent proof (`_nexxi_review_consent_log`) per Law 91/2025/QH15 Art. 9(3).
+ *
+ * @param string $email_address Data subject email address.
+ * @param int    $page          Pagination page.
+ * @return array{items_removed:bool,items_retained:bool,messages:string[],done:bool}
+ */
+function nexxi_privacy_erase_review_consent_logs( $email_address, $page = 1 ) {
+	$email_address = sanitize_email( (string) $email_address );
+	$page          = max( 1, (int) $page );
+	$per_page      = 50;
+
+	if ( '' === $email_address || ! is_email( $email_address ) ) {
+		return array( 'items_removed' => false, 'items_retained' => false, 'messages' => array(), 'done' => true );
+	}
+
+	$comments = get_comments(
+		array(
+			'author_email' => $email_address,
+			'number'       => $per_page,
+			'paged'        => $page,
+			'status'       => 'all',
+			'orderby'      => 'comment_ID',
+			'order'        => 'ASC',
+		)
+	);
+
+	$retained = false;
+	foreach ( (array) $comments as $comment ) {
+		if ( metadata_exists( 'comment', (int) $comment->comment_ID, '_nexxi_review_consent_log' ) ) {
+			$retained = true;
+		}
+	}
+
+	$messages = array();
+	if ( $retained ) {
+		$messages[] = 'Nhật ký đồng ý đánh giá sản phẩm (_nexxi_review_consent_log, chỉ chứa mã băm IP có muối và thời điểm xác nhận) được bảo lưu theo Điều 9 Khoản 3 Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 (thông tin tác giả đánh giá được ẩn danh theo trình xóa bình luận chuẩn WordPress).';
+	}
+
+	return array(
+		'items_removed'  => false,
+		'items_retained' => $retained,
+		'messages'       => $messages,
+		'done'           => count( (array) $comments ) < $per_page,
 	);
 }
 

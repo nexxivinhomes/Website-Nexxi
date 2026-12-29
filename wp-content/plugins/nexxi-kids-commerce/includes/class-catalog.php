@@ -7,7 +7,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 final class Nexxi_Kids_Catalog {
 	const SCHEMA                          = '2';
-	const POS_APP_API_KEY                 = 'nxp_v1_8f4c9a2e7b1d6f3a5c8e0b2d4f6a8c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a';
 	const POS_MAX_SNAPSHOT_BYTES          = 26214400;
 	const POS_MAX_SNAPSHOT_FILES_PER_SHOP = 15;
 	const POS_MAX_FUTURE_SKEW_SECONDS     = 300;
@@ -384,12 +383,41 @@ final class Nexxi_Kids_Catalog {
 	}
 
 	/**
+	 * Resolve POS App storage API key from server-side configuration (never hardcoded in Git).
+	 * Priority: wp-config constant `NEXXI_POS_APP_API_KEY` -> env var -> wp_options -> filter.
+	 *
+	 * @return string Empty string if not configured (triggers fail-closed 401).
+	 */
+	private function get_pos_app_api_key() {
+		$key = '';
+		if ( defined( 'NEXXI_POS_APP_API_KEY' ) && '' !== trim( (string) NEXXI_POS_APP_API_KEY ) ) {
+			$key = trim( (string) NEXXI_POS_APP_API_KEY );
+		} else {
+			$env_val = getenv( 'NEXXI_POS_APP_API_KEY' );
+			if ( is_string( $env_val ) && '' !== trim( $env_val ) ) {
+				$key = trim( $env_val );
+			} else {
+				$opt_val = trim( (string) get_option( 'nexxi_pos_app_api_key', '' ) );
+				if ( '' !== $opt_val ) {
+					$key = $opt_val;
+				}
+			}
+		}
+		return trim( (string) apply_filters( 'nexxi_pos_app_api_key', $key ) );
+	}
+
+	/**
 	 * Verify required X-Nexxi-Pos-Key header on POS storage REST routes.
 	 *
 	 * @param WP_REST_Request|null $request REST request.
 	 * @return true|WP_Error
 	 */
 	public function verify_pos_app_api_key( $request = null ) {
+		$expected = $this->get_pos_app_api_key();
+		if ( '' === $expected ) {
+			return new WP_Error( 'pos_key_unconfigured', 'POS storage key not configured.', array( 'status' => 401 ) );
+		}
+
 		$provided = '';
 		if ( $request instanceof WP_REST_Request ) {
 			$provided = trim( (string) $request->get_header( 'x_nexxi_pos_key' ) );
@@ -408,7 +436,7 @@ final class Nexxi_Kids_Catalog {
 				}
 			}
 		}
-		if ( '' === $provided || ! hash_equals( self::POS_APP_API_KEY, $provided ) ) {
+		if ( '' === $provided || ! hash_equals( $expected, $provided ) ) {
 			return new WP_Error( 'unauthorized_pos_key', 'Unauthorized POS storage access.', array( 'status' => 401 ) );
 		}
 		return true;

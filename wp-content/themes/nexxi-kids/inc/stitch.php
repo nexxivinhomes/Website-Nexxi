@@ -46,7 +46,7 @@ add_action( 'init', static function () {
 	if ( ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 		return;
 	}
-	$purge_ver = '20261224_p2b_cmp_checkout_v70';
+	$purge_ver = '20261229_p0_p1_pdpl_v71';
 	if ( get_option( 'nexxi_lscache_purge_ver' ) !== $purge_ver ) {
 		update_option( 'nexxi_lscache_purge_ver', $purge_ver, true );
 		// Remove legacy multi-MB var_export PHP catalog file that caused PHP memory exhaustion during batch AJAX scans
@@ -793,7 +793,9 @@ function nexxi_kids_stitch_footer( $html ) {
 	$email      = nexxi_kids_setting( 'nexxi_kids_email' );
 	if ( false !== strpos( $footer, 'data-nexxi-footer-legal="1"' ) ) {
 		$legal_inner = '<p class="font-bold text-primary">' . esc_html( $legal_name ) . '</p>'
-			. '<p>MST: <span class="font-semibold text-primary">' . esc_html( $tax_id ) . '</span></p>'
+			. '<p>MST / Mã số HKD: <span class="font-semibold text-primary">' . esc_html( $tax_id ) . '</span></p>'
+			. '<p>ĐK lần đầu: 27/04/2016 · Thay đổi lần thứ 2: 17/11/2026</p>'
+			. '<p>Nơi cấp: Phòng Kinh tế, Hạ tầng và Đô thị Tân Sơn Nhì - TP. Hồ Chí Minh</p>'
 			. '<p>Địa chỉ: ' . esc_html( $address ) . '</p>'
 			. '<p>Hotline: <a data-href-fixed="1" class="hover:text-secondary transition-colors font-semibold text-primary" href="' . esc_url( nexxi_kids_tel( $hotline ) ) . '">' . esc_html( $hotline ) . '</a> · Email: <a data-href-fixed="1" class="hover:text-secondary transition-colors" href="' . esc_url( 'mailto:' . $email ) . '">' . esc_html( $email ) . '</a></p>';
 		$footer = nexxi_dom_set_inner( $footer, 'data-nexxi-footer-legal="1"', $legal_inner );
