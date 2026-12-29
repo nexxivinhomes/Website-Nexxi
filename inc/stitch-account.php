@@ -901,9 +901,159 @@ echo nexxi_kids_render_address_cards( $book, $address_url ); // phpcs:ignore Wor
 <a class="flex items-start gap-space-md p-space-md bg-surface-container-low rounded-lg hover:bg-surface-container-high/60 transition-colors" href="<?php echo esc_url( $account_url ); ?>#password_current"><span class="w-10 h-10 rounded-full bg-secondary-fixed flex items-center justify-center text-secondary shrink-0"><span class="material-symbols-outlined text-[20px]">lock</span></span><span><span class="block font-label-lg text-label-lg text-primary">Đổi mật khẩu</span><span class="block font-body-sm text-body-sm text-on-surface-variant">Đặt mật khẩu mới để bảo vệ tài khoản của mẹ.</span></span></a>
 </div>
 </section>
+<?php
+$dsar_status  = isset( $_GET['nexxi_dsar'] ) ? sanitize_key( wp_unslash( $_GET['nexxi_dsar'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+$privacy_url  = nexxi_kids_page_url( 'chinh-sach-bao-mat' );
+$dsar_action  = admin_url( 'admin-post.php' );
+$dsar_notice  = '';
+if ( 'export_sent' === $dsar_status ) {
+	$dsar_notice = '<div class="mb-space-md p-3.5 rounded-xl font-body-sm text-body-sm" style="background:#dcfce7;border:1px solid #86efac;color:#166534;" role="status"><strong>Đã tiếp nhận yêu cầu tải bản sao dữ liệu cá nhân!</strong> Vui lòng kiểm tra hộp thư <strong>' . esc_html( $user->user_email ) . '</strong> (kể cả mục Spam/Quảng cáo) và nhấn liên kết xác nhận. Thời hạn xử lý tối đa 10 ngày (hoặc 15 ngày nếu liên quan bên thứ ba) theo Điều 5 Nghị định 356/2025/NĐ-CP.</div>';
+} elseif ( 'erase_sent' === $dsar_status ) {
+	$dsar_notice = '<div class="mb-space-md p-3.5 rounded-xl font-body-sm text-body-sm" style="background:#dcfce7;border:1px solid #86efac;color:#166534;" role="status"><strong>Đã tiếp nhận yêu cầu xóa dữ liệu cá nhân!</strong> Vui lòng kiểm tra hộp thư <strong>' . esc_html( $user->user_email ) . '</strong> và nhấn liên kết xác nhận theo quy trình bảo mật. Dữ liệu đơn hàng/chứng từ kế toán và bằng chứng đồng ý ẩn danh được lưu giữ theo quy định pháp luật; thời hạn xử lý tối đa 20–30 ngày theo Điều 5 Nghị định 356/2025/NĐ-CP.</div>';
+} elseif ( 'duplicate' === $dsar_status ) {
+	$dsar_notice = '<div class="mb-space-md p-3.5 rounded-xl font-body-sm text-body-sm" style="background:#fef3c7;border:1px solid #fde68a;color:#92400e;" role="status">Hiện đã có một yêu cầu cùng loại đang chờ xác nhận cho email <strong>' . esc_html( $user->user_email ) . '</strong>. Mẹ vui lòng kiểm tra hộp thư hoặc chờ hoàn tất yêu cầu trước đó nhé.</div>';
+} elseif ( 'rate_limited' === $dsar_status ) {
+	$dsar_notice = '<div class="mb-space-md p-3.5 rounded-xl bg-error-container text-on-error-container font-body-sm text-body-sm" role="alert">Bạn đã gửi tối đa 3 yêu cầu dữ liệu cá nhân trong 24 giờ qua. Vui lòng thử lại sau hoặc liên hệ Hotline/Zalo 0942 958 091 để được hỗ trợ.</div>';
+} elseif ( 'error' === $dsar_status ) {
+	$dsar_notice = '<div class="mb-space-md p-3.5 rounded-xl bg-error-container text-on-error-container font-body-sm text-body-sm" role="alert">Không thể khởi tạo yêu cầu lúc này. Vui lòng thử lại sau hoặc liên hệ Hotline/Zalo 0942 958 091 để được hỗ trợ trực tiếp.</div>';
+}
+?>
+<section id="quyen-rieng-tu" class="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm">
+<?php echo nexxi_kids_account_section_head( 'Mục 05', 'Quyền Riêng Tư & Dữ Liệu Cá Nhân (Luật 91/2025/QH15)' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+<?php echo $dsar_notice; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-space-md leading-relaxed">
+Quý khách có thể chủ động điều chỉnh tùy chọn Cookie, tải bản sao dữ liệu cá nhân hoặc gửi yêu cầu xóa dữ liệu ngay tại đây. Mọi yêu cầu được xác nhận qua email chính chủ và phản hồi đúng thời hạn quy định tại <strong>Điều 5 Nghị định 356/2025/NĐ-CP</strong> (xem chi tiết tại <a class="text-secondary font-semibold underline hover:text-primary" href="<?php echo esc_url( $privacy_url ); ?>">Chính sách bảo mật</a>).
+</p>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-space-sm">
+	<div class="p-space-md bg-surface-container-low rounded-xl flex flex-col justify-between gap-space-sm border border-outline-variant/20">
+		<div>
+			<span class="w-9 h-9 rounded-full bg-secondary-fixed text-secondary flex items-center justify-center mb-2"><span class="material-symbols-outlined text-[20px]">tune</span></span>
+			<h4 class="font-label-lg text-label-lg text-primary font-bold m-0">Cookie &amp; Rút lại đồng ý</h4>
+			<p class="font-body-sm text-body-sm text-on-surface-variant mt-1 mb-0">Bật/tắt nhóm Cookie phân tích, quảng cáo hoặc rút lại sự đồng ý bất cứ lúc nào.</p>
+		</div>
+		<button type="button" data-nexxi-open-cmp="1" class="w-full inline-flex items-center justify-center gap-1.5 bg-primary hover:bg-primary-container text-on-primary px-space-md py-2.5 rounded-full font-label-sm text-label-sm font-bold transition-all border-0 cursor-pointer">
+			<span class="material-symbols-outlined text-[16px]">shield</span>
+			<span>Tùy chọn Cookie &amp; Rút lại đồng ý</span>
+		</button>
+	</div>
+
+	<div class="p-space-md bg-surface-container-low rounded-xl flex flex-col justify-between gap-space-sm border border-outline-variant/20">
+		<div>
+			<span class="w-9 h-9 rounded-full bg-primary-fixed text-primary flex items-center justify-center mb-2"><span class="material-symbols-outlined text-[20px]">download</span></span>
+			<h4 class="font-label-lg text-label-lg text-primary font-bold m-0">Tải bản sao dữ liệu</h4>
+			<p class="font-body-sm text-body-sm text-on-surface-variant mt-1 mb-0">Nhận tệp tổng hợp hồ sơ tài khoản, lịch sử đơn hàng và nhật ký đồng ý của bạn.</p>
+		</div>
+		<form method="post" action="<?php echo esc_url( $dsar_action ); ?>" class="m-0">
+			<?php wp_nonce_field( 'nexxi_dsar_request', 'nexxi_dsar_nonce' ); ?>
+			<input type="hidden" name="action" value="nexxi_dsar_request">
+			<input type="hidden" name="dsar_type" value="export">
+			<button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 bg-secondary hover:bg-secondary-container text-on-secondary px-space-md py-2.5 rounded-full font-label-sm text-label-sm font-bold transition-all border-0 cursor-pointer">
+				<span class="material-symbols-outlined text-[16px]">file_download</span>
+				<span>Yêu cầu tải bản sao dữ liệu cá nhân</span>
+			</button>
+		</form>
+	</div>
+
+	<div class="p-space-md bg-surface-container-low rounded-xl flex flex-col justify-between gap-space-sm border border-outline-variant/20">
+		<div>
+			<span class="w-9 h-9 rounded-full bg-error-container text-on-error-container flex items-center justify-center mb-2"><span class="material-symbols-outlined text-[20px]">delete_forever</span></span>
+			<h4 class="font-label-lg text-label-lg text-primary font-bold m-0">Yêu cầu xóa dữ liệu</h4>
+			<p class="font-body-sm text-body-sm text-on-surface-variant mt-1 mb-0">Xóa hồ sơ cá nhân &amp; dữ liệu đo lường; chứng từ hóa đơn được lưu theo luật thuế-kế toán.</p>
+		</div>
+		<form method="post" action="<?php echo esc_url( $dsar_action ); ?>" class="m-0" onsubmit="return confirm('Xác nhận gửi yêu cầu xóa dữ liệu cá nhân?\n\nLưu ý theo Luật 91/2025/QH15: Hồ sơ mở rộng, sổ địa chỉ và dữ liệu theo dõi sẽ bị xóa/ẩn danh sau khi bạn xác nhận qua email. Các chứng từ đơn hàng, hóa đơn kế toán và bản ghi chứng cứ đồng ý ẩn danh vẫn được bảo lưu theo nghĩa vụ thuế, kế toán và thương mại điện tử pháp định.');">
+			<?php wp_nonce_field( 'nexxi_dsar_request', 'nexxi_dsar_nonce' ); ?>
+			<input type="hidden" name="action" value="nexxi_dsar_request">
+			<input type="hidden" name="dsar_type" value="erase">
+			<button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 bg-surface-container-lowest hover:bg-error-container/60 text-error border border-error/40 px-space-md py-2.5 rounded-full font-label-sm text-label-sm font-bold transition-all cursor-pointer">
+				<span class="material-symbols-outlined text-[16px]">delete_outline</span>
+				<span>Yêu cầu xóa dữ liệu cá nhân</span>
+			</button>
+		</form>
+	</div>
+</div>
+</section>
 	<?php
 	return ob_get_clean();
 }
+
+/**
+ * Self-service DSAR handler (`admin_post_nexxi_dsar_request`) for logged-in members on `/tai-khoan/`.
+ * Creates & emails an official WordPress Core Privacy Data Export / Erasure request with rate-limiting (3/24h/user).
+ */
+function nexxi_kids_handle_dsar_request() {
+	$account_url = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : home_url( '/tai-khoan/' );
+	if ( ! is_user_logged_in() ) {
+		wp_safe_redirect( $account_url );
+		exit;
+	}
+
+	if ( ! isset( $_POST['nexxi_dsar_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['nexxi_dsar_nonce'] ) ), 'nexxi_dsar_request' ) ) {
+		wp_safe_redirect( add_query_arg( 'nexxi_dsar', 'error', $account_url ) . '#quyen-rieng-tu' );
+		exit;
+	}
+
+	$dsar_type = isset( $_POST['dsar_type'] ) ? sanitize_key( wp_unslash( $_POST['dsar_type'] ) ) : '';
+	if ( ! in_array( $dsar_type, array( 'export', 'erase' ), true ) ) {
+		wp_safe_redirect( add_query_arg( 'nexxi_dsar', 'error', $account_url ) . '#quyen-rieng-tu' );
+		exit;
+	}
+
+	$user = wp_get_current_user();
+	if ( ! $user instanceof WP_User || ! is_email( $user->user_email ) ) {
+		wp_safe_redirect( add_query_arg( 'nexxi_dsar', 'error', $account_url ) . '#quyen-rieng-tu' );
+		exit;
+	}
+
+	// Rate-limit: max 3 DSAR requests per 24 hours per user.
+	$rl_key   = 'nexxi_dsar_rl_' . (int) $user->ID;
+	$rl_count = (int) get_transient( $rl_key );
+	if ( $rl_count >= 3 ) {
+		wp_safe_redirect( add_query_arg( 'nexxi_dsar', 'rate_limited', $account_url ) . '#quyen-rieng-tu' );
+		exit;
+	}
+
+	$wp_action = ( 'erase' === $dsar_type ) ? 'remove_personal_data' : 'export_personal_data';
+	if ( ! function_exists( 'wp_create_user_request' ) || ! function_exists( 'wp_send_user_request' ) ) {
+		wp_safe_redirect( add_query_arg( 'nexxi_dsar', 'error', $account_url ) . '#quyen-rieng-tu' );
+		exit;
+	}
+
+	$request_id = wp_create_user_request( $user->user_email, $wp_action, array(), 'pending' );
+	if ( is_wp_error( $request_id ) ) {
+		$code   = $request_id->get_error_code();
+		$status = ( 'duplicate_request' === $code ) ? 'duplicate' : 'error';
+		wp_safe_redirect( add_query_arg( 'nexxi_dsar', $status, $account_url ) . '#quyen-rieng-tu' );
+		exit;
+	}
+
+	$send_res = wp_send_user_request( $request_id );
+	if ( is_wp_error( $send_res ) ) {
+		wp_safe_redirect( add_query_arg( 'nexxi_dsar', 'error', $account_url ) . '#quyen-rieng-tu' );
+		exit;
+	}
+
+	set_transient( $rl_key, $rl_count + 1, DAY_IN_SECONDS );
+
+	if ( function_exists( 'nexxi_consent_record_server_log' ) ) {
+		nexxi_consent_record_server_log(
+			array(
+				'user_id'  => (int) $user->ID,
+				'action'   => 'form_submit',
+				'source'   => 'account_dsar_' . $dsar_type,
+				'purpose'  => 'dsar_' . $dsar_type,
+				'accepted' => 1,
+				'meta'     => array(
+					'page_path' => '/tai-khoan/',
+				),
+			)
+		);
+	}
+
+	$ok_code = ( 'erase' === $dsar_type ) ? 'erase_sent' : 'export_sent';
+	wp_safe_redirect( add_query_arg( 'nexxi_dsar', $ok_code, $account_url ) . '#quyen-rieng-tu' );
+	exit;
+}
+add_action( 'admin_post_nexxi_dsar_request', 'nexxi_kids_handle_dsar_request' );
 
 /* ------------------------------------------------------------------ Checkout: Unified Address & Saved Address Picker */
 
@@ -2879,17 +3029,33 @@ add_action( 'woocommerce_created_customer', static function ( $customer_id ) {
 		} elseif ( ! empty( $_SERVER['REMOTE_ADDR'] ) ) {
 			$client_ip = sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) );
 		}
+		$policy_ver = defined( 'NEXXI_CONSENT_POLICY_VERSION' ) ? NEXXI_CONSENT_POLICY_VERSION : '2.3';
 		update_user_meta(
 			$customer_id,
 			'nexxi_reg_consent_log',
 			array(
-				'version'     => defined( 'NEXXI_CONSENT_POLICY_VERSION' ) ? NEXXI_CONSENT_POLICY_VERSION : '2.2',
+				'version'     => $policy_ver,
 				'purpose'     => 'account_registration',
 				'accepted'    => true,
 				'accepted_at' => current_time( 'mysql' ),
 				'ip_hash'     => hash( 'sha256', wp_salt( 'auth' ) . '|' . $client_ip ),
 			)
 		);
+		if ( function_exists( 'nexxi_consent_record_server_log' ) ) {
+			nexxi_consent_record_server_log(
+				array(
+					'user_id'        => (int) $customer_id,
+					'action'         => 'form_submit',
+					'source'         => 'registration',
+					'purpose'        => 'account_registration',
+					'accepted'       => 1,
+					'policy_version' => $policy_ver,
+					'meta'           => array(
+						'page_path' => '/tai-khoan/',
+					),
+				)
+			);
+		}
 	}
 
 	// Never sync past guest orders before email ownership is verified!

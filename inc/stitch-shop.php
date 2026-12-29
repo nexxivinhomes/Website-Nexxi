@@ -774,6 +774,7 @@ function nexxi_kids_pagination() {
 /** Flash Sale screen: live sale products, category chips, campaign stats. */
 function nexxi_kids_stitch_flash( $html ) {
 	$html          = nexxi_dom_remove( $html, 'data-nxr="flash-steps"' );
+	$html          = nexxi_dom_remove( $html, 'data-nxr="flash-notify"' );
 	$products      = array_values( nexxi_kids_loop_products() );
 	$initial_limit = 10; // 2 rows × 5 products per row
 	$total_count   = count( $products );

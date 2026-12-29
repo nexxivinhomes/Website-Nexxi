@@ -234,7 +234,7 @@
   countdown(['hours-box', 'minutes-box', 'seconds-box']);
   countdown(['pdp-hours', 'pdp-minutes', 'pdp-seconds']);
 
-  /* ---------- Search & Footer Newsletter Forms ---------- */
+  /* ---------- Search Forms ---------- */
   const search = input => {
     const term = (input?.value || '').trim();
     if (!term) { input?.focus(); return; }
@@ -249,19 +249,6 @@
   }));
   $$('[data-nexxi-search]').forEach(input => input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); search(input); } }));
   $$('[data-nexxi-search-btn]').forEach(button => button.addEventListener('click', event => { event.preventDefault(); search($('[data-nexxi-search]', button.closest('form') || button.parentElement) || $('[data-nexxi-search]')); }));
-
-  $$('form[data-nexxi-newsletter]').forEach(form => form.addEventListener('submit', event => {
-    event.preventDefault();
-    const input = $('input[type="email"]', form);
-    const val = (input?.value || '').trim();
-    if (!val || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
-      toast('Mẹ nhập địa chỉ email hợp lệ để nhận ưu đãi NEXXI nhé!', {error: true, icon: 'mail'});
-      input?.focus();
-      return;
-    }
-    if (input) input.value = '';
-    toast('Cảm ơn mẹ đã đăng ký nhận ưu đãi từ NEXXI Kids!', {icon: 'mark_email_read', duration: 3600});
-  }));
 
   /* ---------- Listing filters (no-reload Shop navigation + floating Loading...) ---------- */
   const listingUrl = () => {

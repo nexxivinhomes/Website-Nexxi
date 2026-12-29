@@ -16,16 +16,239 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'NEXXI_CONSENT_POLICY_VERSION' ) ) {
-	define( 'NEXXI_CONSENT_POLICY_VERSION', '2.2' );
+	define( 'NEXXI_CONSENT_POLICY_VERSION', '2.3' );
 }
 
 if ( ! defined( 'NEXXI_CONSENT_COOKIE_NAME' ) ) {
 	define( 'NEXXI_CONSENT_COOKIE_NAME', 'nexxi_consent' );
 }
 
+if ( ! defined( 'NEXXI_CONSENT_LOGS_DB_VERSION' ) ) {
+	define( 'NEXXI_CONSENT_LOGS_DB_VERSION', '1.0' );
+}
+
 /* ==========================================================================
- * 1. SERVER-SIDE CONSENT STATE & ORDER CONSENT META CONTRACT
+ * 1. SERVER-SIDE CONSENT STATE, AUDIT DB TABLE & ORDER CONSENT META CONTRACT
  * ========================================================================== */
+
+/**
+ * Compute salted SHA-256 hash for IP / User-Agent consent proof storage (zero plaintext PII).
+ *
+ * @param string $value Raw value.
+ * @return string 64-char hex digest.
+ */
+function nexxi_consent_salted_hash( $value ) {
+	return hash( 'sha256', wp_salt( 'auth' ) . '|' . (string) $value );
+}
+
+/**
+ * Return the full database table name for server-side consent audit logs.
+ *
+ * @return string
+ */
+function nexxi_consent_logs_table_name() {
+	global $wpdb;
+	return $wpdb->prefix . 'nexxi_consent_logs';
+}
+
+/**
+ * Ensure `{$wpdb->prefix}nexxi_consent_logs` exists (runs dbDelta once per schema version).
+ *
+ * @return bool
+ */
+function nexxi_consent_ensure_logs_table() {
+	static $checked = false;
+	if ( $checked ) {
+		return true;
+	}
+	if ( NEXXI_CONSENT_LOGS_DB_VERSION === (string) get_option( 'nexxi_consent_logs_db_version', '' ) ) {
+		$checked = true;
+		return true;
+	}
+
+	global $wpdb;
+	$table           = nexxi_consent_logs_table_name();
+	$charset_collate = $wpdb->get_charset_collate();
+
+	if ( ! function_exists( 'dbDelta' ) && defined( 'ABSPATH' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+	}
+	if ( ! function_exists( 'dbDelta' ) ) {
+		return false;
+	}
+
+	$sql = "CREATE TABLE {$table} (
+		id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+		consent_id VARCHAR(64) NOT NULL DEFAULT '',
+		user_id BIGINT(20) UNSIGNED NOT NULL DEFAULT 0,
+		action VARCHAR(24) NOT NULL DEFAULT 'grant',
+		source VARCHAR(48) NOT NULL DEFAULT '',
+		purpose VARCHAR(64) NOT NULL DEFAULT '',
+		analytics TINYINT(1) DEFAULT NULL,
+		marketing TINYINT(1) DEFAULT NULL,
+		accepted TINYINT(1) NOT NULL DEFAULT 1,
+		policy_version VARCHAR(16) NOT NULL DEFAULT '',
+		ip_hash CHAR(64) NOT NULL DEFAULT '',
+		ua_hash CHAR(64) NOT NULL DEFAULT '',
+		meta_json TEXT NULL,
+		created_at DATETIME NOT NULL,
+		PRIMARY KEY  (id),
+		KEY idx_consent_id (consent_id),
+		KEY idx_user_id (user_id),
+		KEY idx_source_created (source, created_at)
+	) {$charset_collate};";
+
+	dbDelta( $sql );
+	update_option( 'nexxi_consent_logs_db_version', NEXXI_CONSENT_LOGS_DB_VERSION, true );
+	$checked = true;
+	return true;
+}
+add_action(
+	'init',
+	static function () {
+		if ( ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) ) {
+			return;
+		}
+		nexxi_consent_ensure_logs_table();
+	},
+	25
+);
+
+/**
+ * Generate a valid UUID v4 consent identifier on the server.
+ *
+ * @return string
+ */
+function nexxi_consent_generate_uuid() {
+	if ( function_exists( 'wp_generate_uuid4' ) ) {
+		return wp_generate_uuid4();
+	}
+	try {
+		$bytes    = random_bytes( 16 );
+		$bytes[6] = chr( ( ord( $bytes[6] ) & 0x0f ) | 0x40 );
+		$bytes[8] = chr( ( ord( $bytes[8] ) & 0x3f ) | 0x80 );
+		return vsprintf( '%s%s-%s-%s-%s-%s%s%s', str_split( bin2hex( $bytes ), 4 ) );
+	} catch ( Exception $e ) {
+		return substr( md5( uniqid( 'nx_', true ) ), 0, 32 );
+	}
+}
+
+/**
+ * Record an auditable consent log entry into `{$wpdb->prefix}nexxi_consent_logs` for guests & logged-in users.
+ *
+ * @param array<string,mixed> $args Structured consent log arguments.
+ * @return int|false Inserted row ID or false on failure.
+ */
+function nexxi_consent_record_server_log( array $args ) {
+	if ( ! nexxi_consent_ensure_logs_table() ) {
+		return false;
+	}
+
+	global $wpdb;
+	$table = nexxi_consent_logs_table_name();
+
+	$consent_id = isset( $args['consent_id'] ) ? trim( (string) $args['consent_id'] ) : '';
+	if ( '' === $consent_id ) {
+		$cookie_state = nexxi_consent_get_state();
+		if ( ! empty( $cookie_state['consent_id'] ) ) {
+			$consent_id = (string) $cookie_state['consent_id'];
+		}
+	}
+	if ( ! preg_match( '/^[a-z0-9_-]{8,64}$/i', $consent_id ) ) {
+		$consent_id = nexxi_consent_generate_uuid();
+	}
+
+	$user_id = isset( $args['user_id'] ) ? absint( $args['user_id'] ) : get_current_user_id();
+
+	$allowed_actions = array( 'grant', 'update', 'revoke', 'reject', 'form_submit' );
+	$action          = isset( $args['action'] ) ? sanitize_key( (string) $args['action'] ) : 'grant';
+	if ( ! in_array( $action, $allowed_actions, true ) ) {
+		$action = 'grant';
+	}
+
+	$source  = isset( $args['source'] ) ? substr( sanitize_key( (string) $args['source'] ), 0, 48 ) : 'cmp_banner';
+	$purpose = isset( $args['purpose'] ) ? substr( sanitize_key( (string) $args['purpose'] ), 0, 64 ) : '';
+
+	$policy_version = isset( $args['policy_version'] ) && '' !== trim( (string) $args['policy_version'] )
+		? substr( preg_replace( '/[^0-9A-Za-z._-]/', '', (string) $args['policy_version'] ), 0, 16 )
+		: NEXXI_CONSENT_POLICY_VERSION;
+
+	$accepted = isset( $args['accepted'] ) ? ( $args['accepted'] ? 1 : 0 ) : 1;
+
+	$raw_ua  = isset( $_SERVER['HTTP_USER_AGENT'] ) && is_string( $_SERVER['HTTP_USER_AGENT'] )
+		? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) )
+		: '';
+	$ip_hash = nexxi_consent_salted_hash( nexxi_consent_get_client_ip() );
+	$ua_hash = nexxi_consent_salted_hash( $raw_ua );
+
+	// Allow strictly non-PII contextual metadata only.
+	$meta_json = null;
+	if ( isset( $args['meta'] ) && is_array( $args['meta'] ) && ! empty( $args['meta'] ) ) {
+		$safe_meta = array();
+		if ( ! empty( $args['meta']['order_id'] ) ) {
+			$safe_meta['order_id'] = absint( $args['meta']['order_id'] );
+		}
+		if ( ! empty( $args['meta']['comment_id'] ) ) {
+			$safe_meta['comment_id'] = absint( $args['meta']['comment_id'] );
+		}
+		if ( ! empty( $args['meta']['product_id'] ) ) {
+			$safe_meta['product_id'] = absint( $args['meta']['product_id'] );
+		}
+		if ( ! empty( $args['meta']['page_path'] ) && is_string( $args['meta']['page_path'] ) ) {
+			$parsed_path = wp_parse_url( $args['meta']['page_path'], PHP_URL_PATH );
+			$clean_path  = is_string( $parsed_path ) ? substr( sanitize_text_field( $parsed_path ), 0, 180 ) : '';
+			if ( '' !== $clean_path ) {
+				$safe_meta['page_path'] = $clean_path;
+			}
+		}
+		if ( isset( $args['meta']['gpc'] ) ) {
+			$safe_meta['gpc'] = (bool) $args['meta']['gpc'];
+		}
+		if ( ! empty( $args['meta']['channel'] ) && is_string( $args['meta']['channel'] ) ) {
+			$safe_meta['channel'] = substr( sanitize_key( $args['meta']['channel'] ), 0, 32 );
+		}
+		if ( ! empty( $safe_meta ) ) {
+			$encoded = wp_json_encode( $safe_meta, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+			if ( is_string( $encoded ) ) {
+				$meta_json = $encoded;
+			}
+		}
+	}
+
+	$data = array(
+		'consent_id'     => $consent_id,
+		'user_id'        => $user_id,
+		'action'         => $action,
+		'source'         => $source,
+		'purpose'        => $purpose,
+		'accepted'       => $accepted,
+		'policy_version' => $policy_version,
+		'ip_hash'        => $ip_hash,
+		'ua_hash'        => $ua_hash,
+		'created_at'     => gmdate( 'Y-m-d H:i:s' ),
+	);
+	$formats = array( '%s', '%d', '%s', '%s', '%s', '%d', '%s', '%s', '%s', '%s' );
+
+	if ( array_key_exists( 'analytics', $args ) && null !== $args['analytics'] ) {
+		$data['analytics'] = $args['analytics'] ? 1 : 0;
+		$formats[]         = '%d';
+	}
+	if ( array_key_exists( 'marketing', $args ) && null !== $args['marketing'] ) {
+		$data['marketing'] = $args['marketing'] ? 1 : 0;
+		$formats[]         = '%d';
+	}
+	if ( null !== $meta_json ) {
+		$data['meta_json'] = $meta_json;
+		$formats[]         = '%s';
+	}
+
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+	$inserted = $wpdb->insert( $table, $data, $formats );
+	if ( false === $inserted ) {
+		return false;
+	}
+	return (int) $wpdb->insert_id;
+}
 
 /**
  * Retrieve best-effort client IP address for salted consent proof hashing.
@@ -46,10 +269,11 @@ function nexxi_consent_get_client_ip() {
 }
 
 /**
- * Parse a compact `nexxi_consent` cookie string (`v=2.2|a=0|m=0|ts=1798085000`).
+ * Parse a compact `nexxi_consent` cookie string (`v=2.3|a=0|m=0|ts=1798085000|cid=...`).
+ * Fully backward-compatible with v2.2 cookies without `cid`.
  *
  * @param string $raw Raw cookie value.
- * @return array{decided:bool,analytics:bool,marketing:bool,version:string,ts:int}|null
+ * @return array{decided:bool,analytics:bool,marketing:bool,version:string,ts:int,consent_id:string}|null
  */
 function nexxi_consent_parse_cookie_string( $raw ) {
 	$raw = trim( (string) $raw );
@@ -72,12 +296,17 @@ function nexxi_consent_parse_cookie_string( $raw ) {
 		if ( isset( $kv['a'], $kv['m'] ) && in_array( $kv['a'], array( '0', '1' ), true ) && in_array( $kv['m'], array( '0', '1' ), true ) ) {
 			$ver = isset( $kv['v'] ) ? preg_replace( '/[^0-9A-Za-z._-]/', '', $kv['v'] ) : '';
 			$ts  = isset( $kv['ts'] ) ? absint( $kv['ts'] ) : 0;
+			$cid = isset( $kv['cid'] ) ? substr( preg_replace( '/[^0-9A-Za-z_-]/', '', $kv['cid'] ), 0, 64 ) : '';
+			if ( '' !== $cid && ! preg_match( '/^[a-z0-9_-]{8,64}$/i', $cid ) ) {
+				$cid = '';
+			}
 			return array(
-				'decided'   => true,
-				'analytics' => ( '1' === $kv['a'] ),
-				'marketing' => ( '1' === $kv['m'] ),
-				'version'   => '' !== $ver ? $ver : NEXXI_CONSENT_POLICY_VERSION,
-				'ts'        => $ts,
+				'decided'    => true,
+				'analytics'  => ( '1' === $kv['a'] ),
+				'marketing'  => ( '1' === $kv['m'] ),
+				'version'    => '' !== $ver ? $ver : NEXXI_CONSENT_POLICY_VERSION,
+				'ts'         => $ts,
+				'consent_id' => $cid,
 			);
 		}
 	}
@@ -88,15 +317,16 @@ function nexxi_consent_parse_cookie_string( $raw ) {
  * Read current visitor consent state from `nexxi_consent` cookie.
  * Defaults to strict opt-in (decided=false, analytics=false, marketing=false) when absent.
  *
- * @return array{decided:bool,analytics:bool,marketing:bool,version:string,ts:int}
+ * @return array{decided:bool,analytics:bool,marketing:bool,version:string,ts:int,consent_id:string}
  */
 function nexxi_consent_get_state() {
 	$default = array(
-		'decided'   => false,
-		'analytics' => false,
-		'marketing' => false,
-		'version'   => '',
-		'ts'        => 0,
+		'decided'    => false,
+		'analytics'  => false,
+		'marketing'  => false,
+		'version'    => '',
+		'ts'         => 0,
+		'consent_id' => '',
 	);
 
 	$raw_values = array();
@@ -196,6 +426,55 @@ function nexxi_order_has_marketing_consent( WC_Order $order ) {
 }
 
 /**
+ * Detect whether the current checkout request supplied explicit Terms & Privacy consent proof.
+ * Never fabricates `accepted => true` for Admin/REST/internal orders or Store API calls lacking explicit consent.
+ *
+ * @return array{accepted:bool,channel:string}
+ */
+function nexxi_checkout_detect_explicit_terms_consent() {
+	// 1. Classic WooCommerce Checkout POST.
+	if ( ! empty( $_POST['terms'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		return array(
+			'accepted' => true,
+			'channel'  => 'classic_checkout',
+		);
+	}
+	if ( isset( $_POST['post_data'] ) && is_string( $_POST['post_data'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$parsed = array();
+		parse_str( wp_unslash( $_POST['post_data'] ), $parsed ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		if ( ! empty( $parsed['terms'] ) ) {
+			return array(
+				'accepted' => true,
+				'channel'  => 'classic_checkout',
+			);
+		}
+	}
+
+	// 2. WooCommerce Store API (Blocks Checkout) explicit consent flag check.
+	if ( doing_action( 'woocommerce_store_api_checkout_update_order_meta' ) ) {
+		$raw_body = @file_get_contents( 'php://input' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents,WordPress.PHP.NoSilencedErrors.Discouraged
+		$payload  = is_string( $raw_body ) && '' !== trim( $raw_body ) ? json_decode( $raw_body, true ) : null;
+		if ( is_array( $payload ) ) {
+			$ext_accepted = ! empty( $payload['extensions']['nexxi-consent']['terms_accepted'] );
+			$add_fields   = isset( $payload['additional_fields'] ) && is_array( $payload['additional_fields'] ) ? $payload['additional_fields'] : array();
+			$field_ok     = ! empty( $add_fields['nexxi/terms_accepted'] ) || ! empty( $add_fields['terms'] );
+			$direct_ok    = ! empty( $payload['terms'] ) || ! empty( $payload['terms_accepted'] );
+			if ( $ext_accepted || $field_ok || $direct_ok ) {
+				return array(
+					'accepted' => true,
+					'channel'  => 'store_api',
+				);
+			}
+		}
+	}
+
+	return array(
+		'accepted' => false,
+		'channel'  => '',
+	);
+}
+
+/**
  * Record structured consent flags and auditable checkout consent log onto a WooCommerce order.
  * Runs at priority 3 on `woocommerce_checkout_create_order` & `woocommerce_store_api_checkout_update_order_meta`
  * (strictly BEFORE Meta CAPI UTM rescue at priority 5 and tracking meta attachment at priority 20).
@@ -230,27 +509,100 @@ function nexxi_record_order_consent_meta( $order ) {
 	$order->update_meta_data( '_nexxi_consent_analytics', $has_analytics ? '1' : '0' );
 	$order->update_meta_data( '_nexxi_consent_source', $source );
 	$order->update_meta_data( '_nexxi_consent_version', NEXXI_CONSENT_POLICY_VERSION );
+	if ( $has_marketing ) {
+		$order->update_meta_data( '_nexxi_consent_marketing_at', gmdate( 'c' ) );
+	}
 
-	$is_checkout_flow = ! empty( $_POST['terms'] ) // phpcs:ignore WordPress.Security.NonceVerification.Missing
-		|| doing_action( 'woocommerce_checkout_create_order' )
-		|| doing_action( 'woocommerce_store_api_checkout_update_order_meta' );
-
-	if ( $is_checkout_flow && ! $order->meta_exists( '_nexxi_checkout_consent_log' ) ) {
+	// Only persist `_nexxi_checkout_consent_log` with `accepted => true` when explicit terms proof is verified.
+	$terms_proof = nexxi_checkout_detect_explicit_terms_consent();
+	if ( $terms_proof['accepted'] && ! $order->meta_exists( '_nexxi_checkout_consent_log' ) ) {
 		$client_ip = nexxi_consent_get_client_ip();
 		$order->update_meta_data(
 			'_nexxi_checkout_consent_log',
 			array(
-				'version'     => NEXXI_CONSENT_POLICY_VERSION,
-				'purpose'     => 'order_processing_terms',
-				'accepted'    => true,
-				'accepted_at' => current_time( 'mysql' ),
-				'ip_hash'     => hash( 'sha256', wp_salt( 'auth' ) . '|' . $client_ip ),
+				'version'         => NEXXI_CONSENT_POLICY_VERSION,
+				'purpose'         => 'order_processing_terms',
+				'accepted'        => true,
+				'channel'         => $terms_proof['channel'],
+				'accepted_at'     => current_time( 'mysql' ),
+				'accepted_at_utc' => gmdate( 'c' ),
+				'ip_hash'         => nexxi_consent_salted_hash( $client_ip ),
 			)
 		);
 	}
 }
 add_action( 'woocommerce_checkout_create_order', 'nexxi_record_order_consent_meta', 3, 1 );
 add_action( 'woocommerce_store_api_checkout_update_order_meta', 'nexxi_record_order_consent_meta', 3, 1 );
+
+/**
+ * Persist server-side DB consent log rows (`checkout_terms` and `checkout_marketing`)
+ * once the WooCommerce order has a persisted Order ID.
+ *
+ * @param WC_Order|int $order Order object or ID.
+ * @return void
+ */
+function nexxi_record_order_consent_server_logs( $order ) {
+	if ( is_numeric( $order ) && function_exists( 'wc_get_order' ) ) {
+		$order = wc_get_order( (int) $order );
+	}
+	if ( ! $order instanceof WC_Order ) {
+		return;
+	}
+	$order_id = (int) $order->get_id();
+	if ( $order_id <= 0 || '1' === (string) $order->get_meta( '_nexxi_consent_db_logged', true ) ) {
+		return;
+	}
+
+	$uid           = (int) $order->get_customer_id();
+	$has_marketing = '1' === (string) $order->get_meta( '_nexxi_consent_marketing', true );
+	$has_analytics = '1' === (string) $order->get_meta( '_nexxi_consent_analytics', true );
+	$terms_log     = $order->get_meta( '_nexxi_checkout_consent_log', true );
+	$logged_any    = false;
+
+	if ( is_array( $terms_log ) && ! empty( $terms_log['accepted'] ) ) {
+		nexxi_consent_record_server_log(
+			array(
+				'user_id'   => $uid,
+				'action'    => 'form_submit',
+				'source'    => 'checkout_terms',
+				'purpose'   => 'order_processing_terms',
+				'analytics' => $has_analytics,
+				'marketing' => $has_marketing,
+				'accepted'  => 1,
+				'meta'      => array(
+					'order_id' => $order_id,
+					'channel'  => isset( $terms_log['channel'] ) ? (string) $terms_log['channel'] : 'classic_checkout',
+				),
+			)
+		);
+		$logged_any = true;
+	}
+
+	if ( $has_marketing || nexxi_checkout_has_posted_marketing_optin() ) {
+		nexxi_consent_record_server_log(
+			array(
+				'user_id'   => $uid,
+				'action'    => 'grant',
+				'source'    => 'checkout_marketing',
+				'purpose'   => 'marketing_measurement',
+				'analytics' => $has_analytics,
+				'marketing' => 1,
+				'accepted'  => 1,
+				'meta'      => array(
+					'order_id' => $order_id,
+				),
+			)
+		);
+		$logged_any = true;
+	}
+
+	if ( $logged_any ) {
+		$order->update_meta_data( '_nexxi_consent_db_logged', '1' );
+		$order->save_meta_data();
+	}
+}
+add_action( 'woocommerce_checkout_order_created', 'nexxi_record_order_consent_server_logs', 10, 1 );
+add_action( 'woocommerce_store_api_checkout_order_processed', 'nexxi_record_order_consent_server_logs', 10, 1 );
 
 /* ==========================================================================
  * 2. CACHE-SAFE GATING: GOOGLE TAG (SITE KIT) & SOURCEBUSTER (WC ATTRIBUTION)
@@ -362,9 +714,222 @@ add_action( 'wp_print_scripts', 'nexxi_consent_force_wc_order_attribution_off', 
 add_action( 'wp_print_footer_scripts', 'nexxi_consent_force_wc_order_attribution_off', 1 );
 
 /* ==========================================================================
- * 3. LOGGED-IN USER COOKIE CONSENT AUDIT LOG (AJAX — NEVER ON CACHED PUBLIC HTML)
+ * 3. GUEST + LOGGED-IN SERVER CONSENT AUDIT ENDPOINT (REST + LEGACY AJAX)
+ *    100% LiteSpeed Full-Page Cache Safe — NO cached nonce required for Guests.
  * ========================================================================== */
 
+/**
+ * Append a cookie preference event to logged-in user's backward-compatible usermeta history.
+ *
+ * @param int    $uid       WordPress user ID.
+ * @param bool   $analytics Analytics flag.
+ * @param bool   $marketing Marketing flag.
+ * @param string $source    UI source.
+ * @param string $action    Consent action.
+ * @param string $cid       Consent UUID.
+ * @return void
+ */
+function nexxi_consent_append_user_cookie_history( $uid, $analytics, $marketing, $source, $action = 'update', $cid = '' ) {
+	$uid = absint( $uid );
+	if ( $uid <= 0 ) {
+		return;
+	}
+	$history = get_user_meta( $uid, 'nexxi_cookie_consent_log', true );
+	$history = is_array( $history ) ? $history : array();
+
+	array_unshift(
+		$history,
+		array(
+			'version'    => NEXXI_CONSENT_POLICY_VERSION,
+			'consent_id' => $cid,
+			'action'     => $action,
+			'analytics'  => (bool) $analytics,
+			'marketing'  => (bool) $marketing,
+			'source'     => $source,
+			'updated_at' => current_time( 'mysql' ),
+			'ip_hash'    => nexxi_consent_salted_hash( nexxi_consent_get_client_ip() ),
+		)
+	);
+
+	update_user_meta( $uid, 'nexxi_cookie_consent_log', array_slice( $history, 0, 20 ) );
+}
+
+/**
+ * Verify Same-Origin (`Origin` or `Referer` matches current site host) for public Guest consent-log REST endpoint.
+ *
+ * @param WP_REST_Request $request REST request.
+ * @return bool
+ */
+function nexxi_consent_verify_same_origin( WP_REST_Request $request ) {
+	$home_host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+	$home_host = preg_replace( '/^www\./i', '', $home_host );
+	if ( '' === $home_host ) {
+		return false;
+	}
+
+	$origin = trim( (string) $request->get_header( 'origin' ) );
+	if ( '' === $origin && ! empty( $_SERVER['HTTP_ORIGIN'] ) ) {
+		$origin = trim( sanitize_text_field( wp_unslash( $_SERVER['HTTP_ORIGIN'] ) ) );
+	}
+	if ( '' !== $origin ) {
+		$origin_host = strtolower( (string) wp_parse_url( $origin, PHP_URL_HOST ) );
+		$origin_host = preg_replace( '/^www\./i', '', $origin_host );
+		return '' !== $origin_host && hash_equals( $home_host, $origin_host );
+	}
+
+	$referer = trim( (string) $request->get_header( 'referer' ) );
+	if ( '' === $referer && ! empty( $_SERVER['HTTP_REFERER'] ) ) {
+		$referer = trim( sanitize_text_field( wp_unslash( $_SERVER['HTTP_REFERER'] ) ) );
+	}
+	if ( '' !== $referer ) {
+		$ref_host = strtolower( (string) wp_parse_url( $referer, PHP_URL_HOST ) );
+		$ref_host = preg_replace( '/^www\./i', '', $ref_host );
+		return '' !== $ref_host && hash_equals( $home_host, $ref_host );
+	}
+
+	return false;
+}
+
+/**
+ * Normalize strict boolean payload fields (`true`/`false`/`0`/`1`/`'0'`/`'1'`).
+ *
+ * @param mixed $val Raw value.
+ * @return bool|null
+ */
+function nexxi_consent_parse_strict_bool( $val ) {
+	if ( is_bool( $val ) ) {
+		return $val;
+	}
+	if ( is_int( $val ) && ( 0 === $val || 1 === $val ) ) {
+		return ( 1 === $val );
+	}
+	if ( is_string( $val ) ) {
+		$clean = strtolower( trim( $val ) );
+		if ( in_array( $clean, array( '1', 'true' ), true ) ) {
+			return true;
+		}
+		if ( in_array( $clean, array( '0', 'false' ), true ) ) {
+			return false;
+		}
+	}
+	return null;
+}
+
+/**
+ * REST callback for `POST /wp-json/nexxi/v1/consent-log` (Guest + Logged-in User server-side consent proof).
+ *
+ * @param WP_REST_Request $request REST request.
+ * @return WP_REST_Response
+ */
+function nexxi_consent_rest_log_callback( WP_REST_Request $request ) {
+	$no_cache_headers = array(
+		'Cache-Control'             => 'no-store, no-cache, must-revalidate, max-age=0',
+		'X-LiteSpeed-Cache-Control' => 'no-cache',
+	);
+
+	if ( ! nexxi_consent_verify_same_origin( $request ) ) {
+		return new WP_REST_Response( array( 'ok' => false, 'error' => 'forbidden_origin' ), 403, $no_cache_headers );
+	}
+
+	// Rate-limit: max 30 requests per 10 minutes per salted IP hash.
+	$ip_hash  = nexxi_consent_salted_hash( nexxi_consent_get_client_ip() );
+	$rl_key   = 'nexxi_cl_rl_' . substr( $ip_hash, 0, 24 );
+	$rl_count = (int) get_transient( $rl_key );
+	if ( $rl_count >= 30 ) {
+		return new WP_REST_Response( array( 'ok' => false, 'error' => 'rate_limited' ), 429, $no_cache_headers );
+	}
+	set_transient( $rl_key, $rl_count + 1, 10 * MINUTE_IN_SECONDS );
+
+	$body = $request->get_json_params();
+	if ( ! is_array( $body ) || empty( $body ) ) {
+		$raw  = (string) $request->get_body();
+		$body = '' !== trim( $raw ) ? json_decode( $raw, true ) : array();
+	}
+	if ( ! is_array( $body ) ) {
+		return new WP_REST_Response( array( 'ok' => false, 'error' => 'invalid_json' ), 400, $no_cache_headers );
+	}
+
+	$consent_id = isset( $body['consent_id'] ) ? trim( (string) $body['consent_id'] ) : '';
+	if ( ! preg_match( '/^[a-z0-9_-]{8,64}$/i', $consent_id ) ) {
+		return new WP_REST_Response( array( 'ok' => false, 'error' => 'invalid_consent_id' ), 400, $no_cache_headers );
+	}
+
+	$allowed_actions = array( 'grant', 'update', 'revoke', 'reject' );
+	$action          = isset( $body['action'] ) ? sanitize_key( (string) $body['action'] ) : '';
+	if ( ! in_array( $action, $allowed_actions, true ) ) {
+		return new WP_REST_Response( array( 'ok' => false, 'error' => 'invalid_action' ), 400, $no_cache_headers );
+	}
+
+	$allowed_sources = array( 'cmp_choice', 'cmp_choice_modal', 'cmp_banner', 'cmp_modal', 'checkout_optin' );
+	$source          = isset( $body['source'] ) ? sanitize_key( (string) $body['source'] ) : '';
+	if ( ! in_array( $source, $allowed_sources, true ) ) {
+		return new WP_REST_Response( array( 'ok' => false, 'error' => 'invalid_source' ), 400, $no_cache_headers );
+	}
+
+	$analytics = array_key_exists( 'analytics', $body ) ? nexxi_consent_parse_strict_bool( $body['analytics'] ) : null;
+	$marketing = array_key_exists( 'marketing', $body ) ? nexxi_consent_parse_strict_bool( $body['marketing'] ) : null;
+	if ( null === $analytics || null === $marketing ) {
+		return new WP_REST_Response( array( 'ok' => false, 'error' => 'invalid_flags' ), 400, $no_cache_headers );
+	}
+
+	$meta = array();
+	if ( ! empty( $body['page_path'] ) && is_string( $body['page_path'] ) ) {
+		$meta['page_path'] = $body['page_path'];
+	}
+	if ( array_key_exists( 'gpc', $body ) ) {
+		$meta['gpc'] = (bool) $body['gpc'];
+	}
+
+	$uid       = is_user_logged_in() ? get_current_user_id() : 0;
+	$insert_id = nexxi_consent_record_server_log(
+		array(
+			'consent_id' => $consent_id,
+			'user_id'    => $uid,
+			'action'     => $action,
+			'source'     => $source,
+			'purpose'    => 'cookie_preferences',
+			'analytics'  => $analytics ? 1 : 0,
+			'marketing'  => $marketing ? 1 : 0,
+			'accepted'   => ( $analytics || $marketing ) ? 1 : 0,
+			'meta'       => $meta,
+		)
+	);
+
+	if ( $uid > 0 ) {
+		nexxi_consent_append_user_cookie_history( $uid, $analytics, $marketing, $source, $action, $consent_id );
+	}
+
+	if ( false === $insert_id ) {
+		return new WP_REST_Response( array( 'ok' => false, 'error' => 'storage_failed' ), 500, $no_cache_headers );
+	}
+
+	return new WP_REST_Response(
+		array(
+			'ok'             => true,
+			'id'             => (int) $insert_id,
+			'policy_version' => NEXXI_CONSENT_POLICY_VERSION,
+		),
+		200,
+		$no_cache_headers
+	);
+}
+
+add_action(
+	'rest_api_init',
+	static function () {
+		register_rest_route(
+			'nexxi/v1',
+			'/consent-log',
+			array(
+				'methods'             => 'POST',
+				'permission_callback' => '__return_true',
+				'callback'            => 'nexxi_consent_rest_log_callback',
+			)
+		);
+	}
+);
+
+// Legacy authenticated AJAX handler retained for backward compatibility.
 add_action(
 	'wp_ajax_nexxi_save_cookie_consent',
 	static function () {
@@ -377,26 +942,25 @@ add_action(
 		$analytics = ! empty( $_POST['analytics'] ) && '1' === (string) wp_unslash( $_POST['analytics'] );
 		$marketing = ! empty( $_POST['marketing'] ) && '1' === (string) wp_unslash( $_POST['marketing'] );
 		$source    = isset( $_POST['source'] ) ? sanitize_key( wp_unslash( $_POST['source'] ) ) : 'cmp_banner';
-		if ( ! in_array( $source, array( 'cmp_choice_modal', 'cmp_banner', 'cmp_modal', 'checkout_optin' ), true ) ) {
+		if ( ! in_array( $source, array( 'cmp_choice', 'cmp_choice_modal', 'cmp_banner', 'cmp_modal', 'checkout_optin' ), true ) ) {
 			$source = 'cmp_banner';
 		}
+		$cid    = isset( $_POST['consent_id'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['consent_id'] ) ) ) : '';
+		$action = ( $analytics || $marketing ) ? 'update' : 'reject';
 
-		$history = get_user_meta( $uid, 'nexxi_cookie_consent_log', true );
-		$history = is_array( $history ) ? $history : array();
-
-		array_unshift(
-			$history,
+		nexxi_consent_append_user_cookie_history( $uid, $analytics, $marketing, $source, $action, $cid );
+		nexxi_consent_record_server_log(
 			array(
-				'version'    => NEXXI_CONSENT_POLICY_VERSION,
-				'analytics'  => $analytics,
-				'marketing'  => $marketing,
+				'consent_id' => $cid,
+				'user_id'    => $uid,
+				'action'     => $action,
 				'source'     => $source,
-				'updated_at' => current_time( 'mysql' ),
-				'ip_hash'    => hash( 'sha256', wp_salt( 'auth' ) . '|' . nexxi_consent_get_client_ip() ),
+				'purpose'    => 'cookie_preferences',
+				'analytics'  => $analytics ? 1 : 0,
+				'marketing'  => $marketing ? 1 : 0,
+				'accepted'   => ( $analytics || $marketing ) ? 1 : 0,
 			)
 		);
-
-		update_user_meta( $uid, 'nexxi_cookie_consent_log', array_slice( $history, 0, 20 ) );
 		wp_send_json_success( array( 'saved' => true ) );
 	}
 );
@@ -411,8 +975,9 @@ add_action(
 		if ( is_admin() ) {
 			return;
 		}
-		$policy_ver  = NEXXI_CONSENT_POLICY_VERSION;
-		$cookie_name = NEXXI_CONSENT_COOKIE_NAME;
+		$policy_ver       = NEXXI_CONSENT_POLICY_VERSION;
+		$cookie_name      = NEXXI_CONSENT_COOKIE_NAME;
+		$rest_consent_url = esc_url_raw( rest_url( 'nexxi/v1/consent-log' ) );
 		?>
 <script id="nexxi-cmp-bootstrap" data-no-optimize="1" data-no-defer="1">
 (function(w, d) {
@@ -433,12 +998,37 @@ add_action(
 
 	var POLICY_VER = <?php echo wp_json_encode( $policy_ver ); ?>;
 	var COOKIE_NAME = <?php echo wp_json_encode( $cookie_name ); ?>;
+	var REST_CONSENT_URL = <?php echo wp_json_encode( $rest_consent_url ); ?>;
 	var COOKIE_MAX_AGE = 180 * 24 * 60 * 60;
 
 	var hasGPC = Boolean(
 		(w.navigator && (w.navigator.globalPrivacyControl === true || w.navigator.doNotTrack === '1' || w.navigator.msDoNotTrack === '1')) ||
 		w.doNotTrack === '1'
 	);
+
+	function generateUuidV4() {
+		try {
+			if (w.crypto && typeof w.crypto.randomUUID === 'function') {
+				return w.crypto.randomUUID();
+			}
+			if (w.crypto && typeof w.crypto.getRandomValues === 'function') {
+				var buf = new Uint8Array(16);
+				w.crypto.getRandomValues(buf);
+				buf[6] = (buf[6] & 15) | 64;
+				buf[8] = (buf[8] & 63) | 128;
+				var hex = [];
+				for (var i = 0; i < 16; i++) {
+					hex.push((buf[i] + 256).toString(16).slice(1));
+				}
+				return hex.slice(0, 4).join('') + '-' + hex.slice(4, 6).join('') + '-' + hex.slice(6, 8).join('') + '-' + hex.slice(8, 10).join('') + '-' + hex.slice(10, 16).join('');
+			}
+		} catch (e) {}
+		return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+			var r = Math.random() * 16 | 0;
+			var v = c === 'x' ? r : ((r & 3) | 8);
+			return v.toString(16);
+		});
+	}
 
 	function readCookie(name) {
 		var raw = d.cookie || '';
@@ -470,13 +1060,15 @@ add_action(
 		if ((map.a !== '0' && map.a !== '1') || (map.m !== '0' && map.m !== '1')) {
 			return null;
 		}
+		var cid = (map.cid && /^[a-z0-9_-]{8,64}$/i.test(map.cid)) ? map.cid : '';
 		return {
 			decided: true,
 			analytics: map.a === '1',
 			marketing: map.m === '1',
 			version: map.v || POLICY_VER,
 			gpc: hasGPC,
-			ts: parseInt(map.ts || '0', 10) || 0
+			ts: parseInt(map.ts || '0', 10) || 0,
+			cid: cid
 		};
 	}
 
@@ -491,8 +1083,11 @@ add_action(
 		return '';
 	}
 
-	function writeConsentCookie(analytics, marketing, ts) {
+	function writeConsentCookie(analytics, marketing, ts, cid) {
 		var val = 'v=' + POLICY_VER + '|a=' + (analytics ? '1' : '0') + '|m=' + (marketing ? '1' : '0') + '|ts=' + ts;
+		if (cid) {
+			val += '|cid=' + cid;
+		}
 		var isHttps = w.location && w.location.protocol === 'https:';
 		var base = COOKIE_NAME + '=' + val + '; path=/; max-age=' + COOKIE_MAX_AGE + '; SameSite=Lax' + (isHttps ? '; Secure' : '');
 		var dom = getCookieDomain();
@@ -631,7 +1226,8 @@ add_action(
 		marketing: false,
 		version: POLICY_VER,
 		gpc: hasGPC,
-		ts: 0
+		ts: 0,
+		cid: ''
 	};
 
 	var grantQueue = { analytics: [], marketing: [] };
@@ -659,25 +1255,41 @@ add_action(
 			marketing: Boolean(state.marketing),
 			version: String(state.version || POLICY_VER),
 			gpc: Boolean(hasGPC),
-			ts: Number(state.ts || 0)
+			ts: Number(state.ts || 0),
+			consent_id: String(state.cid || '')
 		};
 	}
 
-	function persistLoggedInAudit(analytics, marketing, source) {
-		if (!w.NexxiConsentAjax || !w.NexxiConsentAjax.url || !w.NexxiConsentAjax.nonce) return;
+	function persistServerConsentAudit(cid, action, analytics, marketing, source) {
+		if (!REST_CONSENT_URL) return;
 		try {
-			var body = 'action=nexxi_save_cookie_consent'
-				+ '&nonce=' + encodeURIComponent(w.NexxiConsentAjax.nonce)
-				+ '&analytics=' + (analytics ? '1' : '0')
-				+ '&marketing=' + (marketing ? '1' : '0')
-				+ '&source=' + encodeURIComponent(source || 'cmp_banner');
+			var pagePath = (w.location && w.location.pathname) ? String(w.location.pathname).slice(0, 180) : '/';
+			var payload = JSON.stringify({
+				consent_id: cid,
+				action: action,
+				source: source || 'cmp_banner',
+				analytics: Boolean(analytics),
+				marketing: Boolean(marketing),
+				page_path: pagePath,
+				gpc: Boolean(hasGPC)
+			});
+			var headers = { 'Content-Type': 'application/json' };
+			if (w.NexxiConsentAjax && w.NexxiConsentAjax.restNonce) {
+				headers['X-WP-Nonce'] = w.NexxiConsentAjax.restNonce;
+			}
 			if (w.fetch) {
-				w.fetch(w.NexxiConsentAjax.url, {
+				w.fetch(REST_CONSENT_URL, {
 					method: 'POST',
 					credentials: 'same-origin',
-					headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
-					body: body
+					keepalive: true,
+					headers: headers,
+					body: payload
 				}).catch(function() {});
+				return;
+			}
+			if (w.navigator && typeof w.navigator.sendBeacon === 'function') {
+				var blob = new Blob([payload], { type: 'application/json' });
+				w.navigator.sendBeacon(REST_CONSENT_URL, blob);
 			}
 		} catch (e) {}
 	}
@@ -730,22 +1342,31 @@ add_action(
 		},
 		set: function(opts) {
 			opts = opts || {};
+			var wasDecided = Boolean(state.decided);
 			var prevA = Boolean(state.analytics);
 			var prevM = Boolean(state.marketing);
 			var nextA = typeof opts.analytics === 'boolean' ? opts.analytics : prevA;
 			var nextM = typeof opts.marketing === 'boolean' ? opts.marketing : prevM;
 			var ts = Math.floor(Date.now() / 1000);
+			var cid = (state.cid && /^[a-z0-9_-]{8,64}$/i.test(state.cid)) ? state.cid : generateUuidV4();
+			var action = 'grant';
+			if (!nextA && !nextM) {
+				action = (prevA || prevM) ? 'revoke' : 'reject';
+			} else if (wasDecided) {
+				action = 'update';
+			}
 			state = {
 				decided: true,
 				analytics: nextA,
 				marketing: nextM,
 				version: POLICY_VER,
 				gpc: hasGPC,
-				ts: ts
+				ts: ts,
+				cid: cid
 			};
-			writeConsentCookie(nextA, nextM, ts);
+			writeConsentCookie(nextA, nextM, ts, cid);
 			applyStateRuntime(prevA, prevM, true);
-			persistLoggedInAudit(nextA, nextM, opts.source || 'cmp_banner');
+			persistServerConsentAudit(cid, action, nextA, nextM, opts.source || 'cmp_banner');
 			if (typeof api._syncUI === 'function') {
 				api._syncUI();
 			}
@@ -1020,7 +1641,7 @@ add_action(
 
 <?php if ( is_user_logged_in() ) : ?>
 <script id="nexxi-cmp-auth-ajax" data-no-optimize="1" data-no-defer="1">
-window.NexxiConsentAjax = <?php echo wp_json_encode( array( 'url' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( 'nexxi_cookie_consent_nonce' ) ) ); ?>;
+window.NexxiConsentAjax = <?php echo wp_json_encode( array( 'url' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( 'nexxi_cookie_consent_nonce' ), 'restNonce' => wp_create_nonce( 'wp_rest' ) ) ); ?>;
 </script>
 <?php endif; ?>
 

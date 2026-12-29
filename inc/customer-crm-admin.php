@@ -725,6 +725,60 @@ function nexxi_kids_customer_manager_admin_page() {
  * 5. SUBMENU 2: QUẢN LÝ ĐƠN HÀNG (LIST, STATUS SWITCH, BULK ACTIONS, CSV)
  * ========================================================================== */
 
+/**
+ * Neutralize CSV Formula Injection (DDE / Excel formula execution) by prefixing dangerous leading chars with `'`.
+ *
+ * @param mixed $value Raw CSV cell value.
+ * @return string
+ */
+function nexxi_kids_crm_csv_escape( $value ) {
+	$str = (string) $value;
+	if ( '' === $str ) {
+		return '';
+	}
+	$first = $str[0];
+	$trimmed_first = ltrim( $str, ' ' );
+	$check = '' !== $trimmed_first ? $trimmed_first[0] : $first;
+	if ( in_array( $first, array( '=', '+', '-', '@', "\t", "\r" ), true ) || in_array( $check, array( '=', '+', '-', '@' ), true ) ) {
+		return "'" . $str;
+	}
+	return $str;
+}
+
+/**
+ * Append a CRM CSV export audit log entry (autoload=false, max 100 latest entries).
+ *
+ * @param int                 $row_count Number of exported order rows.
+ * @param array<string,mixed> $filters   Non-PII filter metadata.
+ * @return void
+ */
+function nexxi_kids_crm_record_export_audit( $row_count, array $filters = array() ) {
+	$user    = wp_get_current_user();
+	$ip      = function_exists( 'nexxi_consent_get_client_ip' )
+		? nexxi_consent_get_client_ip()
+		: ( isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '' );
+	$ip_hash = function_exists( 'nexxi_consent_salted_hash' )
+		? nexxi_consent_salted_hash( $ip )
+		: hash( 'sha256', wp_salt( 'auth' ) . '|' . $ip );
+
+	$logs = get_option( 'nexxi_crm_export_audit_log', array() );
+	$logs = is_array( $logs ) ? $logs : array();
+
+	array_unshift(
+		$logs,
+		array(
+			'user_id'     => $user instanceof WP_User ? (int) $user->ID : 0,
+			'user_login'  => $user instanceof WP_User ? (string) $user->user_login : '',
+			'exported_at' => gmdate( 'Y-m-d H:i:s' ),
+			'ip_hash'     => $ip_hash,
+			'row_count'   => (int) $row_count,
+			'filters'     => $filters,
+		)
+	);
+
+	update_option( 'nexxi_crm_export_audit_log', array_slice( $logs, 0, 100 ), false );
+}
+
 function nexxi_kids_handle_order_manager_post() {
 	if ( empty( $_POST['nexxi_crm_order_action'] ) || ! current_user_can( 'manage_woocommerce' ) ) {
 		return;
@@ -753,12 +807,17 @@ function nexxi_kids_handle_order_manager_post() {
 		}
 
 		if ( 'export_csv' === $op ) {
-			nocache_headers();
-			header( 'Content-Type: text/csv; charset=utf-8' );
-			header( 'Content-Disposition: attachment; filename="nexxi-orders-' . wp_date( 'Ymd-His' ) . '.csv"' );
-			echo "\xEF\xBB\xBF"; // UTF-8 BOM for Excel
-			$out = fopen( 'php://output', 'w' );
-			fputcsv( $out, array( 'Mã đơn', 'Ngày đặt', 'Khách hàng', 'Số điện thoại', 'Email', 'Địa chỉ giao hàng', 'Sản phẩm', 'Tổng tiền (VNĐ)', 'Trạng thái', 'Thanh toán' ) );
+			if ( ! current_user_can( 'manage_options' ) ) {
+				add_settings_error(
+					'nexxi_orders',
+					'export_forbidden',
+					'Chỉ Quản trị viên (Chủ hộ kinh doanh) có quyền manage_options mới được phép xuất tệp CSV danh sách đơn hàng.',
+					'error'
+				);
+				return;
+			}
+
+			$export_rows = array();
 			foreach ( $oids as $oid ) {
 				$ord = wc_get_order( $oid );
 				if ( ! $ord instanceof WC_Order ) {
@@ -768,9 +827,9 @@ function nexxi_kids_handle_order_manager_post() {
 				foreach ( $ord->get_items() as $item ) {
 					$items_str[] = $item->get_name() . ' x' . $item->get_quantity();
 				}
-				$addr = implode( ', ', array_filter( array( $ord->get_billing_address_1(), $ord->get_billing_city() ) ) );
-				fputcsv(
-					$out,
+				$addr = implode( ', ', array_filter( array( $ord->get_billing_address_1(), $ord->get_meta( '_billing_ward' ), $ord->get_billing_city() ) ) );
+				$export_rows[] = array_map(
+					'nexxi_kids_crm_csv_escape',
 					array(
 						'#' . $ord->get_order_number(),
 						$ord->get_date_created() ? $ord->get_date_created()->date_i18n( 'd/m/Y H:i' ) : '',
@@ -779,11 +838,30 @@ function nexxi_kids_handle_order_manager_post() {
 						$ord->get_billing_email(),
 						$addr,
 						implode( ' | ', $items_str ),
-						(float) $ord->get_total(),
+						(string) (float) $ord->get_total(),
 						wc_get_order_status_name( $ord->get_status() ),
 						$ord->get_payment_method_title(),
 					)
 				);
+			}
+
+			$audit_filters = array(
+				'status'         => isset( $_POST['audit_f_status'] ) ? sanitize_key( wp_unslash( $_POST['audit_f_status'] ) ) : '',
+				'date_from'      => isset( $_POST['audit_date_from'] ) ? sanitize_text_field( wp_unslash( $_POST['audit_date_from'] ) ) : '',
+				'date_to'        => isset( $_POST['audit_date_to'] ) ? sanitize_text_field( wp_unslash( $_POST['audit_date_to'] ) ) : '',
+				'has_search'     => ! empty( $_POST['audit_has_search'] ),
+				'selected_count' => count( $oids ),
+			);
+			nexxi_kids_crm_record_export_audit( count( $export_rows ), $audit_filters );
+
+			nocache_headers();
+			header( 'Content-Type: text/csv; charset=utf-8' );
+			header( 'Content-Disposition: attachment; filename="nexxi-orders-' . wp_date( 'Ymd-His' ) . '.csv"' );
+			echo "\xEF\xBB\xBF"; // UTF-8 BOM for Excel
+			$out = fopen( 'php://output', 'w' );
+			fputcsv( $out, array( 'Mã đơn', 'Ngày đặt', 'Khách hàng', 'Số điện thoại', 'Email', 'Địa chỉ giao hàng', 'Sản phẩm', 'Tổng tiền (VNĐ)', 'Trạng thái', 'Thanh toán' ) );
+			foreach ( $export_rows as $row ) {
+				fputcsv( $out, $row );
 			}
 			fclose( $out );
 			exit;
@@ -934,6 +1012,10 @@ function nexxi_kids_order_manager_admin_page() {
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=nexxi-order-manager' ) ); ?>">
 				<?php wp_nonce_field( 'nexxi_crm_order_nonce', 'nexxi_order_nonce' ); ?>
 				<input type="hidden" name="nexxi_crm_order_action" value="bulk_orders">
+				<input type="hidden" name="audit_f_status" value="<?php echo esc_attr( $f_status ); ?>">
+				<input type="hidden" name="audit_date_from" value="<?php echo esc_attr( $date_from ); ?>">
+				<input type="hidden" name="audit_date_to" value="<?php echo esc_attr( $date_to ); ?>">
+				<input type="hidden" name="audit_has_search" value="<?php echo '' !== $s_order ? '1' : '0'; ?>">
 
 				<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;background:#f8fafc;border-radius:10px;margin-bottom:12px;border:1px solid #e2e8f0;">
 					<strong style="font-size:12.5px;color:#031444;">⚡ Thao tác hàng loạt đơn hàng:</strong>
@@ -942,7 +1024,9 @@ function nexxi_kids_order_manager_admin_page() {
 						<?php foreach ( $statuses as $st_key => $st_label ) : ?>
 							<option value="<?php echo esc_attr( 'status_' . $st_key ); ?>">Đổi trạng thái &rarr; <?php echo esc_html( $st_label ); ?></option>
 						<?php endforeach; ?>
-						<option value="export_csv">📥 Xuất danh sách đơn đã chọn ra file Excel (CSV)</option>
+						<?php if ( current_user_can( 'manage_options' ) ) : ?>
+							<option value="export_csv">📥 Xuất danh sách đơn đã chọn ra file Excel (CSV — chỉ Quản trị viên)</option>
+						<?php endif; ?>
 						<option value="trash">🗑️ Chuyển các đơn đã chọn vào thùng rác</option>
 					</select>
 					<button type="submit" class="nexxi-crm-btn nexxi-crm-btn--primary">Áp dụng hàng loạt</button>
@@ -1058,6 +1142,51 @@ function nexxi_kids_order_manager_admin_page() {
 			}
 			</script>
 		</div>
+
+		<?php if ( current_user_can( 'manage_options' ) ) :
+			$export_logs = get_option( 'nexxi_crm_export_audit_log', array() );
+			$export_logs = is_array( $export_logs ) ? array_slice( $export_logs, 0, 10 ) : array();
+			?>
+			<div class="nexxi-crm-card">
+				<h3 style="margin:0 0 8px;font-size:15px;color:#031444;">🔒 Nhật ký xuất CSV đơn hàng (10 lần gần nhất — Chỉ Quản trị viên)</h3>
+				<p style="margin:0 0 12px;font-size:12.5px;color:#64748b;">Ghi nhận lịch sử tải dữ liệu đơn hàng theo yêu cầu quản trị an toàn dữ liệu cá nhân (lưu tối đa 100 bản ghi gần nhất, địa chỉ IP được băm muối SHA-256).</p>
+				<div style="overflow-x:auto;">
+					<table class="nexxi-crm-table">
+						<thead>
+							<tr>
+								<th>Thời điểm (UTC)</th>
+								<th>Tài khoản thực hiện</th>
+								<th>Số đơn xuất</th>
+								<th>Bộ lọc áp dụng</th>
+								<th>Mã băm IP (rút gọn)</th>
+							</tr>
+						</thead>
+						<tbody>
+							<?php if ( empty( $export_logs ) ) : ?>
+								<tr><td colspan="5" style="text-align:center;color:#64748b;padding:16px;">Chưa có lịch sử xuất CSV đơn hàng nào được ghi nhận.</td></tr>
+							<?php else : ?>
+								<?php foreach ( $export_logs as $log_row ) :
+									$f_meta = isset( $log_row['filters'] ) && is_array( $log_row['filters'] ) ? $log_row['filters'] : array();
+									$f_parts = array();
+									if ( ! empty( $f_meta['status'] ) ) { $f_parts[] = 'Trạng thái: ' . $f_meta['status']; }
+									if ( ! empty( $f_meta['date_from'] ) || ! empty( $f_meta['date_to'] ) ) { $f_parts[] = 'Ngày: ' . ( $f_meta['date_from'] ?: '...' ) . ' → ' . ( $f_meta['date_to'] ?: '...' ); }
+									if ( ! empty( $f_meta['has_search'] ) ) { $f_parts[] = 'Có từ khóa tìm kiếm'; }
+									$f_desc = ! empty( $f_parts ) ? implode( ' | ', $f_parts ) : 'Mặc định';
+									?>
+									<tr>
+										<td><code><?php echo esc_html( (string) ( $log_row['exported_at'] ?? '' ) ); ?></code></td>
+										<td><strong><?php echo esc_html( (string) ( $log_row['user_login'] ?? '' ) ); ?></strong> (#<?php echo (int) ( $log_row['user_id'] ?? 0 ); ?>)</td>
+										<td><strong><?php echo (int) ( $log_row['row_count'] ?? 0 ); ?></strong> đơn</td>
+										<td><?php echo esc_html( $f_desc ); ?></td>
+										<td><code><?php echo esc_html( substr( (string) ( $log_row['ip_hash'] ?? '' ), 0, 12 ) ); ?>…</code></td>
+									</tr>
+								<?php endforeach; ?>
+							<?php endif; ?>
+						</tbody>
+					</table>
+				</div>
+			</div>
+		<?php endif; ?>
 	</div>
 	<?php
 }

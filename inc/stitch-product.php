@@ -586,15 +586,22 @@ function nexxi_kids_review_form( WC_Product $product ) {
 	if ( 'yes' === get_option( 'woocommerce_review_rating_verification_required' ) && ! wc_customer_bought_product( '', get_current_user_id(), $product->get_id() ) ) {
 		return '<p class="font-body-md text-body-md text-on-surface-variant">Chỉ khách hàng đã mua sản phẩm này mới có thể đánh giá.</p>';
 	}
-	$input = 'w-full bg-surface-container-lowest px-space-md py-2.5 rounded-lg font-body-md text-body-md text-on-surface outline-none ring-1 ring-outline-variant focus:ring-2 focus:ring-secondary-container';
+	$input       = 'w-full bg-surface-container-lowest px-space-md py-2.5 rounded-lg font-body-md text-body-md text-on-surface outline-none ring-1 ring-outline-variant focus:ring-2 focus:ring-secondary-container';
+	$privacy_url = function_exists( 'nexxi_kids_page_url' ) ? nexxi_kids_page_url( 'chinh-sach-bao-mat' ) : home_url( '/chinh-sach-bao-mat/' );
 	ob_start(); ?>
 <form class="bg-surface-container-low rounded-xl p-space-lg space-y-space-md" action="<?php echo esc_url( site_url( '/wp-comments-post.php' ) ); ?>" method="post" data-nexxi-review-form>
 <div><span class="font-label-sm text-label-sm text-secondary uppercase tracking-widest font-bold">Chia sẻ cảm nhận</span><h2 class="font-headline-sm text-headline-sm text-primary">Mẹ đánh giá sản phẩm này nhé</h2></div>
 <fieldset class="flex items-center gap-1"><legend class="font-label-md text-label-md text-primary mb-1">Mức độ hài lòng *</legend>
 <?php for ( $i = 1; $i <= 5; $i++ ) : ?><label class="cursor-pointer text-amber-500"><input class="sr-only" type="radio" name="rating" value="<?php echo (int) $i; ?>" required data-nexxi-star aria-label="<?php echo esc_attr( $i . ' sao' ); ?>"><span class="sr-only"><?php echo esc_html( $i . ' sao' ); ?></span><span class="material-symbols-outlined text-[28px]" style="font-variation-settings: 'FILL' 0;" data-star-icon="<?php echo (int) $i; ?>" aria-hidden="true">star</span></label><?php endfor; ?>
 </fieldset>
-<label class="block"><span class="block font-label-md text-label-md text-primary mb-1">Nhận xét của mẹ *</span><textarea class="<?php echo esc_attr( $input ); ?>" name="comment" rows="4" required maxlength="2000" placeholder="Chất vải, size, màu sắc... mẹ thấy thế nào?"></textarea></label>
+<label class="block"><span class="block font-label-md text-label-md text-primary mb-1">Nhận xét của mẹ *</span><textarea class="<?php echo esc_attr( $input ); ?>" name="comment" rows="4" required maxlength="2000" placeholder="Chất vải, size, màu sắc... mẹ thấy thế nào?"></textarea><span class="block font-body-sm text-body-sm text-outline mt-1">Vui lòng không nhập thông tin nhạy cảm hoặc họ tên, ngày sinh của bé trong nội dung đánh giá.</span></label>
 <?php if ( ! is_user_logged_in() ) : ?><div class="grid grid-cols-1 sm:grid-cols-2 gap-space-sm"><label class="block"><span class="block font-label-md text-label-md text-primary mb-1">Tên hiển thị *</span><input class="<?php echo esc_attr( $input ); ?>" type="text" name="author" required autocomplete="name"></label><label class="block"><span class="block font-label-md text-label-md text-primary mb-1">Email *</span><input class="<?php echo esc_attr( $input ); ?>" type="email" name="email" required autocomplete="email"></label></div><?php endif; ?>
+<div class="p-3 rounded-lg bg-surface-container-lowest border border-outline-variant/30">
+<label class="flex items-start gap-2.5 cursor-pointer font-body-sm text-body-sm text-on-surface-variant leading-relaxed" for="nexxi-review-consent">
+<input id="nexxi-review-consent" type="checkbox" name="nexxi_review_consent" value="1" required class="mt-1 w-4 h-4 accent-secondary shrink-0">
+<span>Tôi xác nhận từ đủ 18 tuổi trở lên và đồng ý cho NEXXI xử lý tên hiển thị, email và nội dung đánh giá để kiểm duyệt, hiển thị nhận xét sản phẩm theo <a class="text-secondary font-semibold underline hover:text-primary transition-colors" href="<?php echo esc_url( $privacy_url ); ?>" target="_blank" rel="noopener">Chính sách bảo mật</a>. <span class="text-secondary">*</span></span>
+</label>
+</div>
 <input type="hidden" name="comment_post_ID" value="<?php echo (int) $product->get_id(); ?>"><input type="hidden" name="comment_parent" value="0">
 <?php wp_comment_form_unfiltered_html_nonce(); ?>
 <button class="bg-secondary-container hover:bg-secondary text-on-secondary px-space-lg py-3 rounded-full font-label-md text-label-md font-bold transition-all shadow-md flex items-center gap-1.5" type="submit"><span class="material-symbols-outlined text-[18px]">send</span> Gửi đánh giá</button>
@@ -603,6 +610,103 @@ function nexxi_kids_review_form( WC_Product $product ) {
 	<?php
 	return ob_get_clean();
 }
+
+/**
+ * Enforce explicit 18+ & Privacy Policy opt-in checkbox on frontend product reviews.
+ */
+add_filter(
+	'preprocess_comment',
+	static function ( $commentdata ) {
+		if (
+			is_admin()
+			|| ( defined( 'REST_REQUEST' ) && REST_REQUEST )
+			|| ( defined( 'WP_CLI' ) && WP_CLI )
+			|| ( defined( 'DOING_CRON' ) && DOING_CRON )
+		) {
+			return $commentdata;
+		}
+		$post_id = isset( $commentdata['comment_post_ID'] ) ? absint( $commentdata['comment_post_ID'] ) : 0;
+		$ctype   = isset( $commentdata['comment_type'] ) ? (string) $commentdata['comment_type'] : '';
+		if ( $post_id <= 0 || 'product' !== get_post_type( $post_id ) || in_array( $ctype, array( 'order_note', 'action_log', 'webhook_delivery' ), true ) ) {
+			return $commentdata;
+		}
+		if ( empty( $_POST['nexxi_review_consent'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			wp_die(
+				'Vui lòng đánh dấu đồng ý Chính sách bảo mật và xác nhận từ đủ 18 tuổi trở lên trước khi gửi đánh giá sản phẩm.',
+				'Thiếu xác nhận đồng ý',
+				array(
+					'response'  => 400,
+					'back_link' => true,
+				)
+			);
+		}
+		return $commentdata;
+	},
+	10,
+	1
+);
+
+/**
+ * Persist verifiable consent proof in comment_meta & server-side `wp_nexxi_consent_logs` for product reviews.
+ */
+add_action(
+	'comment_post',
+	static function ( $comment_id, $comment_approved, $commentdata ) {
+		unset( $comment_approved );
+		if ( empty( $_POST['nexxi_review_consent'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			return;
+		}
+		$post_id = isset( $commentdata['comment_post_ID'] ) ? absint( $commentdata['comment_post_ID'] ) : 0;
+		if ( $post_id <= 0 ) {
+			$comment_obj = get_comment( $comment_id );
+			$post_id     = $comment_obj ? (int) $comment_obj->comment_post_ID : 0;
+		}
+		if ( $post_id <= 0 || 'product' !== get_post_type( $post_id ) ) {
+			return;
+		}
+
+		$policy_ver = defined( 'NEXXI_CONSENT_POLICY_VERSION' ) ? NEXXI_CONSENT_POLICY_VERSION : '2.3';
+		$client_ip  = function_exists( 'nexxi_consent_get_client_ip' )
+			? nexxi_consent_get_client_ip()
+			: ( isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '' );
+		$ip_hash    = function_exists( 'nexxi_consent_salted_hash' )
+			? nexxi_consent_salted_hash( $client_ip )
+			: hash( 'sha256', wp_salt( 'auth' ) . '|' . $client_ip );
+
+		update_comment_meta(
+			(int) $comment_id,
+			'_nexxi_review_consent_log',
+			array(
+				'version'         => $policy_ver,
+				'purpose'         => 'product_review',
+				'accepted'        => true,
+				'accepted_at'     => current_time( 'mysql' ),
+				'accepted_at_utc' => gmdate( 'c' ),
+				'ip_hash'         => $ip_hash,
+			)
+		);
+
+		if ( function_exists( 'nexxi_consent_record_server_log' ) ) {
+			$uid = isset( $commentdata['user_id'] ) ? absint( $commentdata['user_id'] ) : get_current_user_id();
+			nexxi_consent_record_server_log(
+				array(
+					'user_id'        => $uid,
+					'action'         => 'form_submit',
+					'source'         => 'product_review',
+					'purpose'        => 'product_review',
+					'accepted'       => 1,
+					'policy_version' => $policy_ver,
+					'meta'           => array(
+						'comment_id' => (int) $comment_id,
+						'product_id' => $post_id,
+					),
+				)
+			);
+		}
+	},
+	20,
+	3
+);
 
 /** Detect top-level gender category slug ('trang-phuc-be-gai' or 'trang-phuc-be-trai') for a product. */
 function nexxi_kids_product_gender_root_slug( $product_id ) {

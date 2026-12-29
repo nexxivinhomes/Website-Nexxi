@@ -1898,9 +1898,16 @@ function nexxi_kids_filter_wpseo_schema_organization( $data, $context = null ) {
 		return $data;
 	}
 
-	$data['name']      = 'NEXXI Kids Fashion';
-	$data['legalName'] = 'HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN';
-	$data['taxID']     = '079177011195';
+	$data['name']         = 'NEXXI Kids Fashion';
+	$data['legalName']    = 'HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN';
+	$data['taxID']        = '079177011195';
+	$data['foundingDate'] = '2016-04-27';
+	$data['identifier']   = array(
+		'@type'       => 'PropertyValue',
+		'propertyID'  => 'Giấy chứng nhận ĐKHKD',
+		'value'       => '079177011195',
+		'description' => 'Đăng ký lần đầu 27/04/2016; thay đổi lần thứ 2 ngày 17/11/2026; nơi cấp: Phòng Kinh tế, Hạ tầng và Đô thị Tân Sơn Nhì - TP. Hồ Chí Minh',
+	);
 	if ( empty( $data['url'] ) ) {
 		$data['url'] = home_url( '/' );
 	}
