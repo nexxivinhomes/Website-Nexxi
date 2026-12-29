@@ -1488,6 +1488,111 @@ function nexxi_kids_zalo_send_zero_qty_anomaly_alert( WC_Order $order, array $cf
 }
 
 /**
+ * Format a PII-masked Zalo alert message for Admin whenever a member submits a DSAR request
+ * (`export` or `erase`) on `/tai-khoan/#quyen-rieng-tu`.
+ *
+ * @param int    $request_id WordPress `user_request` post ID.
+ * @param string $dsar_type  `'export'` or `'erase'`.
+ * @param string $user_email Raw user email (always masked before output).
+ * @param bool   $mail_ok    Whether `wp_send_user_request()` succeeded without `wp_mail_failed`.
+ * @param string $mail_error Optional sanitized mail error summary.
+ * @return string
+ */
+function nexxi_zalo_format_dsar_message( $request_id, $dsar_type, $user_email, $mail_ok = true, $mail_error = '' ) {
+	$request_id  = absint( $request_id );
+	$is_erase    = ( 'erase' === (string) $dsar_type );
+	$type_label  = $is_erase ? 'Xóa dữ liệu cá nhân' : 'Tải bản sao dữ liệu cá nhân';
+	$time_str    = function_exists( 'wp_date' ) ? wp_date( 'H:i - d/m/Y (P)' ) : gmdate( 'H:i - d/m/Y' ) . ' UTC';
+	$masked_mail = function_exists( 'nexxi_mail_mask_email' )
+		? nexxi_mail_mask_email( $user_email )
+		: nexxi_kids_zalo_mask_email( $user_email );
+	if ( '' === $masked_mail ) {
+		$masked_mail = '[email-da-an]';
+	}
+
+	if ( $mail_ok ) {
+		$mail_line = '✅ Đã chuyển hệ thống gửi';
+	} else {
+		$clean_err = function_exists( 'nexxi_mail_redact_pii' )
+			? nexxi_mail_redact_pii( (string) $mail_error, 110 )
+			: 'Lỗi hệ thống gửi thư';
+		$mail_line = '⚠️ LỖI gửi email' . ( '' !== $clean_err ? ' (' . $clean_err . ')' : '' );
+	}
+
+	$lines = array(
+		'🛡️ YÊU CẦU DỮ LIỆU CÁ NHÂN (DSAR) — NEXXI.VN',
+		'⏰ Thời gian: ' . $time_str,
+		'────────────────────',
+		'• Loại yêu cầu: ' . $type_label,
+		'• Mã yêu cầu: #' . $request_id,
+		'• Tài khoản (đã che): ' . $masked_mail,
+		'• Email xác nhận: ' . $mail_line,
+		'────────────────────',
+		'⚖️ Hạn pháp định (Điều 5 NĐ 356/2025/NĐ-CP):',
+		'• Phản hồi sơ bộ: trong 02 ngày làm việc',
+		'• Xử lý tối đa: 10 ngày (tải bản sao) / 20 ngày (xóa dữ liệu)',
+		'👉 Kiểm tra tại: WP Admin → Công cụ → Xuất/Xóa dữ liệu cá nhân',
+	);
+
+	return implode( "\n", $lines );
+}
+
+/**
+ * Fail-safe Admin Zalo notification when a member submits a DSAR request (`export` / `erase`).
+ * Reuses the active Zalo delivery pipeline (`nexxi_kids_zalo_deliver_message`) with a short timeout
+ * so the member's browser redirect is never blocked if Zalo/Pancake API is temporarily unreachable.
+ *
+ * @param int    $request_id WordPress `user_request` post ID.
+ * @param string $dsar_type  `'export'` or `'erase'`.
+ * @param string $user_email Raw user email (masked before sending).
+ * @param bool   $mail_ok    Whether the confirmation email succeeded.
+ * @param string $mail_error Optional short mail error string.
+ * @return array{sent:int,skipped:bool,errors:string[]}
+ */
+function nexxi_zalo_notify_dsar_request( $request_id, $dsar_type, $user_email, $mail_ok = true, $mail_error = '' ) {
+	try {
+		$cfg = nexxi_kids_zalo_notify_settings();
+		$has_pancake = ( 'pancake_zalo' === $cfg['provider'] && '' !== $cfg['pancake_token'] && '' !== $cfg['pancake_conversation_ids'] );
+		$has_bot     = ( '' !== $cfg['bot_token'] && '' !== $cfg['chat_ids'] );
+		if ( ! $has_pancake && ! $has_bot ) {
+			return array(
+				'sent'    => 0,
+				'skipped' => true,
+				'errors'  => array( 'Zalo chưa được cấu hình kênh gửi.' ),
+			);
+		}
+
+		$text = nexxi_zalo_format_dsar_message( $request_id, $dsar_type, $user_email, $mail_ok, $mail_error );
+
+		$short_timeout = static function ( $parsed_args ) {
+			if ( is_array( $parsed_args ) ) {
+				$current                = isset( $parsed_args['timeout'] ) ? (float) $parsed_args['timeout'] : 6.0;
+				$parsed_args['timeout'] = min( $current > 0 ? $current : 6.0, 6.0 );
+			}
+			return $parsed_args;
+		};
+		add_filter( 'http_request_args', $short_timeout, 999, 1 );
+		try {
+			$delivery = nexxi_kids_zalo_deliver_message( $text, array(), $cfg, false );
+		} finally {
+			remove_filter( 'http_request_args', $short_timeout, 999 );
+		}
+
+		return array(
+			'sent'    => (int) ( $delivery['sent'] ?? 0 ),
+			'skipped' => false,
+			'errors'  => isset( $delivery['errors'] ) && is_array( $delivery['errors'] ) ? $delivery['errors'] : array(),
+		);
+	} catch ( Throwable $e ) {
+		return array(
+			'sent'    => 0,
+			'skipped' => false,
+			'errors'  => array( 'Zalo DSAR exception.' ),
+		);
+	}
+}
+
+/**
  * Send order notification to all configured Zalo Bot Chat IDs and/or custom Webhook.
  *
  * @param int|WC_Order $order_or_id Order ID or WC_Order object.
