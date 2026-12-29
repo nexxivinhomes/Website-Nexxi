@@ -79,12 +79,14 @@ function nexxi_kids_apply_product_discount( $product_id, $mode, $amount = 0, $re
 	$save_price = $target_sale > 0 ? $target_sale : $target_max_sale;
 	$ref_reg    = $target_sale > 0 ? $min_reg : $max_reg;
 
+	$max_pct = function_exists( 'nexxi_kids_max_promo_discount_pct' ) ? nexxi_kids_max_promo_discount_pct() : 50;
+
 	// Save program-specific meta without overwriting the other program!
 	if ( $is_flash ) {
 		if ( $save_price > 0 && $ref_reg > 0 ) {
 			$applied_pct = ( 'percent' === $eff_mode && $amount >= 1 && $amount <= 95 )
-				? (int) round( (float) $amount )
-				: (int) round( ( 1 - $save_price / $ref_reg ) * 100 );
+				? min( $max_pct, (int) round( (float) $amount ) )
+				: min( $max_pct, (int) round( ( 1 - $save_price / $ref_reg ) * 100 ) );
 			update_post_meta( $pid, '_nexxi_is_flash_sale', '1' );
 			update_post_meta( $pid, '_nexxi_fs_sale_mode', $eff_mode );
 			update_post_meta( $pid, '_nexxi_fs_sale_price', (string) round( $save_price ) );
@@ -105,8 +107,8 @@ function nexxi_kids_apply_product_discount( $product_id, $mode, $amount = 0, $re
 		// Regular Product Discount program (🏷️ Giảm Giá SP)
 		if ( $save_price > 0 && $ref_reg > 0 ) {
 			$applied_pct = ( 'percent' === $eff_mode && $amount >= 1 && $amount <= 95 )
-				? (int) round( (float) $amount )
-				: (int) round( ( 1 - $save_price / $ref_reg ) * 100 );
+				? min( $max_pct, (int) round( (float) $amount ) )
+				: min( $max_pct, (int) round( ( 1 - $save_price / $ref_reg ) * 100 ) );
 			update_post_meta( $pid, '_nexxi_has_prod_sale', '1' );
 			update_post_meta( $pid, '_nexxi_prod_sale_mode', $eff_mode );
 			update_post_meta( $pid, '_nexxi_prod_sale_price', (string) round( $save_price ) );
@@ -932,20 +934,21 @@ function nexxi_kids_flash_sale_admin_page() {
 				<input type="hidden" name="nexxi_fs_action" value="bulk_discount">
 				<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;background:#fff8f6;border:1px solid #ffdad2;border-radius:12px;margin-bottom:14px;">
 					<strong style="color:#ae3115;font-size:13px;">⚡ Giảm giá hàng loạt (cho các mẫu đã tích chọn):</strong>
-					<select name="bulk_mode" id="nexxi-bulk-mode" style="min-height:34px;border-radius:8px;border:1px solid #d5d3ce;">
-						<option value="percent">Giảm theo % (so với giá gốc)</option>
+					<select name="bulk_mode" id="nexxi-bulk-mode" onchange="var v=document.getElementById('nexxi-bulk-val');if(this.value==='percent'){v.max='50';}else{v.removeAttribute('max');}" style="min-height:34px;border-radius:8px;border:1px solid #d5d3ce;">
+						<option value="percent">Giảm theo % (tối đa 50% so với giá gốc)</option>
 						<option value="fixed">Đặt đồng giá khuyến mãi (₫)</option>
 						<option value="clear">Tắt giảm giá (Đưa về giá gốc)</option>
 					</select>
-					<input type="number" name="bulk_value" id="nexxi-bulk-val" value="25" min="0" step="1" placeholder="Nhập % hoặc số tiền" style="width:120px;min-height:34px;border-radius:8px;border:1px solid #d5d3ce;padding:0 10px;font-weight:700;">
+					<input type="number" name="bulk_value" id="nexxi-bulk-val" value="25" min="0" max="50" step="1" placeholder="Nhập % (≤50) hoặc số tiền" style="width:120px;min-height:34px;border-radius:8px;border:1px solid #d5d3ce;padding:0 10px;font-weight:700;">
 					<div style="display:flex;gap:4px;">
-						<button type="button" class="button" onclick="document.getElementById('nexxi-bulk-mode').value='percent';document.getElementById('nexxi-bulk-val').value='25';">-25%</button>
-						<button type="button" class="button" onclick="document.getElementById('nexxi-bulk-mode').value='percent';document.getElementById('nexxi-bulk-val').value='40';">-40%</button>
-						<button type="button" class="button" onclick="document.getElementById('nexxi-bulk-mode').value='percent';document.getElementById('nexxi-bulk-val').value='50';">-50%</button>
+						<button type="button" class="button" onclick="document.getElementById('nexxi-bulk-mode').value='percent';var v=document.getElementById('nexxi-bulk-val');v.max='50';v.value='20';">-20%</button>
+						<button type="button" class="button" onclick="document.getElementById('nexxi-bulk-mode').value='percent';var v=document.getElementById('nexxi-bulk-val');v.max='50';v.value='35';">-35%</button>
+						<button type="button" class="button" onclick="document.getElementById('nexxi-bulk-mode').value='percent';var v=document.getElementById('nexxi-bulk-val');v.max='50';v.value='40';">-40%</button>
 					</div>
 					<button type="submit" class="button button-primary" style="min-height:34px;background:#fd6a49;border-color:#fd6a49;font-weight:700;">
 						Áp dụng cho các sản phẩm đã chọn
 					</button>
+					<span style="flex-basis:100%;font-size:11.5px;color:#7c2d12;">⚖️ Quy định NĐ 81/2018 &amp; 128/2024: Hệ thống tự động khóa trần tổng giảm giá ≤ 50% giá gốc (kể cả khi cộng dồn Giảm SP + Flash Sale + Combo 5%/7%/10%). Khuyến nghị đặt ≤ 40%–44% để giữ trọn ưu đãi Combo.</span>
 				</div>
 
 				<table class="wp-list-table widefat fixed striped" style="border-radius:10px;overflow:hidden;border:1px solid #e4e2de;">
@@ -1039,9 +1042,9 @@ function nexxi_kids_flash_sale_admin_page() {
 								</td>
 								<td>
 									<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-										<button type="button" class="button button-small" onclick="nexxiQuickRowSale(<?php echo (int) $pid; ?>,'percent',25)">-25%</button>
+										<button type="button" class="button button-small" onclick="nexxiQuickRowSale(<?php echo (int) $pid; ?>,'percent',20)">-20%</button>
+										<button type="button" class="button button-small" onclick="nexxiQuickRowSale(<?php echo (int) $pid; ?>,'percent',35)">-35%</button>
 										<button type="button" class="button button-small" onclick="nexxiQuickRowSale(<?php echo (int) $pid; ?>,'percent',40)">-40%</button>
-										<button type="button" class="button button-small" onclick="nexxiQuickRowSale(<?php echo (int) $pid; ?>,'percent',50)">-50%</button>
 										<input type="text" inputmode="numeric" id="nx-val-<?php echo (int) $pid; ?>" name="row_discount_val[<?php echo (int) $pid; ?>]" placeholder="% hoặc Giá ₫" value="<?php echo ( $on_sale && $discount_pct > 0 ) ? (int) $discount_pct : ''; ?>" onkeydown="if(event.key==='Enter'){event.preventDefault();nexxiSubmitRowInput(<?php echo (int) $pid; ?>);}" style="width:94px;min-height:28px;font-size:12px;font-weight:700;color:#031444;padding:0 6px;border-radius:6px;border:1px solid #c6c6d0;">
 										<button type="submit" name="single_save_pid" value="<?php echo (int) $pid; ?>" class="button button-small button-primary" style="background:#031444;border-color:#031444;" onclick="nexxiSubmitRowInput(<?php echo (int) $pid; ?>);return false;">Lưu</button>
 										<?php if ( $on_sale ) : ?>

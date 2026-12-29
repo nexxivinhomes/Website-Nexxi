@@ -45,7 +45,8 @@ function nexxi_kids_get_combo_promo_settings( $force_refresh = false ) {
 			$val  = isset( $t['value'] ) ? (float) $t['value'] : 0.0;
 			if ( $qty >= 2 && $val > 0 ) {
 				if ( 'percent' === $type ) {
-					$val = min( 95.0, $val );
+					$max_pct = function_exists( 'nexxi_kids_max_promo_discount_pct' ) ? (float) nexxi_kids_max_promo_discount_pct() : 50.0;
+					$val     = min( $max_pct, $val );
 				}
 				$tiers[ $qty ] = array(
 					'qty'   => $qty,
@@ -285,26 +286,40 @@ function nexxi_kids_calculate_cart_combos( $cart = null ) {
 			$grouped_lines[ $ck ]['line_reg_total'] += $u['reg_price'];
 		}
 
-		// Combo discount is ALWAYS calculated strictly on $combo_subtotal (giá sau giảm của SP + Flash Sale)
+		// Combo discount is calculated on $combo_subtotal (after Giảm SP + Flash Sale),
+		// then strictly capped so cumulative discount (Giảm SP + Flash Sale + Combo) NEVER exceeds 50% of _regular_price
+		// (Article 7 Decree 81/2018/ND-CP & Decree 128/2024/ND-CP).
+		$max_pct                = function_exists( 'nexxi_kids_max_promo_discount_pct' ) ? nexxi_kids_max_promo_discount_pct() : 50;
 		if ( 'fixed' === $matched_tier['type'] ) {
-			$combo_discount = min( $combo_subtotal, round( (float) $matched_tier['value'] ) );
+			$raw_combo_discount = min( $combo_subtotal, round( (float) $matched_tier['value'] ) );
 		} else {
-			$combo_discount = round( $combo_subtotal * ( (float) $matched_tier['value'] / 100.0 ) );
+			$raw_combo_discount = round( $combo_subtotal * ( (float) $matched_tier['value'] / 100.0 ) );
 		}
-		$combo_discount = max( 0.0, $combo_discount );
-		$total_discount += $combo_discount;
+		$raw_combo_discount     = max( 0.0, $raw_combo_discount );
+		$existing_item_discount = max( 0.0, $combo_reg_subtotal - $combo_subtotal );
+		$max_total_discount     = floor( $combo_reg_subtotal * ( (float) $max_pct / 100.0 ) );
+		$remaining_cap          = max( 0.0, $max_total_discount - $existing_item_discount );
+		$combo_cap_discount     = min( $raw_combo_discount, $remaining_cap );
 
-		$badge_text = nexxi_kids_combo_tier_badge_text( $matched_tier );
+		$badge_text    = nexxi_kids_combo_tier_badge_text( $matched_tier );
+		$sum_line_disc = 0.0;
+		$last_ck       = null;
 
 		foreach ( $grouped_lines as $ck => &$gline ) {
 			if ( 'fixed' === $matched_tier['type'] ) {
-				$line_disc = $combo_subtotal > 0 ? round( $combo_discount * ( $gline['line_subtotal'] / $combo_subtotal ) ) : 0.0;
+				$raw_line_disc = $combo_subtotal > 0 ? round( $raw_combo_discount * ( $gline['line_subtotal'] / $combo_subtotal ) ) : 0.0;
 			} else {
-				$line_disc = round( $gline['line_subtotal'] * ( (float) $matched_tier['value'] / 100.0 ) );
+				$raw_line_disc = round( $gline['line_subtotal'] * ( (float) $matched_tier['value'] / 100.0 ) );
 			}
+			$line_existing_disc        = max( 0.0, $gline['line_reg_total'] - $gline['line_subtotal'] );
+			$line_max_total_disc       = floor( $gline['line_reg_total'] * ( (float) $max_pct / 100.0 ) );
+			$line_remaining_cap        = max( 0.0, $line_max_total_disc - $line_existing_disc );
+			$line_disc                 = max( 0.0, min( $raw_line_disc, $line_remaining_cap ) );
 			$gline['line_discount']    = $line_disc;
 			$gline['line_after_combo'] = max( 0.0, $gline['line_subtotal'] - $line_disc );
 			$gline['badge_text']       = $badge_text;
+			$sum_line_disc            += $line_disc;
+			$last_ck                   = $ck;
 
 			if ( ! isset( $item_combo_badges[ $ck ] ) ) {
 				$item_combo_badges[ $ck ] = array();
@@ -316,17 +331,26 @@ function nexxi_kids_calculate_cart_combos( $cart = null ) {
 		}
 		unset( $gline );
 
+		$combo_discount = max( 0.0, min( $combo_cap_discount, $sum_line_disc ) );
+		if ( null !== $last_ck && $sum_line_disc > $combo_discount && isset( $grouped_lines[ $last_ck ] ) ) {
+			$delta                                  = $sum_line_disc - $combo_discount;
+			$grouped_lines[ $last_ck ]['line_discount']    = max( 0.0, $grouped_lines[ $last_ck ]['line_discount'] - $delta );
+			$grouped_lines[ $last_ck ]['line_after_combo'] = max( 0.0, $grouped_lines[ $last_ck ]['line_subtotal'] - $grouped_lines[ $last_ck ]['line_discount'] );
+		}
+		$total_discount += $combo_discount;
+
 		$combos[] = array(
-			'index'          => $combo_index++,
-			'tier'           => $matched_tier,
-			'qty'            => $take_qty,
-			'badge_text'     => $badge_text,
-			'title'          => sprintf( 'Combo %d sản phẩm (%s)', $take_qty, $badge_text ),
-			'reg_subtotal'   => $combo_reg_subtotal,
-			'subtotal'       => $combo_subtotal,
-			'discount'       => $combo_discount,
-			'total_after'    => max( 0.0, $combo_subtotal - $combo_discount ),
-			'lines'          => array_values( $grouped_lines ),
+			'index'                 => $combo_index++,
+			'tier'                  => $matched_tier,
+			'qty'                   => $take_qty,
+			'badge_text'            => $badge_text,
+			'title'                 => sprintf( 'Combo %d sản phẩm (%s)', $take_qty, $badge_text ),
+			'reg_subtotal'          => $combo_reg_subtotal,
+			'subtotal'              => $combo_subtotal,
+			'discount'              => $combo_discount,
+			'capped_by_legal_limit' => ( $combo_discount < $raw_combo_discount ),
+			'total_after'           => max( 0.0, $combo_subtotal - $combo_discount ),
+			'lines'                 => array_values( $grouped_lines ),
 		);
 	}
 

@@ -1294,7 +1294,7 @@ return array (
   array (
     'r' => 'flash-vouchers',
     't' => 'text',
-    'd' => 'COMBO 2',
+    'd' => 'Mua 2 SP',
     'l' => 'Nhãn',
     'g' => 'Voucher 1',
   ),
@@ -1342,7 +1342,7 @@ return array (
   array (
     'r' => 'flash-vouchers',
     't' => 'text',
-    'd' => 'COMBO 3',
+    'd' => 'Mua 3 SP',
     'l' => 'Nhãn',
     'g' => 'Voucher 2',
   ),
@@ -1382,7 +1382,7 @@ return array (
   array (
     'r' => 'flash-vouchers',
     't' => 'text',
-    'd' => 'COMBO 4',
+    'd' => 'Mua 4 SP',
     'l' => 'Nhãn',
     'g' => 'Voucher 3',
   ),

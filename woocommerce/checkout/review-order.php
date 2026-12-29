@@ -212,6 +212,12 @@ if ( $nexxi_is_combo_only ) {
 			<td><?php wc_cart_totals_order_total_html(); ?></td>
 		</tr>
 
+		<tr class="nexxi-hkd-tax-note">
+			<td colspan="2" style="padding:6px 0 2px;border:0;font-size:12px;line-height:1.45;color:#64748b;font-weight:400;text-align:left;">
+				Giá đã bao gồm thuế theo quy định áp dụng cho Hộ kinh doanh (không phát sinh thuế phụ thu).
+			</td>
+		</tr>
+
 		<?php do_action( 'woocommerce_review_order_after_order_total' ); ?>
 
 	</tfoot>

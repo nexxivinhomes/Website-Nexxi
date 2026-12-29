@@ -1101,23 +1101,24 @@ function nexxi_kids_bulk_discount_admin_page() {
 								<option value="<?php echo esc_attr( $c_term->slug ); ?>"><?php echo esc_html( $c_term->name ); ?> (<?php echo (int) $c_term->count; ?>)</option>
 							<?php endforeach; endif; ?>
 						</select>
-						<select name="bulk_mode" id="nexxi-bd-bulk-mode" style="min-height:34px;border-radius:8px;border:1px solid #b5c7eb;">
-							<option value="percent">Giảm theo % (so với giá gốc)</option>
+						<select name="bulk_mode" id="nexxi-bd-bulk-mode" onchange="var v=document.getElementById('nexxi-bd-bulk-val');if(this.value==='percent'){v.max='50';}else{v.removeAttribute('max');}" style="min-height:34px;border-radius:8px;border:1px solid #b5c7eb;">
+							<option value="percent">Giảm theo % (tối đa 50% so với giá gốc)</option>
 							<option value="amount_off">Giảm trừ số tiền (₫) so với giá gốc</option>
 							<option value="fixed">Đặt đồng giá bán sau giảm (₫)</option>
 							<option value="clear">Tắt giảm giá (Khôi phục giá gốc)</option>
 						</select>
-						<input type="number" name="bulk_value" id="nexxi-bd-bulk-val" value="20" min="0" step="1" placeholder="Nhập % hoặc số tiền ₫" style="width:115px;min-height:34px;border-radius:8px;border:1px solid #b5c7eb;padding:0 10px;font-weight:700;">
+						<input type="number" name="bulk_value" id="nexxi-bd-bulk-val" value="20" min="0" max="50" step="1" placeholder="Nhập % (≤50) hoặc ₫" style="width:115px;min-height:34px;border-radius:8px;border:1px solid #b5c7eb;padding:0 10px;font-weight:700;">
 						<div style="display:flex;gap:4px;">
 							<button type="button" class="button button-small" onclick="nexxiSetBulkPreset('percent',10)">-10%</button>
 							<button type="button" class="button button-small" onclick="nexxiSetBulkPreset('percent',15)">-15%</button>
 							<button type="button" class="button button-small" onclick="nexxiSetBulkPreset('percent',20)">-20%</button>
 							<button type="button" class="button button-small" onclick="nexxiSetBulkPreset('percent',30)">-30%</button>
-							<button type="button" class="button button-small" onclick="nexxiSetBulkPreset('percent',50)">-50%</button>
+							<button type="button" class="button button-small" onclick="nexxiSetBulkPreset('percent',40)">-40%</button>
 						</div>
 						<button type="button" class="button button-primary" style="min-height:34px;background:#031444;border-color:#031444;font-weight:700;" onclick="nexxiSubmitBulkBar()">
 							Áp Dụng Hàng Loạt
 						</button>
+						<span style="flex-basis:100%;font-size:11.5px;color:#1e3a8a;">⚖️ Trần khuyến mại hợp pháp ≤ 50% giá gốc (Điều 7 NĐ 81/2018 &amp; 128/2024) — hệ thống tự động khóa trần kể cả khi cộng dồn Flash Sale &amp; Combo (5%/7%/10%). Khuyến nghị đặt ≤ 40%–44%.</span>
 					</div>
 
 					<button type="button" class="button button-primary" style="min-height:36px;padding:0 18px;background:#0b6b2f;border-color:#0b6b2f;font-weight:700;" onclick="nexxiSaveAllRows(0)">
@@ -1203,7 +1204,7 @@ function nexxi_kids_bulk_discount_admin_page() {
 								</td>
 								<td>
 									<div style="position:relative;display:flex;align-items:center;">
-										<input type="number" id="nx-bd-pct-<?php echo (int) $pid; ?>" name="row_pct[<?php echo (int) $pid; ?>]" value="<?php echo esc_attr( (string) $init_pct_v ); ?>" min="0" max="95" step="any" placeholder="%" oninput="nexxiRecalcRowFromPct(<?php echo (int) $pid; ?>)" onkeydown="if(event.key==='Enter'){event.preventDefault();nexxiSaveAllRows(<?php echo (int) $pid; ?>);}" style="width:100%;min-height:30px;font-weight:700;color:#ae3115;border-radius:6px;border:1px solid #d5d3ce;padding:0 20px 0 6px;">
+										<input type="number" id="nx-bd-pct-<?php echo (int) $pid; ?>" name="row_pct[<?php echo (int) $pid; ?>]" value="<?php echo esc_attr( (string) $init_pct_v ); ?>" min="0" max="50" step="any" placeholder="%" oninput="nexxiRecalcRowFromPct(<?php echo (int) $pid; ?>)" onkeydown="if(event.key==='Enter'){event.preventDefault();nexxiSaveAllRows(<?php echo (int) $pid; ?>);}" style="width:100%;min-height:30px;font-weight:700;color:#ae3115;border-radius:6px;border:1px solid #d5d3ce;padding:0 20px 0 6px;">
 										<span style="position:absolute;right:6px;font-size:11px;color:#888;pointer-events:none;">%</span>
 									</div>
 								</td>
@@ -1313,7 +1314,7 @@ function nexxi_kids_bulk_discount_admin_page() {
 		if (rHint) rHint.style.display = regEdited ? 'none' : '';
 		var pct  = parseFloat(pctEl ? pctEl.value : '') || 0;
 		var mode = modeEl ? modeEl.value : '';
-		if (!regEdited && maxReg > reg && mode === 'percent' && pct > 0 && pct <= 95) {
+		if (!regEdited && maxReg > reg && mode === 'percent' && pct > 0 && pct <= 50) {
 			var minS = nexxiCalcPctPrice(reg, pct);
 			var maxS = nexxiCalcPctPrice(maxReg, pct);
 			if (maxS > minS) {
@@ -1340,10 +1341,14 @@ function nexxi_kids_bulk_discount_admin_page() {
 		var modeEl = document.getElementById('nx-bd-mode-' + pid);
 		var reg = parseFloat(regEl.value) || 0;
 		var pct = parseFloat(pctEl.value) || 0;
+		if (pct > 50) {
+			pct = 50;
+			pctEl.value = 50;
+		}
 		if (!keepMode && modeEl) {
 			modeEl.value = pct > 0 ? 'percent' : '';
 		}
-		if (reg > 0 && pct > 0 && pct <= 95) {
+		if (reg > 0 && pct > 0 && pct <= 50) {
 			saleEl.value = nexxiCalcPctPrice(reg, pct);
 		} else if (pct <= 0) {
 			saleEl.value = '';

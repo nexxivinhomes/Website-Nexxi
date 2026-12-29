@@ -300,6 +300,7 @@ function nexxi_studio_changed( $key ) {
 	if ( 'footer-bottom__t3' === $key && '100% Vải an toàn cho bé' === $value ) { return null; }
 	if ( 'footer-bottom__t5' === $key && 'Đóng gói quà tặng xinh xắn' === $value ) { return null; }
 	if ( 'footer-col-1__t4' === $key && 'Đồ sơ sinh Organic' === $value ) { return null; }
+	if ( ( 'flash-vouchers__t4' === $key && 'COMBO 2' === $value ) || ( 'flash-vouchers__t10' === $key && 'COMBO 3' === $value ) || ( 'flash-vouchers__t15' === $key && 'COMBO 4' === $value ) ) { return null; }
 	$legacy_home_cats = array(
 		'home-categories__t2'  => 'Lối Nhỏ Vui Nhộn Cho Mẹ & Bé',
 		'home-categories__t3'  => 'Chọn Đồ Chuẩn Xinh Theo Độ Tuổi',
