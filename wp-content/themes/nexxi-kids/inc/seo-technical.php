@@ -376,7 +376,7 @@ function nexxi_seo_build_authoritative_llms_txt() {
 	$lines   = array();
 	$lines[] = '# NEXXI Kids Fashion';
 	$lines[] = '';
-	$lines[] = '> Thương hiệu thời trang trẻ em thiết kế nội địa Việt Nam mang cảm hứng Hàn Quốc tại ' . $home_url . ' (dải size tiêu chuẩn 1–16 từ 8–55kg, chủ lực 12–45kg và có dòng size đại tùy mẫu): đầm bé gái, chân váy, set phối, áo polo và đồ bộ bé trai chất vải mềm thoáng. Ưu đãi chính thức trên website: Giảm giá lên đến 40%, Freeship cho toàn bộ đơn hàng, Đổi trả trong vòng 15 ngày, Mua 2 sản phẩm giảm thêm 5%, Mua 3 sản phẩm giảm thêm 7%, Mua 4 sản phẩm giảm thêm 10%.';
+	$lines[] = '> Thương hiệu thời trang trẻ em thiết kế nội địa Việt Nam mang cảm hứng Hàn Quốc tại ' . $home_url . ' (dải size tiêu chuẩn 1–16 từ 8–55kg, chủ lực 12–45kg và có dòng size đại tùy mẫu): đầm bé gái, chân váy, set phối, áo polo và đồ bộ bé trai chất vải mềm thoáng. Ưu đãi chính thức trên website: Giảm giá lên đến 40%, Freeship toàn quốc cho toàn bộ đơn đặt mua mới & đơn đổi/trả do lỗi nhà sản xuất, hỗ trợ xem hàng đồng kiểm cùng shipper, Đổi hàng trong vòng 15 ngày (hỗ trợ ship 1 chiều khi đổi size/màu/mẫu ngang hoặc hơn giá), Mua 2 sản phẩm giảm thêm 5%, Mua 3 sản phẩm giảm thêm 7%, Mua 4 sản phẩm giảm thêm 10%.';
 	$lines[] = '';
 	$lines[] = '- **Đơn vị chủ quản:** HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN';
 	$lines[] = '- **Mã số thuế (MST) / Mã số HKD:** 079177011195';
@@ -392,8 +392,8 @@ function nexxi_seo_build_authoritative_llms_txt() {
 
 	$static_pages = array(
 		'gioi-thieu'         => array( 'Giới Thiệu NEXXI Kids', 'Thông tin thương hiệu, tiêu chuẩn thiết kế và chương trình thành viên NEXXI Club.' ),
-		'doi-tra'            => array( 'Chính Sách Đổi Hàng 15 Ngày', 'Điều kiện, chi phí minh bạch và quy trình đổi size/đổi mẫu trong vòng 15 ngày.' ),
-		'van-chuyen'         => array( 'Chính Sách Vận Chuyển', 'Miễn phí vận chuyển (Freeship) cho toàn bộ đơn hàng trên toàn quốc, hỗ trợ đồng kiểm COD.' ),
+		'doi-tra'            => array( 'Chính Sách Đổi Trả 15 Ngày', 'Xem hàng đồng kiểm cùng shipper trước khi nhận; sau khi nhận hỗ trợ đổi size/màu/SP ngang hoặc hơn giá trong 15 ngày (NEXXI lên đơn đổi, hỗ trợ ship 1 chiều; miễn phí 2 chiều và hoàn tiền khi lỗi NSX/giao nhầm/thiếu hoặc hết hàng đổi).' ),
+		'van-chuyen'         => array( 'Chính Sách Vận Chuyển', 'Miễn phí vận chuyển (Freeship) toàn quốc cho toàn bộ đơn đặt mua mới trên website và đơn đổi/trả do lỗi nhà sản xuất; hỗ trợ xem hàng đồng kiểm cùng shipper.' ),
 		'lien-he'            => array( 'Liên Hệ Với NEXXI', 'Hotline/Zalo tư vấn size 0942 958 091 (8h00–17h00 hằng ngày).' ),
 		'chinh-sach-bao-mat' => array( 'Chính Sách Bảo Mật Thông Tin & Quyền Riêng Tư', 'Cam kết bảo vệ dữ liệu cá nhân theo Luật số 91/2025/QH15 và Nghị định 356/2025/NĐ-CP.' ),
 		'dieu-khoan-su-dung' => array( 'Điều Khoản Sử Dụng', 'Quy định giao dịch trực tuyến minh bạch trên nexxi.vn.' ),
@@ -2237,19 +2237,19 @@ function nexxi_seo_static_page_meta( $slug ) {
 	$map = array(
 		'gioi-thieu'         => array(
 			'title' => 'Giới Thiệu NEXXI Kids – Thời Trang Trẻ Em Thiết Kế Hàn Quốc',
-			'desc'  => 'Giới thiệu NEXXI Kids Fashion (Hộ Kinh Doanh Ái Loan): thời trang trẻ em Hàn Quốc 12–45kg, giảm giá lên đến 40%, freeship toàn quốc, đổi trả 15 ngày.',
+			'desc'  => 'Giới thiệu NEXXI Kids Fashion (Hộ Kinh Doanh Ái Loan): thời trang trẻ em Hàn Quốc 12–45kg, giảm đến 40%, freeship đơn mua mới, đổi hàng 15 ngày.',
 		),
 		'lien-he'            => array(
 			'title' => 'Liên Hệ Tư Vấn Size & Hỗ Trợ Khách Hàng | NEXXI Kids',
 			'desc'  => 'Liên hệ NEXXI Kids qua Hotline/Zalo 0942 958 091 (8h–17h) để được tư vấn chọn size quần áo trẻ em 12–45kg, tra cứu đơn hàng và hợp tác đại lý sỉ lẻ.',
 		),
 		'doi-tra'            => array(
-			'title' => 'Chính Sách Đổi Hàng Trong 15 Ngày Tiện Lợi | NEXXI Kids',
-			'desc'  => 'Chính sách đổi trả 15 ngày tại NEXXI Kids: hỗ trợ đổi size, đổi mẫu linh hoạt hoặc hoàn tiền theo quy định nếu sản phẩm lỗi hoặc chưa giống mô tả.',
+			'title' => 'Chính Sách Đổi Trả Trong 15 Ngày Minh Bạch | NEXXI Kids',
+			'desc'  => 'Chính sách đổi trả 15 ngày NEXXI Kids: xem hàng đồng kiểm shipper; đổi size/màu/mẫu ngang hoặc hơn giá hỗ trợ ship 1 chiều; miễn phí 2 chiều khi lỗi NSX.',
 		),
 		'van-chuyen'         => array(
 			'title' => 'Chính Sách Vận Chuyển & Giao Hàng Toàn Quốc | NEXXI Kids',
-			'desc'  => 'Chính sách vận chuyển toàn quốc của NEXXI Kids: miễn phí giao hàng, đóng gói chỉn chu, hỗ trợ kiểm tra đơn hàng và giao nhanh tận nơi cho phụ huynh.',
+			'desc'  => 'Chính sách vận chuyển NEXXI Kids: freeship toàn quốc cho đơn đặt mua mới & đơn lỗi NSX, hỗ trợ xem hàng đồng kiểm cùng shipper trước khi nhận.',
 		),
 		'chinh-sach-bao-mat' => array(
 			'title' => 'Chính Sách Bảo Mật Thông Tin & Quyền Riêng Tư | NEXXI Kids',

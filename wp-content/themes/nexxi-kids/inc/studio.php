@@ -90,7 +90,7 @@ function nexxi_studio_page_url( $page ) {
 /** Hand-written fields (header + PHP-rendered home sections). */
 function nexxi_studio_manual_fields() {
 	$f = array(
-		'header-ticker__lines' => array( 'r' => 'header-ticker', 't' => 'lines', 'd' => "🔥 Ưu đãi giảm giá 40% toàn bộ sản phẩm\n🚚 Miễn phí ship toàn quốc cho mọi đơn hàng\n🛍️ Mua 2 sản phẩm giảm thêm 5%\n🎁 Mua 3 sản phẩm giảm thêm 7%\n💎 Mua 4 sản phẩm giảm thêm 10%\n🔄 Hỗ trợ đổi trả linh hoạt trong vòng 15 ngày\n✨ Thiết kế cảm hứng Hàn Quốc cho bé 12–45kg", 'l' => 'Các thông báo (mỗi dòng một thông báo)', 'g' => '' ),
+		'header-ticker__lines' => array( 'r' => 'header-ticker', 't' => 'lines', 'd' => "🔥 Ưu đãi giảm giá lên đến 40%\n🚚 Freeship đơn đặt mua mới & đơn lỗi NSX\n🛍️ Mua 2 sản phẩm giảm thêm 5%\n🎁 Mua 3 sản phẩm giảm thêm 7%\n💎 Mua 4 sản phẩm giảm thêm 10%\n🔄 Đổi hàng 15 ngày · Hỗ trợ ship 1 chiều khi đổi size/màu/mẫu\n✨ Thiết kế cảm hứng Hàn Quốc cho bé 12–45kg", 'l' => 'Các thông báo (mỗi dòng một thông báo)', 'g' => '' ),
 		'header-brand__logo'   => array( 'r' => 'header-brand', 't' => 'image', 'd' => '{{STITCH_ASSET}}/images/logo-transparent.png', 'l' => 'Logo (dùng cho header và footer)', 'g' => '' ),
 		'header-brand__label'  => array( 'r' => 'header-brand', 't' => 'text', 'd' => 'Kids FASHION', 'l' => 'Nhãn nhỏ cạnh logo', 'g' => '' ),
 		'header-search__p'     => array( 'r' => 'header-search', 't' => 'placeholder', 'd' => 'Mẹ muốn tìm đồ xinh cho bé...', 'l' => 'Chữ gợi ý trong ô tìm kiếm', 'g' => '' ),
@@ -118,9 +118,9 @@ function nexxi_studio_manual_fields() {
 	);
 	$items = array(
 		array( 'directions_run', 'Chất Liệu Mềm Mại', 'Thoải mái vận động và vui chơi mỗi ngày.' ),
-		array( 'autorenew', 'Hỗ Trợ 15 Ngày Đổi Hàng', 'Đổi size và mẫu thuận tiện trong 15 ngày.' ),
-		array( 'local_shipping', 'Miễn Phí Ship Toàn Quốc', 'Giao hàng bán lẻ và bán sỉ toàn quốc.' ),
-		array( 'verified', 'Đổi Trả 15 Ngày', 'Hỗ trợ đổi trả linh hoạt trong vòng 15 ngày hoặc hoàn tiền theo quy định nếu sản phẩm có lỗi sản xuất hay chưa giống mô tả.' ),
+		array( 'autorenew', 'Hỗ Trợ 15 Ngày Đổi Hàng', 'Đổi size, đổi màu hoặc đổi mẫu ngang/hơn giá trong 15 ngày; NEXXI lên đơn đổi & hỗ trợ ship 1 chiều.' ),
+		array( 'local_shipping', 'Freeship Đơn Mua Mới', 'Miễn phí vận chuyển toàn quốc cho đơn đặt mua mới & đơn lỗi NSX; hỗ trợ xem hàng đồng kiểm cùng shipper.' ),
+		array( 'verified', 'Đổi Trả Minh Bạch', 'Miễn phí ship 2 chiều khi đổi/trả do lỗi sản xuất, giao nhầm/thiếu hoặc hoàn tiền khi kho hết hàng đổi.' ),
 	);
 	foreach ( $items as $n => $item ) {
 		$g = 'Cam kết ' . ( $n + 1 );
@@ -196,16 +196,16 @@ function nexxi_studio_sanitize_legal_text( $value ) {
 		return $text;
 	}
 	if ( 'Nếu sản phẩm không giống với mô tả.' === $text ) {
-		return 'Hỗ trợ đổi trả linh hoạt trong vòng 15 ngày hoặc hoàn tiền theo quy định nếu sản phẩm có lỗi sản xuất hay chưa giống mô tả.';
+		return 'Miễn phí vận chuyển hai chiều nếu sản phẩm có lỗi sản xuất, giao nhầm/thiếu hoặc hoàn tiền đầy đủ theo quy định khi lỗi NSX hay kho hết hàng đổi.';
 	}
 	$rules = array(
-		'/^Hoàn\s+tiền\s+100%$/iu' => 'Đổi Trả 15 Ngày',
-		'/🛡️\s*Hoàn\s+tiền\s+100%\s+nếu\s+sản\s+phẩm\s+không\s+giống\s+với\s+mô\s+tả\.?/iu' => '🔄 Hỗ trợ đổi trả linh hoạt trong vòng 15 ngày',
-		'/Cam\s+kết\s+hoàn\s+tiền\s+100%\s+nếu\s+sản\s+phẩm\s+không\s+giống\s+với\s+mô\s+tả(?:\s+và\s+hỗ\s+trợ\s+đổi\s+hàng\s+thuận\s+tiện\s+trong\s+vòng\s+15\s+ngày)?\.?/iu' => 'Hỗ trợ đổi trả linh hoạt trong vòng 15 ngày hoặc hoàn tiền theo quy định nếu sản phẩm có lỗi sản xuất hay chưa giống mô tả.',
-		'/Hoàn\s+tiền\s+100%/iu' => 'Đổi Trả 15 Ngày',
+		'/^Hoàn\s+tiền\s+100%$/iu' => 'Đổi Trả Minh Bạch',
+		'/🛡️\s*Hoàn\s+tiền\s+100%\s+nếu\s+sản\s+phẩm\s+không\s+giống\s+với\s+mô\s+tả\.?/iu' => '🔄 Đổi hàng 15 ngày · Hỗ trợ ship 1 chiều khi đổi size/màu/mẫu',
+		'/Cam\s+kết\s+hoàn\s+tiền\s+100%\s+nếu\s+sản\s+phẩm\s+không\s+giống\s+với\s+mô\s+tả(?:\s+và\s+hỗ\s+trợ\s+đổi\s+hàng\s+thuận\s+tiện\s+trong\s+vòng\s+15\s+ngày)?\.?/iu' => 'Miễn phí vận chuyển hai chiều khi đổi/trả do lỗi sản xuất, giao nhầm/thiếu hoặc hoàn tiền đầy đủ theo quy định khi lỗi NSX hay kho hết hàng đổi.',
+		'/Hoàn\s+tiền\s+100%/iu' => 'Đổi Trả Minh Bạch',
 		'/Bán\s+chạy\s+nhất\s+tuần\s+này/iu' => 'Mẫu Được Nhiều Mẹ Chọn Tuần Này',
 		'/Bán\s+chạy\s+nhất/iu' => 'Được nhiều mẹ chọn',
-		'/Ưu\s+đãi\s+tốt\s+nhất/iu' => 'Ưu đãi giảm 40%',
+		'/Ưu\s+đãi\s+tốt\s+nhất/iu' => 'Ưu đãi giảm lên đến 40%',
 		'/các\s+mẫu\s+thiết\s+kế\s+mới\s+nhất/iu' => 'các mẫu thiết kế mới',
 		'/mẫu\s+thiết\s+kế\s+mới\s+nhất/iu' => 'mẫu thiết kế mới',
 	);
@@ -240,6 +240,49 @@ add_action(
 		update_option( 'nexxi_studio_legal_sanitized_v1', '1', false );
 	},
 	4
+);
+
+/** One-time sync: reset stale policy/shipping/return keys in theme_mod `nexxi_studio` so v2.4 defaults take effect cleanly. */
+add_action(
+	'init',
+	static function () {
+		if ( '1' === (string) get_option( 'nexxi_studio_return_policy_v24_synced', '0' ) ) {
+			return;
+		}
+		$saved = get_theme_mod( 'nexxi_studio', array() );
+		if ( is_array( $saved ) && ! empty( $saved ) ) {
+			$policy_keys = array(
+				'header-ticker__lines',
+				'home-commit__c2t', 'home-commit__c2d',
+				'home-commit__c3t', 'home-commit__c3d',
+				'home-commit__c4t', 'home-commit__c4d',
+				'shop-trust__t12', 'shop-trust__t13',
+				'flash-hero__t2', 'flash-hero__t15', 'flash-hero__t16',
+				'flash-vouchers__t12', 'flash-vouchers__t14', 'flash-vouchers__t19',
+				'flash-terms__t4', 'flash-terms__t5',
+				'flash-terms__t7', 'flash-terms__t8',
+				'flash-terms__t10', 'flash-terms__t11',
+				'pdp-services__t2', 'pdp-services__t3',
+				'pdp-services__t5', 'pdp-services__t6',
+				'pdp-services__t11', 'pdp-services__t12',
+				'login-story__t13', 'login-story__t14',
+				'login-story__t16', 'login-story__t17',
+				'login-story__t19', 'login-story__t20',
+			);
+			$dirty = false;
+			foreach ( $policy_keys as $pk ) {
+				if ( array_key_exists( $pk, $saved ) ) {
+					unset( $saved[ $pk ] );
+					$dirty = true;
+				}
+			}
+			if ( $dirty ) {
+				set_theme_mod( 'nexxi_studio', $saved );
+			}
+		}
+		update_option( 'nexxi_studio_return_policy_v24_synced', '1', false );
+	},
+	5
 );
 
 /** Saved value if it differs from the default, otherwise null. */

@@ -407,7 +407,7 @@ function nexxi_meta_catalog_build_description( WC_Product $product, $clean_title
 	}
 
 	$combined = nexxi_meta_catalog_sanitize_legal_text( $combined, false );
-	$policy   = 'Miễn phí vận chuyển toàn quốc, hỗ trợ đổi hàng trong vòng 15 ngày.';
+	$policy   = 'Freeship toàn quốc cho đơn đặt mua mới và đơn lỗi nhà sản xuất, hỗ trợ xem hàng đồng kiểm và đổi hàng trong vòng 15 ngày.';
 
 	if ( '' === $combined ) {
 		$label    = '' !== $clean_title ? $clean_title : 'Trang phục trẻ em thiết kế';

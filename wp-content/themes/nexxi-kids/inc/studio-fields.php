@@ -1062,7 +1062,7 @@ return array (
   array (
     'r' => 'shop-trust',
     't' => 'text',
-    'd' => 'Hỗ trợ đổi trả linh hoạt trong vòng 15 ngày hoặc hoàn tiền theo quy định nếu sản phẩm có lỗi sản xuất hay chưa giống mô tả.',
+    'd' => 'Đổi size, màu hoặc sản phẩm ngang/hơn giá trong 15 ngày (NEXXI lên đơn đổi & hỗ trợ ship 1 chiều). Miễn phí ship 2 chiều & hoàn tiền nếu lỗi sản xuất, giao nhầm/thiếu hoặc kho hết hàng đổi.',
     'l' => 'Đoạn mô tả',
     'g' => 'Feature 3',
   ),
@@ -1078,7 +1078,7 @@ return array (
   array (
     'r' => 'flash-hero',
     't' => 'text',
-    'd' => 'Cơn Lốc Ưu Đãi • Giảm Đến 50%',
+    'd' => 'Cơn Lốc Ưu Đãi • Giảm Đến 40%',
     'l' => 'Nhãn',
     'g' => 'Left Content',
   ),
@@ -1190,7 +1190,7 @@ return array (
   array (
     'r' => 'flash-hero',
     't' => 'text',
-    'd' => 'Miễn Phí Ship Toàn Quốc',
+    'd' => 'Freeship Đơn Mua Mới',
     'l' => 'Nhãn',
     'g' => 'Bottom Floating Pill',
   ),
@@ -1358,7 +1358,7 @@ return array (
   array (
     'r' => 'flash-vouchers',
     't' => 'text',
-    'd' => 'Kết hợp cùng miễn phí ship toàn quốc',
+    'd' => 'Kết hợp cùng Freeship cho đơn đặt mua mới',
     'l' => 'Dòng chữ',
     'g' => 'Voucher 2',
   ),
@@ -1374,7 +1374,7 @@ return array (
   array (
     'r' => 'flash-vouchers',
     't' => 'text',
-    'd' => 'Miễn phí ship toàn quốc',
+    'd' => 'Freeship đơn mua mới',
     'l' => 'Nhãn',
     'g' => 'Voucher 2',
   ),
@@ -1414,7 +1414,7 @@ return array (
   array (
     'r' => 'flash-vouchers',
     't' => 'text',
-    'd' => 'Ưu đãi giảm 40%',
+    'd' => 'Ưu đãi giảm lên đến 40%',
     'l' => 'Nhãn',
     'g' => 'Voucher 3',
   ),
@@ -1446,7 +1446,7 @@ return array (
   array (
     'r' => 'flash-terms',
     't' => 'text',
-    'd' => 'Đổi Trả 15 Ngày',
+    'd' => 'Đổi Trả Minh Bạch',
     'l' => 'Tiêu đề mục',
     'g' => 'Feature 1',
   ),
@@ -1454,7 +1454,7 @@ return array (
   array (
     'r' => 'flash-terms',
     't' => 'text',
-    'd' => 'Hỗ trợ đổi trả linh hoạt trong vòng 15 ngày hoặc hoàn tiền theo quy định nếu sản phẩm có lỗi sản xuất hay chưa giống mô tả. Từng trang phục đều được kiểm tra chỉn chu trước khi đóng gói.',
+    'd' => 'Miễn phí vận chuyển hai chiều nếu sản phẩm có lỗi sản xuất, giao nhầm hoặc giao thiếu; hoàn tiền đầy đủ khi lỗi NSX hoặc kho hết hàng đổi. Kiểm tra kỹ từng trang phục trước khi đóng gói.',
     'l' => 'Đoạn mô tả',
     'g' => 'Feature 1',
   ),
@@ -1478,7 +1478,7 @@ return array (
   array (
     'r' => 'flash-terms',
     't' => 'text',
-    'd' => 'Bé mặc chưa vừa hoặc ba mẹ muốn đổi sang mẫu khác? NEXXI hỗ trợ đổi hàng thuận tiện trong vòng 15 ngày.',
+    'd' => 'Bé mặc chưa vừa size hoặc ba mẹ muốn đổi màu, đổi sản phẩm ngang/hơn giá? Trong 15 ngày (nguyên tem mác, chưa giặt ủi), NEXXI trực tiếp lên đơn đổi & hỗ trợ ship 1 chiều.',
     'l' => 'Đoạn mô tả',
     'g' => 'Feature 2',
   ),
@@ -1494,7 +1494,7 @@ return array (
   array (
     'r' => 'flash-terms',
     't' => 'text',
-    'd' => 'Miễn Phí Ship Toàn Quốc',
+    'd' => 'Freeship Đơn Mua Mới',
     'l' => 'Tiêu đề mục',
     'g' => 'Feature 3',
   ),
@@ -1502,7 +1502,7 @@ return array (
   array (
     'r' => 'flash-terms',
     't' => 'text',
-    'd' => 'Giao hàng bán lẻ và bán sỉ trên toàn quốc nhanh chóng, đóng gói cẩn thận gửi đến tay ba mẹ và bé yêu.',
+    'd' => 'Miễn phí vận chuyển toàn quốc cho toàn bộ đơn hàng đặt mua mới trên nexxi.vn và đơn đổi/trả lỗi NSX. Hỗ trợ xem hàng và đồng kiểm cùng shipper trước khi nhận.',
     'l' => 'Đoạn mô tả',
     'g' => 'Feature 3',
   ),
@@ -1654,7 +1654,7 @@ return array (
   array (
     'r' => 'pdp-services',
     't' => 'text',
-    'd' => 'Miễn Phí Ship Toàn Quốc',
+    'd' => 'Freeship Đơn Mua Mới',
     'l' => 'Dòng chữ',
     'g' => '',
   ),
@@ -1662,7 +1662,7 @@ return array (
   array (
     'r' => 'pdp-services',
     't' => 'text',
-    'd' => 'Giao hàng bán lẻ & bán sỉ',
+    'd' => 'Miễn phí ship đơn mua mới & lỗi NSX',
     'l' => 'Dòng chữ',
     'g' => '',
   ),
@@ -1686,7 +1686,7 @@ return array (
   array (
     'r' => 'pdp-services',
     't' => 'text',
-    'd' => 'Đổi size & mẫu thuận tiện',
+    'd' => 'Đổi size/màu/SP ngang-hơn giá · Hỗ trợ ship 1 chiều',
     'l' => 'Dòng chữ',
     'g' => '',
   ),
@@ -1726,7 +1726,7 @@ return array (
   array (
     'r' => 'pdp-services',
     't' => 'text',
-    'd' => 'Đổi Trả 15 Ngày',
+    'd' => 'Xem Hàng Đồng Kiểm',
     'l' => 'Dòng chữ',
     'g' => '',
   ),
@@ -1734,7 +1734,7 @@ return array (
   array (
     'r' => 'pdp-services',
     't' => 'text',
-    'd' => 'Hỗ trợ linh hoạt nếu lỗi sản xuất',
+    'd' => 'Miễn phí 2 chiều nếu lỗi NSX, giao nhầm/thiếu',
     'l' => 'Dòng chữ',
     'g' => '',
   ),
@@ -1846,7 +1846,7 @@ return array (
   array (
     'r' => 'login-story',
     't' => 'text',
-    'd' => 'Miễn Phí Ship Toàn Quốc',
+    'd' => 'Freeship Đơn Mua Mới',
     'l' => 'Dòng chữ',
     'g' => 'Perk 2',
   ),
@@ -1854,7 +1854,7 @@ return array (
   array (
     'r' => 'login-story',
     't' => 'text',
-    'd' => 'Giao hàng bán lẻ và bán sỉ trên toàn quốc',
+    'd' => 'Miễn phí ship toàn quốc đơn đặt mua mới & đơn lỗi NSX; xem hàng đồng kiểm',
     'l' => 'Dòng chữ',
     'g' => 'Perk 2',
   ),
@@ -1870,7 +1870,7 @@ return array (
   array (
     'r' => 'login-story',
     't' => 'text',
-    'd' => 'Đổi Trả 15 Ngày',
+    'd' => 'Đổi Trả Lỗi NSX Miễn Phí 2 Chiều',
     'l' => 'Dòng chữ',
     'g' => 'Perk 3',
   ),
@@ -1878,7 +1878,7 @@ return array (
   array (
     'r' => 'login-story',
     't' => 'text',
-    'd' => 'Hỗ trợ đổi trả linh hoạt trong vòng 15 ngày hoặc hoàn tiền theo quy định nếu sản phẩm có lỗi sản xuất hay chưa giống mô tả',
+    'd' => 'Miễn phí vận chuyển 2 chiều hoặc hoàn tiền đầy đủ nếu sản phẩm lỗi sản xuất, giao nhầm/thiếu hay kho hết hàng đổi',
     'l' => 'Dòng chữ',
     'g' => 'Perk 3',
   ),
@@ -1902,7 +1902,7 @@ return array (
   array (
     'r' => 'login-story',
     't' => 'text',
-    'd' => 'Hỗ trợ đổi size và mẫu thuận tiện trong 15 ngày',
+    'd' => 'Đổi size, màu hoặc sản phẩm ngang/hơn giá trong 15 ngày; NEXXI lên đơn đổi & hỗ trợ ship 1 chiều',
     'l' => 'Dòng chữ',
     'g' => 'Perk 4',
   ),

@@ -10,7 +10,7 @@
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-const NEXXI_KIDS_PAGES_VERSION = '7';
+const NEXXI_KIDS_PAGES_VERSION = '8';
 
 function nexxi_kids_default_pages() {
 	$email = function_exists( 'nexxi_kids_setting' ) ? nexxi_kids_setting( 'nexxi_kids_email' ) : 'nexxivinhomes@gmail.com';
@@ -29,15 +29,15 @@ function nexxi_kids_default_pages() {
 <ul>
 <li><strong>An toàn và êm dịu:</strong> Bề mặt vải mềm mịn, thoáng khí, nhuộm màu bền đẹp và thân thiện khi bé mặc hằng ngày.</li>
 <li><strong>Vừa vặn từng giai đoạn:</strong> Dải mã size từ 1 đến 16 được xây dựng theo phom dáng thực tế của trẻ em Việt Nam để ba mẹ dễ dàng chọn đồ cho bé đi học, đi chơi hay dự tiệc.</li>
-<li><strong>Tận tâm sau bán hàng:</strong> Hỗ trợ <a href="/doi-tra/">đổi trả trong vòng 15 ngày</a> cùng chính sách <a href="/van-chuyen/">Freeship cho toàn bộ đơn hàng</a> trên phạm vi toàn quốc Việt Nam.</li>
+<li><strong>Tận tâm sau bán hàng:</strong> Hỗ trợ xem hàng đồng kiểm cùng shipper trước khi nhận, áp dụng <a href="/doi-tra/">chính sách đổi hàng trong vòng 15 ngày</a> (hỗ trợ phí ship một chiều khi đổi size/màu/mẫu theo nhu cầu; miễn phí hai chiều nếu lỗi nhà sản xuất) cùng chính sách <a href="/van-chuyen/">Freeship cho toàn bộ đơn đặt mua mới</a> trên phạm vi nội địa Việt Nam.</li>
 </ul>
 
 <h2>6 ưu đãi mua sắm chính thức tại website nexxi.vn</h2>
 <p>Khi đặt mua trực tiếp trên website <strong>https://nexxi.vn</strong>, Quý phụ huynh và Đối tác được áp dụng đồng bộ 6 ưu đãi chính thức:</p>
 <ul>
 <li><strong>Giảm giá lên đến 40%</strong> theo chương trình niêm yết trên từng sản phẩm.</li>
-<li><strong>Freeship cho toàn bộ đơn hàng</strong> giao nhận nội địa Việt Nam.</li>
-<li><strong>Đổi trả trong vòng 15 ngày</strong> kể từ ngày nhận hàng.</li>
+<li><strong>Freeship toàn quốc</strong> áp dụng cho toàn bộ đơn hàng đặt mua mới trên website và các đơn đổi/trả phát sinh do lỗi nhà sản xuất, giao nhầm hoặc giao thiếu hàng.</li>
+<li><strong>Đổi hàng trong vòng 15 ngày</strong> kể từ ngày nhận hàng (xem chi tiết điều kiện và quy định trả hàng/hoàn tiền tại <a href="/doi-tra/">Chính sách đổi trả 15 ngày</a>).</li>
 <li><strong>Mua 2 sản phẩm giảm thêm 5%.</strong></li>
 <li><strong>Mua 3 sản phẩm giảm thêm 7%.</strong></li>
 <li><strong>Mua 4 sản phẩm giảm thêm 10%.</strong></li>
@@ -61,7 +61,7 @@ function nexxi_kids_default_pages() {
 		),
 		'lien-he' => array(
 			'title'   => 'Liên Hệ Với NEXXI',
-			'content' => '<p>Quý phụ huynh và Đối tác cần <strong>liên hệ NEXXI Kids</strong> để tư vấn chọn mã size trang phục phù hợp, kiểm tra tình trạng đơn hàng, yêu cầu đổi trả trong vòng 15 ngày hoặc giải đáp quyền về dữ liệu cá nhân vui lòng liên hệ trực tiếp theo thông tin chính thức bên dưới.</p>
+			'content' => '<p>Quý phụ huynh và Đối tác cần <strong>liên hệ NEXXI Kids</strong> để tư vấn chọn mã size trang phục phù hợp, kiểm tra tình trạng đơn hàng, yêu cầu đổi hàng trong vòng 15 ngày hoặc giải đáp quyền về dữ liệu cá nhân vui lòng liên hệ trực tiếp theo thông tin chính thức bên dưới.</p>
 
 <h2>Thông tin đơn vị chủ quản &amp; kênh hỗ trợ chính thức</h2>
 <ul>
@@ -78,60 +78,84 @@ function nexxi_kids_default_pages() {
 <p><strong>Lưu ý về bảo vệ thông tin khi gửi liên hệ:</strong> Biểu mẫu liên hệ yêu cầu xác nhận chủ động từ đủ 18 tuổi trở lên và đồng ý với Chính sách bảo mật trước khi gửi. Thông tin Quý khách cung cấp qua biểu mẫu liên hệ, Hotline/Zalo hoặc Email chỉ được sử dụng để phản hồi yêu cầu tư vấn mã size trang phục và hỗ trợ đơn hàng; Quý khách vui lòng không nhập thông tin nhạy cảm hoặc họ tên, ngày sinh của trẻ em. Mọi dữ liệu cá nhân được bảo vệ theo <a href="/chinh-sach-bao-mat/">Chính sách bảo mật thông tin &amp; quyền riêng tư</a> tuân thủ Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15.</p>
 
 <h2>Câu hỏi thường gặp</h2>
-<h3>Bao lâu thì tôi nhận được hàng?</h3>
-<p>Đơn hàng nội địa giao dự kiến từ 1–2 ngày làm việc tại nội thành TP.HCM và 3–5 ngày làm việc tại các tỉnh thành khác trên toàn quốc. Website áp dụng <strong>Freeship cho toàn bộ đơn hàng</strong> (xem thêm <a href="/van-chuyen/">Chính sách vận chuyển</a>).</p>
-<h3>Trang phục mặc chưa vừa mã size thì làm sao?</h3>
-<p>Quý khách được hỗ trợ đổi mã size hoặc đổi mẫu trong vòng 15 ngày kể từ khi nhận hàng với sản phẩm còn nguyên tem mác, chưa qua giặt tẩy (xem chi tiết tại <a href="/doi-tra/">Chính sách đổi trả 15 ngày</a>).</p>
-<h3>NEXXI có hỗ trợ kiểm hàng trước khi thanh toán không?</h3>
-<p>Có, Quý khách được mở kiện hàng đồng kiểm đúng mẫu mã, đúng mã size và đủ số lượng trước khi thanh toán cho nhân viên giao hàng (COD).</p>
+<h3>Bao lâu thì tôi nhận được hàng và đơn nào được miễn phí vận chuyển?</h3>
+<p>Đơn hàng nội địa giao dự kiến từ 1–2 ngày làm việc tại nội thành TP.HCM và 3–5 ngày làm việc tại các tỉnh thành khác trên toàn quốc. <strong>Miễn phí vận chuyển toàn quốc (Freeship)</strong> chỉ áp dụng cho <strong>toàn bộ đơn hàng đặt mua mới</strong> trực tiếp trên website và <strong>đơn đổi/trả phát sinh do lỗi nhà sản xuất, giao nhầm hoặc giao thiếu hàng</strong> (xem thêm <a href="/van-chuyen/">Chính sách vận chuyển</a>).</p>
+<h3>NEXXI có hỗ trợ xem hàng và đồng kiểm cùng shipper không?</h3>
+<p>Có. Quý khách được mở kiện <strong>xem hàng và đồng kiểm cùng shipper</strong> trước khi nhận. Nếu đổi ý hoặc cảm thấy sản phẩm chưa phù hợp ngay lúc giao nhận, Quý khách vui lòng báo trực tiếp với shipper để hoàn trả lại hàng ngay lập tức.</p>
+<h3>Sau khi đã nhận hàng, bé mặc chưa vừa size hoặc muốn đổi mẫu thì sao?</h3>
+<p>Trong vòng <strong>15 ngày</strong> kể từ ngày nhận hàng (sản phẩm còn nguyên tem mác, chưa qua giặt ủi, chưa sử dụng), <strong>NEXXI sẽ trực tiếp lên đơn đổi hàng</strong> gửi sản phẩm mới và thu hồi hàng đổi về kho. Khi đổi size, đổi màu hoặc đổi sang sản phẩm khác có giá trị <strong>ngang giá hoặc cao hơn</strong> theo nhu cầu cá nhân, <strong>NEXXI hỗ trợ phí ship một chiều</strong> và Quý khách thanh toán phí ship một chiều còn lại (tư vấn viên sẽ trao đổi rõ mức phí cụ thể trước khi lên đơn đổi). Nếu sản phẩm bị lỗi nhà sản xuất, giao nhầm hoặc giao thiếu hàng, NEXXI miễn phí vận chuyển hai chiều.</p>
+<h3>Sau khi đã đồng ý nhận hàng, tôi có được trả hàng hoàn tiền không?</h3>
+<p>Vì NEXXI đã hỗ trợ xem hàng và đồng kiểm cùng shipper trước khi nhận, nên sau khi Quý khách đã đồng ý nhận hàng, NEXXI chỉ hỗ trợ đổi hàng và <strong>không hỗ trợ trả hàng hoàn tiền vì lý do đổi ý</strong>. Chính sách trả hàng hoàn tiền đầy đủ chỉ áp dụng khi sản phẩm phát sinh <strong>lỗi nhà sản xuất / giao nhầm / giao thiếu hàng</strong> hoặc khi <strong>kho NEXXI hết hàng để đổi</strong> (xem chi tiết tại <a href="/doi-tra/">Chính sách đổi trả 15 ngày</a>).</p>
 <h3>Website nexxi.vn hiện áp dụng những ưu đãi chính thức nào?</h3>
-<p>Đơn hàng đặt mua trực tiếp tại <a href="/cua-hang/">cửa hàng NEXXI Kids</a> được áp dụng đồng bộ 6 ưu đãi chính thức: <strong>Giảm giá lên đến 40%</strong>, <strong>Freeship cho toàn bộ đơn hàng</strong>, <strong>Đổi trả trong vòng 15 ngày</strong>, <strong>Mua 2 sản phẩm giảm thêm 5%</strong>, <strong>Mua 3 sản phẩm giảm thêm 7%</strong> và <strong>Mua 4 sản phẩm giảm thêm 10%</strong>.</p>',
+<p>Đơn hàng đặt mua trực tiếp tại <a href="/cua-hang/">cửa hàng NEXXI Kids</a> được áp dụng đồng bộ 6 ưu đãi chính thức: <strong>Giảm giá lên đến 40%</strong>, <strong>Freeship cho toàn bộ đơn hàng đặt mua mới</strong> (và đơn đổi/trả lỗi nhà sản xuất), <strong>Đổi hàng trong vòng 15 ngày</strong>, <strong>Mua 2 sản phẩm giảm thêm 5%</strong>, <strong>Mua 3 sản phẩm giảm thêm 7%</strong> và <strong>Mua 4 sản phẩm giảm thêm 10%</strong>.</p>',
 		),
 		'doi-tra' => array(
 			'title'   => 'Chính Sách Đổi Trả 15 Ngày',
-			'content' => '<p><strong>Chính sách đổi trả 15 ngày</strong> tại NEXXI Kids (do <strong>HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN</strong> vận hành tại Việt Nam) giúp ba mẹ an tâm khi đặt mua trang phục trẻ em trực tuyến. Kể từ ngày nhận hàng, Quý khách có trọn 15 ngày để đổi mã size hoặc đổi sang mẫu khác phù hợp.</p>
-<p>Nếu sản phẩm nhận được phát sinh lỗi từ nhà sản xuất hoặc giao chưa đúng mẫu, đúng cỡ như mô tả, NEXXI hỗ trợ đổi sản phẩm mới hoặc hoàn tiền đầy đủ giá trị sản phẩm.</p>
+			'content' => '<p><strong>Chính sách đổi trả 15 ngày</strong> tại NEXXI Kids (do <strong>HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN</strong> vận hành nội địa tại Việt Nam) được xây dựng rõ ràng, minh bạch nhằm bảo vệ quyền lợi chính đáng của Quý phụ huynh và giúp quá trình mua sắm trang phục trẻ em trực tuyến diễn ra an tâm, thuận tiện.</p>
 
-<h2>1. Điều kiện áp dụng đổi trả trong vòng 15 ngày</h2>
-<p>Để quá trình hỗ trợ diễn ra thuận tiện, sản phẩm gửi đổi cần đáp ứng các tiêu chí đơn giản sau:</p>
+<h2>1. Quyền xem hàng &amp; đồng kiểm cùng shipper trước khi nhận hàng</h2>
 <ul>
-<li><strong>Thời hạn áp dụng:</strong> Yêu cầu đổi trả được tiếp nhận trong vòng 15 ngày kể từ ngày đơn hàng giao thành công trong phạm vi nội địa Việt Nam.</li>
-<li><strong>Tình trạng sản phẩm:</strong> Trang phục còn nguyên nhãn mác, chưa qua giặt ủi, chưa chỉnh sửa và không có mùi lạ hay vết bẩn.</li>
-<li><strong>Thông tin xác nhận:</strong> Ba mẹ cung cấp số điện thoại đặt hàng, mã đơn hàng hoặc hình ảnh thực tế của sản phẩm khi phát sinh lỗi sản xuất.</li>
+<li><strong>Mở kiện kiểm tra trực tiếp:</strong> Trước khi thanh toán hoặc xác nhận nhận hàng, NEXXI hỗ trợ Quý khách <strong>xem hàng và đồng kiểm trực tiếp cùng nhân viên giao hàng (shipper)</strong> về mẫu mã, màu sắc, mã size, chất liệu và số lượng sản phẩm.</li>
+<li><strong>Xử lý ngay khi đổi ý lúc giao nhận:</strong> Nếu Quý khách đổi ý hoặc cảm thấy sản phẩm chưa phù hợp ngay thời điểm kiểm hàng, vui lòng <strong>báo trực tiếp với shipper để hoàn trả lại hàng ngay lập tức</strong> mà không cần nhận hàng về rồi gửi lại sau.</li>
 </ul>
 
-<h2>2. Quy định chi phí vận chuyển và bảo toàn 6 ưu đãi chính thức</h2>
-<p>Mọi chi phí phát sinh trong <strong>chính sách đổi trả 15 ngày</strong> được NEXXI phân định minh bạch theo từng trường hợp:</p>
+<h2>2. Điều kiện &amp; thời hạn đổi hàng trong vòng 15 ngày (sau khi đã đồng ý nhận hàng)</h2>
+<p>Sau khi đã đồng ý nhận hàng, Quý khách được hỗ trợ đổi hàng trong vòng <strong>15 ngày</strong> kể từ ngày đơn hàng giao thành công trong phạm vi nội địa Việt Nam khi đáp ứng đầy đủ các điều kiện sau:</p>
 <ul>
-<li><strong>Lỗi sản xuất hoặc giao nhầm đơn:</strong> Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan chi trả toàn bộ phí vận chuyển hai chiều khi đổi mới hoặc hoàn tiền đầy đủ giá trị hàng hóa.</li>
-<li><strong>Đổi size hoặc đổi mẫu theo nhu cầu:</strong> Ba mẹ dễ dàng đổi sang mã size khác trong bảng quy đổi kích cỡ của NEXXI. Tư vấn viên sẽ thông báo rõ mức phí gửi hàng trước khi xác nhận.</li>
-<li><strong>Bảo toàn 6 ưu đãi chính thức trên website https://nexxi.vn:</strong> Đơn hàng trực tuyến áp dụng đồng bộ <strong>Giảm giá lên đến 40%</strong>, <strong>Freeship cho toàn bộ đơn hàng</strong>, <strong>Đổi trả trong vòng 15 ngày</strong>, <strong>Mua 2 sản phẩm giảm thêm 5%</strong>, <strong>Mua 3 sản phẩm giảm thêm 7%</strong> và <strong>Mua 4 sản phẩm giảm thêm 10%</strong>. Quyền lợi mức giảm theo số lượng vẫn được giữ nguyên khi đổi mã size trên cùng đơn hàng.</li>
+<li><strong>Tình trạng sản phẩm:</strong> Sản phẩm còn <strong>nguyên tem mác</strong>, <strong>chưa qua giặt ủi/giặt tẩy</strong>, <strong>chưa qua sử dụng</strong>, không ám mùi lạ, không bị bám bẩn hay chỉnh sửa, hư hại.</li>
+<li><strong>Thông tin xác nhận đơn hàng:</strong> Quý khách cung cấp số điện thoại đặt hàng hoặc mã đơn hàng để tư vấn viên tra cứu nhanh chóng (kèm hình ảnh/video thực tế của sản phẩm trong trường hợp phát sinh lỗi nhà sản xuất, giao nhầm hoặc giao thiếu hàng).</li>
 </ul>
 
-<h2>3. Quy trình đổi trả 4 bước đơn giản &amp; địa chỉ tiếp nhận</h2>
+<h2>3. Quy trình đổi hàng &amp; quy định phí vận chuyển minh bạch</h2>
+<p>NEXXI phân tách rõ ràng trách nhiệm phí vận chuyển và quy trình lên đơn đổi theo từng nguyên nhân phát sinh:</p>
+<h3>a) Đổi hàng do lỗi nhà sản xuất, giao nhầm hoặc giao thiếu hàng từ phía NEXXI</h3>
+<ul>
+<li><strong>Miễn phí vận chuyển hai chiều:</strong> Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan chịu toàn bộ chi phí vận chuyển hai chiều để gửi sản phẩm mới đúng yêu cầu và thu hồi sản phẩm lỗi/nhầm về kho (hoặc hoàn tiền đầy đủ giá trị sản phẩm nếu Quý khách có nhu cầu trả hàng).</li>
+</ul>
+<h3>b) Đổi size, đổi màu hoặc đổi sản phẩm khác theo nhu cầu cá nhân (không phải lỗi nhà sản xuất)</h3>
+<ul>
+<li><strong>NEXXI trực tiếp lên đơn đổi hàng:</strong> Quý khách không cần tự ra bưu cục gửi hàng rời. <strong>NEXXI sẽ trực tiếp lên đơn đổi hàng</strong>, gửi sản phẩm mới từ kho NEXXI đến tận địa chỉ của Quý khách và đồng thời thu hồi sản phẩm cần đổi trả về kho.</li>
+<li><strong>Hỗ trợ phí vận chuyển một chiều:</strong> Vì chương trình miễn phí vận chuyển (Freeship) chỉ áp dụng cho đơn đặt mua mới và đơn lỗi nhà sản xuất, nên với đơn đổi theo nhu cầu cá nhân, <strong>NEXXI hỗ trợ phí ship một chiều</strong> và Quý khách thanh toán phí ship một chiều còn lại. <strong>Mức phí ship cụ thể sẽ được tư vấn viên trao đổi rõ ràng và xác nhận cùng Quý khách trước khi lên đơn đổi.</strong></li>
+<li><strong>Quy định giá trị khi đổi sang sản phẩm khác:</strong> Chỉ áp dụng đổi sang sản phẩm có <strong>giá trị ngang giá hoặc cao hơn</strong> sản phẩm đã mua. Trường hợp sản phẩm mới có giá cao hơn, Quý khách thanh toán bổ sung phần chênh lệch giá trị.</li>
+<li><strong>Bảo toàn ưu đãi mua nhiều:</strong> Quyền lợi mức giảm theo số lượng (Mua 2 sản phẩm giảm thêm 5%, Mua 3 sản phẩm giảm thêm 7%, Mua 4 sản phẩm giảm thêm 10%) vẫn được bảo lưu nguyên vẹn khi Quý khách đổi size hoặc đổi màu trên cùng đơn hàng.</li>
+</ul>
+
+<h2>4. Quy định Trả hàng &amp; Hoàn tiền (sau khi đã đồng ý nhận hàng)</h2>
+<ul>
+<li><strong>Không hỗ trợ trả hàng hoàn tiền vì lý do đổi ý sau khi đã nhận hàng:</strong> Do NEXXI đã hỗ trợ Quý khách <strong>xem hàng và đồng kiểm trực tiếp cùng shipper trước khi nhận</strong>, nên khi Quý khách đã đồng ý nhận hàng, NEXXI <strong>chỉ hỗ trợ đổi hàng</strong> (đổi size, đổi màu hoặc đổi sang sản phẩm ngang giá/cao hơn giá), <strong>không áp dụng trả hàng hoàn tiền vì lý do đổi ý</strong>.</li>
+<li><strong>02 trường hợp được áp dụng trả hàng &amp; hoàn tiền đầy đủ sau khi đã nhận hàng:</strong>
 <ol>
-<li><strong>Liên hệ hỗ trợ:</strong> Nhắn tin qua Hotline/Zalo <strong>0942 958 091</strong> (8h00 – 17h00), Email <strong>' . $email_esc . '</strong> hoặc gửi yêu cầu tại trang <a href="/lien-he/">Liên hệ NEXXI Kids</a>.</li>
-<li><strong>Xác nhận sản phẩm đổi:</strong> Tư vấn viên kiểm tra tồn kho mã size mới phù hợp và hướng dẫn gửi hàng về địa chỉ tiếp nhận đổi trả chính thức của <strong>HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN</strong> (MST / Mã số HKD: <strong>079177011195</strong>; ĐK lần đầu: <strong>27/04/2016</strong>, thay đổi lần thứ 2: <strong>17/11/2026</strong>; Nơi cấp: <strong>Phòng Kinh tế, Hạ tầng và Đô thị Tân Sơn Nhì - TP. Hồ Chí Minh</strong>) tại: <strong>40 Phan Chu Trinh, Phường Tân Sơn Nhì, Thành phố Hồ Chí Minh</strong>.</li>
-<li><strong>Đóng gói gọn gàng:</strong> Ba mẹ đóng gói sản phẩm còn nguyên tem mác theo hướng dẫn của bộ phận chăm sóc khách hàng.</li>
-<li><strong>Nhận hàng mới hoặc hoàn tiền:</strong> Thời gian giao hàng đổi mới dự kiến từ 1–2 ngày làm việc tại nội thành TP.HCM và 3–5 ngày làm việc tại các tỉnh thành khác trên toàn quốc (xem thêm <a href="/van-chuyen/">Chính sách vận chuyển</a>).</li>
+<li>Sản phẩm phát sinh <strong>lỗi từ nhà sản xuất, giao nhầm mẫu/size hoặc giao thiếu hàng</strong> từ phía NEXXI (miễn phí vận chuyển hai chiều).</li>
+<li><strong>Kho NEXXI hết hàng</strong> (không còn size hoặc mẫu phù hợp) để thực hiện đổi hàng cho Quý khách.</li>
 </ol>
+</li>
+<li><strong>Phương thức hoàn tiền &amp; bảo vệ thông tin tài khoản ngân hàng:</strong> Khi đơn hàng thuộc một trong 02 trường hợp được hoàn tiền nêu trên, bộ phận kế toán sẽ xử lý chuyển khoản ngân hàng đầy đủ giá trị sản phẩm sau khi kho kiểm nhận hàng hoàn. Thông tin tài khoản ngân hàng (số tài khoản, tên chủ tài khoản, tên ngân hàng) mà Quý khách cung cấp để nhận hoàn tiền thuộc nhóm <strong>dữ liệu cá nhân nhạy cảm theo Điều 4 Khoản 10 Nghị định số 356/2025/NĐ-CP</strong>. Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan chỉ sử dụng thông tin này cho mục đích đối soát, chuyển khoản hoàn tiền theo đúng yêu cầu của Quý khách, bảo mật nghiêm ngặt theo <a href="/chinh-sach-bao-mat/">Chính sách bảo mật thông tin &amp; quyền riêng tư</a> và xóa khỏi hồ sơ chăm sóc khách hàng trong vòng 30 ngày sau khi hoàn tất giao dịch hoàn tiền (chứng từ giao dịch ngân hàng được lưu trữ riêng theo thời hạn quy định của pháp luật kế toán, thuế).</li>
+</ul>
 
-<h2>4. Quy định hoàn tiền &amp; bảo vệ thông tin tài khoản ngân hàng</h2>
-<p>Trường hợp hoàn tiền do lỗi sản xuất hoặc hết mã size thay thế, bộ phận kế toán sẽ xử lý chuyển khoản ngân hàng minh bạch sau khi kho kiểm nhận hàng hoàn.</p>
-<p><strong>Lưu ý bảo vệ dữ liệu cá nhân nhạy cảm:</strong> Thông tin tài khoản ngân hàng (số tài khoản, tên chủ tài khoản, tên ngân hàng) mà Quý khách cung cấp để nhận hoàn tiền thuộc nhóm <strong>dữ liệu cá nhân nhạy cảm theo Điều 4 Khoản 10 Nghị định số 356/2025/NĐ-CP</strong>. Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan chỉ sử dụng thông tin này cho mục đích đối soát, chuyển khoản hoàn tiền theo đúng yêu cầu của Quý khách, bảo mật nghiêm ngặt theo <a href="/chinh-sach-bao-mat/">Chính sách bảo mật thông tin &amp; quyền riêng tư</a> và xóa khỏi hồ sơ chăm sóc khách hàng trong vòng 30 ngày sau khi hoàn tất giao dịch hoàn tiền (chứng từ giao dịch ngân hàng được lưu trữ riêng theo thời hạn quy định của pháp luật kế toán, thuế).</p>
+<h2>5. Quy trình liên hệ đổi trả &amp; thông tin đơn vị tiếp nhận</h2>
+<ol>
+<li><strong>Liên hệ hỗ trợ:</strong> Nhắn tin qua Hotline/Zalo <strong>0942 958 091</strong> (8h00 – 17h00 hằng ngày), Email <strong>' . $email_esc . '</strong> hoặc gửi yêu cầu tại trang <a href="/lien-he/">Liên hệ NEXXI Kids</a>.</li>
+<li><strong>Kiểm tra tồn kho &amp; thống nhất phí ship (nếu có):</strong> Tư vấn viên kiểm tra size/mẫu thay thế và trao đổi rõ ràng mức phí ship một chiều (trường hợp đổi theo nhu cầu cá nhân) hoặc phần chênh lệch giá (nếu đổi sang mẫu có giá cao hơn) trước khi xác nhận lên đơn đổi.</li>
+<li><strong>NEXXI lên đơn đổi &amp; thu hồi hàng cũ:</strong> Quý khách đóng gói gọn gàng sản phẩm còn nguyên tem mác; đơn vị vận chuyển sẽ giao sản phẩm mới và thu hồi sản phẩm đổi về địa chỉ tiếp nhận chính thức của <strong>HỘ KINH DOANH THỜI TRANG TRẺ EM ÁI LOAN</strong> (MST / Mã số HKD: <strong>079177011195</strong>; ĐK lần đầu: <strong>27/04/2016</strong>, thay đổi lần thứ 2: <strong>17/11/2026</strong>; Nơi cấp: <strong>Phòng Kinh tế, Hạ tầng và Đô thị Tân Sơn Nhì - TP. Hồ Chí Minh</strong>) tại: <strong>40 Phan Chu Trinh, Phường Tân Sơn Nhì, Thành phố Hồ Chí Minh</strong>.</li>
+<li><strong>Hoàn tất giao hàng đổi mới hoặc hoàn tiền:</strong> Thời gian giao nhận đổi hàng dự kiến từ 1–2 ngày làm việc tại nội thành TP.HCM và 3–5 ngày làm việc tại các tỉnh thành khác trên toàn quốc (xem thêm <a href="/van-chuyen/">Chính sách vận chuyển</a>).</li>
+</ol>
 <p>Mời ba mẹ tham khảo thêm tại <a href="/cua-hang/">cửa hàng NEXXI Kids</a> hoặc <a href="/dieu-khoan-su-dung/">Điều khoản sử dụng &amp; mua hàng</a>.</p>',
 		),
 		'van-chuyen' => array(
 			'title'   => 'Chính Sách Vận Chuyển',
 			'content' => '<p><strong>Chính sách vận chuyển</strong> của NEXXI Kids áp dụng cho toàn bộ đơn hàng bán lẻ và bán sỉ giao nhận <strong>nội địa trong lãnh thổ Việt Nam</strong> đặt mua trực tiếp trên website <strong>https://nexxi.vn</strong> (không áp dụng giao hàng xuyên biên giới). Mọi kiện hàng đều được kiểm tra kỹ đường may, đúng mẫu, đúng mã size và đóng gói chỉn chu trước khi bàn giao cho đối tác vận chuyển.</p>
 
-<h2>1. Phí giao hàng và 6 ưu đãi mua sắm chính thức</h2>
-<p>Khách hàng đặt mua trang phục trên website <strong>https://nexxi.vn</strong> không phát sinh cước phí vận chuyển ở bất kỳ giá trị đơn hàng nội địa nào. NEXXI áp dụng đồng bộ 6 chương trình ưu đãi chính thức trên toàn hệ thống:</p>
+<h2>1. Phạm vi miễn phí vận chuyển (Freeship) &amp; phí vận chuyển đơn đổi hàng</h2>
+<p>Nhằm đảm bảo minh bạch chi phí giao nhận trên toàn quốc, NEXXI quy định rõ phạm vi áp dụng miễn phí vận chuyển như sau:</p>
 <ul>
-<li><strong>Freeship cho toàn bộ đơn hàng:</strong> Miễn phí vận chuyển toàn quốc trong phạm vi Việt Nam cho mọi đơn đặt mua trực tiếp trên website.</li>
-<li><strong>Giảm giá lên đến 40%:</strong> Mức giá ưu đãi hiển thị minh bạch trên từng sản phẩm đang mở bán.</li>
-<li><strong>Ưu đãi mua nhiều giảm thêm:</strong> Mua 2 sản phẩm giảm thêm 5%, Mua 3 sản phẩm giảm thêm 7%, Mua 4 sản phẩm giảm thêm 10%.</li>
-<li><strong>Hỗ trợ sau bán hàng:</strong> Áp dụng <a href="/doi-tra/">Chính sách đổi trả trong vòng 15 ngày</a> linh hoạt trên toàn quốc.</li>
+<li><strong>Miễn phí vận chuyển toàn quốc (Freeship) CHỈ áp dụng cho 02 nhóm đơn hàng:</strong>
+<ol>
+<li><strong>Toàn bộ đơn hàng đặt mua mới</strong> trực tiếp trên website <strong>https://nexxi.vn</strong> giao nhận nội địa Việt Nam (không giới hạn giá trị đơn hàng).</li>
+<li><strong>Đơn đổi/trả phát sinh do lỗi nhà sản xuất, giao nhầm hoặc giao thiếu hàng</strong> từ phía NEXXI (NEXXI miễn phí vận chuyển hai chiều).</li>
+</ol>
+</li>
+<li><strong>Phí vận chuyển đối với đơn đổi hàng theo nhu cầu cá nhân (đổi size, đổi màu, đổi sản phẩm khác không phải lỗi nhà sản xuất):</strong> Sau khi Quý khách đã đồng ý nhận hàng, nếu cần đổi hàng trong vòng 15 ngày, <strong>NEXXI sẽ trực tiếp lên đơn đổi hàng</strong> (gửi sản phẩm mới và thu hồi hàng đổi về kho) và <strong>hỗ trợ phí ship một chiều</strong>; Quý khách thanh toán phí ship một chiều còn lại. Mức phí ship cụ thể sẽ được tư vấn viên trao đổi rõ ràng với Quý khách trước khi lên đơn đổi (xem chi tiết tại <a href="/doi-tra/">Chính sách đổi trả 15 ngày</a>).</li>
+<li><strong>Kết hợp đồng bộ ưu đãi trên đơn đặt mua mới:</strong> Giảm giá lên đến 40% theo mức niêm yết trên từng sản phẩm, cùng ưu đãi mua nhiều giảm thêm: <strong>Mua 2 sản phẩm giảm thêm 5%</strong>, <strong>Mua 3 sản phẩm giảm thêm 7%</strong>, <strong>Mua 4 sản phẩm giảm thêm 10%</strong>.</li>
 </ul>
 
 <h2>2. Thời gian giao hàng dự kiến nội địa Việt Nam</h2>
@@ -142,11 +166,11 @@ function nexxi_kids_default_pages() {
 <li><strong>Khu vực tuyến huyện, hải đảo hoặc dịp cao điểm:</strong> Thời gian vận chuyển có thể chênh lệch nhẹ tùy lịch phân tuyến của đơn vị vận chuyển địa phương và điều kiện thời tiết.</li>
 </ul>
 
-<h2>3. Quyền đồng kiểm khi nhận hàng và xử lý sự cố</h2>
+<h2>3. Quyền xem hàng, đồng kiểm cùng shipper và xử lý sự cố</h2>
 <ul>
-<li><strong>Đồng kiểm COD minh bạch:</strong> Quý khách có quyền mở kiện hàng kiểm tra đúng mẫu mã, màu sắc, kích cỡ và số lượng sản phẩm trước khi thanh toán cho nhân viên giao hàng.</li>
-<li><strong>Hỗ trợ khi kiện hàng phát sinh sự cố:</strong> Nếu bao bì bên ngoài bị rách, ướt hoặc thiếu sản phẩm bên trong, Quý khách vui lòng giữ nguyên hiện trạng kiện hàng và liên hệ ngay Hotline/Zalo <strong>0942 958 091</strong> (8h00 – 17h00) hoặc Email <strong>' . $email_esc . '</strong>.</li>
-<li><strong>Phối hợp xử lý kịp thời:</strong> Bộ phận chăm sóc khách hàng tại trang <a href="/lien-he/">Liên hệ NEXXI Kids</a> sẽ đối chiếu đơn hàng và phối hợp xử lý bổ sung hoặc đổi mới trong thời gian sớm.</li>
+<li><strong>Xem hàng &amp; đồng kiểm trực tiếp với shipper:</strong> Quý khách được mở kiện kiểm tra đúng mẫu mã, màu sắc, kích cỡ và số lượng sản phẩm cùng nhân viên giao hàng trước khi nhận và thanh toán (COD).</li>
+<li><strong>Hoàn trả ngay lúc nhận nếu đổi ý:</strong> Nếu Quý khách đổi ý hoặc cảm thấy sản phẩm chưa phù hợp ngay khi xem hàng cùng shipper, vui lòng <strong>báo trực tiếp với shipper để hoàn trả lại hàng ngay lập tức</strong>. Lưu ý rằng sau khi Quý khách đã đồng ý nhận hàng, NEXXI chỉ hỗ trợ đổi hàng (không áp dụng trả hàng hoàn tiền vì lý do đổi ý; chỉ trả hàng hoàn tiền khi có lỗi nhà sản xuất/giao nhầm/thiếu hoặc kho hết hàng để đổi).</li>
+<li><strong>Hỗ trợ khi kiện hàng phát sinh sự cố:</strong> Nếu bao bì bên ngoài bị rách, ướt, giao nhầm hoặc thiếu sản phẩm bên trong, Quý khách vui lòng giữ nguyên hiện trạng kiện hàng và liên hệ ngay Hotline/Zalo <strong>0942 958 091</strong> (8h00 – 17h00) hoặc Email <strong>' . $email_esc . '</strong> để bộ phận chăm sóc khách hàng tại <a href="/lien-he/">Liên hệ NEXXI Kids</a> phối hợp xử lý miễn phí vận chuyển hai chiều trong thời gian sớm.</li>
 </ul>
 
 <h2>4. Đơn vị vận hành &amp; bảo mật thông tin giao nhận</h2>
@@ -357,20 +381,26 @@ function nexxi_kids_default_pages() {
 <li><strong>6 chương trình ưu đãi chính thức đồng bộ trên website https://nexxi.vn:</strong>
 <ul>
 <li><strong>Giảm giá lên đến 40%</strong> theo mức ưu đãi niêm yết trên từng sản phẩm.</li>
-<li><strong>Freeship cho toàn bộ đơn hàng</strong> đặt mua trực tiếp trên website trong phạm vi nội địa Việt Nam.</li>
-<li><strong>Đổi trả trong vòng 15 ngày</strong> kể từ ngày nhận hàng.</li>
+<li><strong>Freeship toàn quốc</strong> áp dụng cho <strong>toàn bộ đơn hàng đặt mua mới</strong> trực tiếp trên website trong phạm vi nội địa Việt Nam và <strong>đơn đổi/trả phát sinh do lỗi nhà sản xuất, giao nhầm hoặc giao thiếu hàng</strong>.</li>
+<li><strong>Đổi hàng trong vòng 15 ngày</strong> kể từ ngày nhận hàng (theo quy định rõ ràng tại Mục 4 bên dưới).</li>
 <li><strong>Mua 2 sản phẩm giảm thêm 5%.</strong></li>
 <li><strong>Mua 3 sản phẩm giảm thêm 7%.</strong></li>
 <li><strong>Mua 4 sản phẩm giảm thêm 10%.</strong></li>
 </ul>
 </li>
-<li><strong>Đồng kiểm khi nhận hàng (COD):</strong> Quý khách có quyền mở kiện hàng kiểm tra đúng mẫu mã, kích cỡ và số lượng sản phẩm trước khi thanh toán cho nhân viên giao hàng.</li>
+<li><strong>Xem hàng &amp; đồng kiểm cùng shipper (COD):</strong> Quý khách được mở kiện xem hàng và đồng kiểm đúng mẫu mã, kích cỡ, số lượng trực tiếp cùng shipper trước khi nhận hàng và thanh toán. Nếu đổi ý hoặc cảm thấy sản phẩm chưa phù hợp ngay lúc nhận, Quý khách vui lòng báo trực tiếp với shipper để hoàn trả lại hàng ngay lập tức.</li>
 </ul>
 
-<h2>4. Chính sách giao hàng &amp; đổi trả trong vòng 15 ngày</h2>
+<h2>4. Chính sách giao hàng, đổi hàng trong 15 ngày &amp; quy định hoàn tiền</h2>
 <ul>
 <li><strong>Giao hàng nội địa Việt Nam:</strong> Thời gian giao hàng dự kiến từ 1–2 ngày làm việc tại nội thành TP.HCM và 3–5 ngày làm việc tại các tỉnh thành khác trên toàn quốc (xem chi tiết tại <a href="/van-chuyen/">Chính sách vận chuyển</a>).</li>
-<li><strong>Đổi trả trong vòng 15 ngày:</strong> Hỗ trợ đổi mã size hoặc đổi mẫu trong vòng 15 ngày kể từ khi nhận hàng đối với sản phẩm còn nguyên tem mác, chưa qua giặt tẩy; hỗ trợ đổi sản phẩm mới hoặc hoàn tiền đầy đủ giá trị sản phẩm nếu có lỗi sản xuất hoặc giao chưa đúng mô tả (xem chi tiết tại <a href="/doi-tra/">Chính sách đổi trả 15 ngày</a>).</li>
+<li><strong>Đổi hàng trong vòng 15 ngày (sau khi đã đồng ý nhận hàng):</strong> Áp dụng cho sản phẩm còn nguyên tem mác, chưa qua giặt ủi/giặt tẩy, chưa qua sử dụng, không ám mùi lạ hay hư hại.
+<ul>
+<li><em>Lỗi nhà sản xuất, giao nhầm hoặc giao thiếu hàng:</em> NEXXI miễn phí vận chuyển hai chiều để đổi sản phẩm mới (hoặc trả hàng hoàn tiền đầy đủ giá trị sản phẩm).</li>
+<li><em>Đổi size, đổi màu hoặc đổi sản phẩm khác theo nhu cầu cá nhân:</em> <strong>NEXXI trực tiếp lên đơn đổi hàng</strong> gửi sản phẩm mới và thu hồi hàng đổi về kho; <strong>NEXXI hỗ trợ phí ship một chiều</strong>, Quý khách thanh toán phí ship một chiều còn lại (tư vấn viên trao đổi rõ mức phí ship cụ thể trước khi lên đơn đổi). Trường hợp đổi sang sản phẩm khác chỉ áp dụng đổi sang sản phẩm <strong>ngang giá hoặc cao hơn giá</strong> (Quý khách thanh toán phần chênh lệch nếu cao hơn).</li>
+</ul>
+</li>
+<li><strong>Quy định Trả hàng &amp; Hoàn tiền sau khi đã nhận hàng:</strong> Vì NEXXI đã hỗ trợ xem hàng và đồng kiểm cùng shipper trước khi nhận, nên sau khi Quý khách đã đồng ý nhận hàng, NEXXI <strong>chỉ hỗ trợ đổi hàng</strong> và <strong>không áp dụng trả hàng hoàn tiền vì lý do đổi ý</strong>. Chính sách trả hàng hoàn tiền đầy đủ chỉ áp dụng khi sản phẩm phát sinh <strong>lỗi nhà sản xuất / giao nhầm / giao thiếu hàng</strong> hoặc khi <strong>kho NEXXI hết hàng phù hợp để đổi</strong> (xem chi tiết tại <a href="/doi-tra/">Chính sách đổi trả 15 ngày</a>).</li>
 </ul>
 
 <h2>5. Bảo vệ dữ liệu cá nhân, quyền lợi người tiêu dùng &amp; giải quyết khiếu nại</h2>
@@ -476,6 +506,50 @@ function nexxi_kids_sync_legal_pages_v23_once() {
 	delete_transient( 'nexxi_p2b_legal_v231_sync_lock' );
 }
 add_action( 'init', 'nexxi_kids_sync_legal_pages_v23_once', 26 );
+
+/**
+ * One-time idempotent DB sync (Theme v1.1.28 / Return & Shipping Policy v2.4):
+ * synchronizes all 5 commercial policy/info pages (doi-tra, van-chuyen, dieu-khoan-su-dung,
+ * lien-he, gioi-thieu) with the clarified Freeship scope, shipper co-inspection, 1-way
+ * exchange shipping support, and post-delivery refund rules.
+ */
+function nexxi_kids_sync_return_policy_v24_once() {
+	if ( 'done' === get_option( 'nexxi_return_policy_v24_db_sync' ) ) {
+		return;
+	}
+	if ( ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) ) {
+		return;
+	}
+	if ( get_transient( 'nexxi_return_policy_v24_sync_lock' ) ) {
+		return;
+	}
+	set_transient( 'nexxi_return_policy_v24_sync_lock', '1', 60 );
+
+	$defs         = nexxi_kids_default_pages();
+	$policy_slugs = array( 'doi-tra', 'van-chuyen', 'dieu-khoan-su-dung', 'lien-he', 'gioi-thieu' );
+	foreach ( $policy_slugs as $slug ) {
+		if ( ! isset( $defs[ $slug ] ) ) {
+			continue;
+		}
+		$page = get_page_by_path( $slug, OBJECT, 'page' );
+		if ( ! $page instanceof WP_Post ) {
+			continue;
+		}
+		wp_update_post(
+			array(
+				'ID'           => (int) $page->ID,
+				'post_title'   => $defs[ $slug ]['title'],
+				'post_content' => $defs[ $slug ]['content'],
+			)
+		);
+		clean_post_cache( (int) $page->ID );
+		do_action( 'litespeed_purge_post', (int) $page->ID ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+	}
+
+	update_option( 'nexxi_return_policy_v24_db_sync', 'done', true );
+	delete_transient( 'nexxi_return_policy_v24_sync_lock' );
+}
+add_action( 'init', 'nexxi_kids_sync_return_policy_v24_once', 27 );
 
 function nexxi_kids_maybe_setup_pages() {
 	if ( ! current_user_can( 'publish_pages' ) ) { return; }
