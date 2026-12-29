@@ -546,7 +546,27 @@ function nexxi_privacy_erase_order_tracking_meta( $email_address, $page = 1 ) {
 			}
 		}
 
-		if ( $changed ) {
+		// Also clear WooCommerce default customer IP & User-Agent fields on DSAR erasure.
+		$prop_changed = false;
+		if ( method_exists( $order, 'get_customer_ip_address' ) && '' !== trim( (string) $order->get_customer_ip_address() ) ) {
+			$order->set_customer_ip_address( '' );
+			$prop_changed = true;
+		}
+		if ( method_exists( $order, 'get_customer_user_agent' ) && '' !== trim( (string) $order->get_customer_user_agent() ) ) {
+			$order->set_customer_user_agent( '' );
+			$prop_changed = true;
+		}
+		foreach ( array( '_customer_ip_address', '_customer_user_agent' ) as $wc_tech_key ) {
+			if ( $order->meta_exists( $wc_tech_key ) ) {
+				$order->delete_meta_data( $wc_tech_key );
+				$changed = true;
+			}
+		}
+
+		if ( $prop_changed ) {
+			$order->save();
+			$items_removed = true;
+		} elseif ( $changed ) {
 			$order->save_meta_data();
 			$items_removed = true;
 		}
@@ -719,7 +739,7 @@ function nexxi_privacy_run_daily_tracking_meta_cleanup() {
 				 WHERE o.date_created_gmt IS NOT NULL
 				   AND o.date_created_gmt > '0000-00-00 00:00:00'
 				   AND o.date_created_gmt < %s
-				   AND (m.meta_key IN ({$placeholders}) OR m.meta_key LIKE %s)
+				   AND (m.meta_key IN ({$placeholders}) OR m.meta_key LIKE %s OR m.meta_key IN ('_customer_ip_address', '_customer_user_agent'))
 				 ORDER BY o.id ASC
 				 LIMIT %d",
 				$select_params
@@ -734,14 +754,52 @@ function nexxi_privacy_run_daily_tracking_meta_cleanup() {
 				$wpdb->prepare(
 					"DELETE FROM {$hpos_meta}
 					 WHERE order_id IN ({$id_sql})
-					   AND (meta_key IN ({$placeholders}) OR meta_key LIKE %s)",
+					   AND (meta_key IN ({$placeholders}) OR meta_key LIKE %s OR meta_key IN ('_customer_ip_address', '_customer_user_agent'))",
 					$delete_params
 				)
 			);
 		}
+
+		// 1b. HPOS native columns (`ip_address`, `user_agent`) on orders older than 90 days.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$hpos_ip_ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT id
+				 FROM {$hpos_orders}
+				 WHERE date_created_gmt IS NOT NULL
+				   AND date_created_gmt > '0000-00-00 00:00:00'
+				   AND date_created_gmt < %s
+				   AND ((ip_address IS NOT NULL AND ip_address <> '') OR (user_agent IS NOT NULL AND user_agent <> ''))
+				 ORDER BY id ASC
+				 LIMIT %d",
+				$cutoff_gmt,
+				$batch_limit
+			)
+		);
+		$hpos_ip_ids = array_values( array_filter( array_map( 'absint', (array) $hpos_ip_ids ) ) );
+		if ( ! empty( $hpos_ip_ids ) && function_exists( 'wc_get_order' ) ) {
+			foreach ( $hpos_ip_ids as $oid ) {
+				$order = wc_get_order( $oid );
+				if ( ! $order instanceof WC_Order ) {
+					continue;
+				}
+				$needs_save = false;
+				if ( '' !== trim( (string) $order->get_customer_ip_address() ) ) {
+					$order->set_customer_ip_address( '' );
+					$needs_save = true;
+				}
+				if ( '' !== trim( (string) $order->get_customer_user_agent() ) ) {
+					$order->set_customer_user_agent( '' );
+					$needs_save = true;
+				}
+				if ( $needs_save ) {
+					$order->save();
+				}
+			}
+		}
 	}
 
-	// 2. Legacy postmeta tables (wp_posts + wp_postmeta).
+	// 2. Legacy postmeta tables (wp_posts + wp_postmeta), including `_customer_ip_address` & `_customer_user_agent`.
 	$legacy_select_params = array_merge( array( $cutoff_gmt ), $exact_keys, array( $attr_like, $batch_limit ) );
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	$legacy_ids = $wpdb->get_col(
@@ -752,7 +810,7 @@ function nexxi_privacy_run_daily_tracking_meta_cleanup() {
 			 WHERE p.post_type IN ('shop_order', 'shop_order_placehold')
 			   AND p.post_date_gmt > '0000-00-00 00:00:00'
 			   AND p.post_date_gmt < %s
-			   AND (pm.meta_key IN ({$placeholders}) OR pm.meta_key LIKE %s)
+			   AND (pm.meta_key IN ({$placeholders}) OR pm.meta_key LIKE %s OR pm.meta_key IN ('_customer_ip_address', '_customer_user_agent'))
 			 ORDER BY p.ID ASC
 			 LIMIT %d",
 			$legacy_select_params
@@ -767,7 +825,7 @@ function nexxi_privacy_run_daily_tracking_meta_cleanup() {
 			$wpdb->prepare(
 				"DELETE FROM {$wpdb->postmeta}
 				 WHERE post_id IN ({$id_sql})
-				   AND (meta_key IN ({$placeholders}) OR meta_key LIKE %s)",
+				   AND (meta_key IN ({$placeholders}) OR meta_key LIKE %s OR meta_key IN ('_customer_ip_address', '_customer_user_agent'))",
 				$delete_params
 			)
 		);

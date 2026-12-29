@@ -458,21 +458,21 @@ function nexxi_kids_contact_body( $post ) {
 	$hours = nexxi_kids_setting( 'nexxi_kids_hours' );
 	$chat = nexxi_kids_setting( 'nexxi_kids_chat_url' );
 	$map = nexxi_kids_setting( 'nexxi_kids_map_embed' );
-	$cards = array();
-	if ( $legal_name || $tax_id || $address ) {
-		$legal_lines = array();
-		if ( $legal_name ) { $legal_lines[] = $legal_name; }
-		if ( $tax_id ) { $legal_lines[] = 'MST / Mã số HKD: ' . $tax_id; }
-		$legal_lines[] = 'ĐK lần đầu: 27/04/2016 · Thay đổi lần 2: 17/11/2026';
-		$legal_lines[] = 'Nơi cấp: Phòng Kinh tế, Hạ tầng và Đô thị Tân Sơn Nhì - TP. Hồ Chí Minh';
-		if ( $address ) { $legal_lines[] = 'Địa chỉ: ' . $address; }
-		$cards[] = array(
-			'storefront',
-			'Thông tin đơn vị & Trụ sở',
-			implode( "\n", $legal_lines ),
-			( $address && ! $map ) ? 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( $address ) : '',
-		);
+	$has_legal_card = (bool) ( $legal_name || $tax_id || $address );
+	$address_display = $address ? preg_replace( '/\bThành phố Hồ Chí Minh\b/u', 'TP. Hồ Chí Minh', $address ) : '';
+	$address_map_url = ( $address && ! $map ) ? 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( $address ) : '';
+	$legal_rows      = array();
+	if ( $tax_id ) {
+		$legal_rows[] = array( 'MST / Mã số HKD:', $tax_id, '', true );
 	}
+	$legal_rows[] = array( 'Đăng ký lần đầu:', '27/04/2016', '', false );
+	$legal_rows[] = array( 'Thay đổi lần thứ 2:', '17/11/2026', '', false );
+	$legal_rows[] = array( 'Nơi cấp:', 'Phòng Kinh tế, Hạ tầng và Đô thị Tân Sơn Nhì - TP. Hồ Chí Minh', '', false );
+	if ( $address_display ) {
+		$legal_rows[] = array( 'Địa chỉ trụ sở:', $address_display, $address_map_url, false );
+	}
+
+	$cards = array();
 	$cards[] = array( 'call', 'Hotline tư vấn', $hotline, nexxi_kids_tel( $hotline ) );
 	if ( $hours ) { $cards[] = array( 'schedule', 'Giờ mở cửa', $hours, '' ); }
 	if ( $chat ) {
@@ -495,8 +495,51 @@ function nexxi_kids_contact_body( $post ) {
 	$privacy_url = nexxi_kids_page_url( 'chinh-sach-bao-mat' );
 
 	ob_start(); ?>
+<style id="nexxi-contact-legal-card-style" data-no-optimize="1">
+.nexxi-legal-card{display:flex;align-items:flex-start;gap:14px}
+.nexxi-legal-card__body{flex:1 1 auto;min-width:0}
+.nexxi-legal-card__eyebrow{display:block;font-family:"Quicksand",sans-serif;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#7A6356;line-height:1.4}
+.nexxi-legal-card__title{margin:4px 0 12px;padding-bottom:10px;border-bottom:1px solid rgba(45,30,23,.08);font-family:"Quicksand",sans-serif;font-size:17px;font-weight:700;line-height:1.35;color:#2D1E17;letter-spacing:-.01em}
+.nexxi-legal-card__list{margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.nexxi-legal-card__row{display:grid;grid-template-columns:132px minmax(0,1fr);column-gap:12px;row-gap:2px;align-items:baseline}
+.nexxi-legal-card__label{margin:0;font-family:"Nunito Sans",sans-serif;font-size:12.5px;font-weight:600;line-height:1.5;color:#7A6356}
+.nexxi-legal-card__val{margin:0;font-family:"Nunito Sans",sans-serif;font-size:13.5px;font-weight:500;line-height:1.55;color:#2D1E17;overflow-wrap:anywhere}
+.nexxi-legal-card__val--code{font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.nexxi-legal-card__map{color:#2D1E17;text-decoration:none;border-bottom:1px dashed rgba(122,99,86,.45);transition:color .15s ease,border-color .15s ease}
+.nexxi-legal-card__map:hover{color:#ae3115;border-bottom-color:#ae3115}
+@media (max-width:520px){
+	.nexxi-legal-card__title{font-size:16px}
+	.nexxi-legal-card__row{grid-template-columns:1fr;row-gap:1px}
+	.nexxi-legal-card__list{gap:9px}
+}
+</style>
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter items-start">
 <div class="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-space-md">
+<?php if ( $has_legal_card ) : ?>
+<div class="sm:col-span-2 lg:col-span-1 bg-surface-container-lowest rounded-xl p-space-md shadow-[0_8px_24px_-4px_rgba(27,42,89,0.05)] nexxi-legal-card">
+<span class="w-11 h-11 rounded-full bg-secondary-fixed text-secondary flex items-center justify-center shrink-0" style="margin-top:2px;"><span class="material-symbols-outlined text-[22px]">storefront</span></span>
+<div class="nexxi-legal-card__body">
+<span class="nexxi-legal-card__eyebrow">Thông tin đơn vị &amp; Trụ sở</span>
+<?php if ( $legal_name ) : ?>
+<h2 class="nexxi-legal-card__title"><?php echo esc_html( $legal_name ); ?></h2>
+<?php endif; ?>
+<dl class="nexxi-legal-card__list">
+<?php foreach ( $legal_rows as $row ) : ?>
+<div class="nexxi-legal-card__row">
+<dt class="nexxi-legal-card__label"><?php echo esc_html( $row[0] ); ?></dt>
+<dd class="nexxi-legal-card__val<?php echo $row[3] ? ' nexxi-legal-card__val--code' : ''; ?>">
+<?php if ( '' !== $row[2] ) : ?>
+<a class="nexxi-legal-card__map" href="<?php echo esc_url( $row[2] ); ?>" target="_blank" rel="noopener noreferrer" title="Xem vị trí trên Google Maps"><?php echo esc_html( $row[1] ); ?></a>
+<?php else : ?>
+<?php echo esc_html( $row[1] ); ?>
+<?php endif; ?>
+</dd>
+</div>
+<?php endforeach; ?>
+</dl>
+</div>
+</div>
+<?php endif; ?>
 <?php foreach ( $cards as $card ) :
 	$tag = $card[3] ? 'a' : 'div'; ?>
 <<?php echo $tag; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> class="bg-surface-container-lowest rounded-xl p-space-md shadow-[0_8px_24px_-4px_rgba(27,42,89,0.05)] flex items-start gap-space-sm<?php echo $card[3] ? ' hover:shadow-lg transition-all' : ''; ?>"<?php echo $card[3] ? ' href="' . esc_url( $card[3] ) . '"' . ( 0 === strpos( $card[3], 'http' ) ? ' target="_blank" rel="noopener"' : '' ) : ''; ?>>

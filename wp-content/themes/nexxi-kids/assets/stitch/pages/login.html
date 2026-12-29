@@ -175,7 +175,7 @@
 <!-- Remember & Forgot Password -->
 <div class="flex items-center justify-between pt-1">
 <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-<input checked="" class="w-4 h-4 rounded text-secondary bg-surface-container accent-secondary focus:ring-0 cursor-pointer" type="checkbox"/>
+<input class="w-4 h-4 rounded text-secondary bg-surface-container accent-secondary focus:ring-0 cursor-pointer" type="checkbox"/>
 <span class="font-body-md text-body-md text-on-surface-variant">Ghi nhớ đăng nhập</span>
 </label>
 <a class="font-label-md text-label-md text-secondary hover:underline transition-colors" href="#">
@@ -212,12 +212,13 @@
 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
 <div>
 <label class="block font-label-md text-label-md text-primary mb-1" for="reg-phone">
-                  Số điện thoại
+                  Số điện thoại <span class="text-secondary">*</span>
                 </label>
 <div class="relative">
 <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant">phone_iphone</span>
 <input class="w-full pl-12 pr-4 py-3 rounded-lg bg-surface-container-low font-body-md text-body-md text-on-surface placeholder:text-outline/70 focus:outline-none focus:bg-surface-container-lowest transition-all" id="reg-phone" placeholder="09xx xxx xxx" required="" type="tel"/>
 </div>
+<p class="font-body-sm text-body-sm text-outline mt-1 leading-snug">Dùng để phục vụ xác nhận đơn hàng, giao hàng và hỗ trợ đổi trả sau bán hàng (nếu phát sinh).</p>
 </div>
 <div>
 <label class="block font-label-md text-label-md text-primary mb-1" for="reg-email">
@@ -311,15 +312,6 @@
     } else {
       input.type = 'password';
       icon.textContent = 'visibility';
-    }
-  }
-
-  function toggleBabyFields(isChecked) {
-    const container = document.getElementById('baby-info-inputs');
-    if (isChecked) {
-      container.classList.remove('hidden');
-    } else {
-      container.classList.add('hidden');
     }
   }
 
