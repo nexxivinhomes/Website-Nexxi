@@ -818,15 +818,45 @@ function nexxi_kids_discount_percent( WC_Product $product ) {
  * Compute discounted price for a single regular price tier ($item_reg) under 'percent', 'amount_off', or 'fixed' mode.
  * Returns 0.0 when no valid discount applies (e.g. fixed price >= $item_reg).
  */
+/**
+ * Legal maximum cumulative promotional discount percentage (Article 7 Decree 81/2018/ND-CP & Decree 128/2024/ND-CP).
+ * Defaults strictly to 50%; can only be explicitly raised via filter during state-designated concentrated promotion periods.
+ *
+ * @return int
+ */
+function nexxi_kids_max_promo_discount_pct() {
+	$cap = (int) apply_filters( 'nexxi_kids_max_promo_discount_pct', 50 );
+	return max( 1, min( 100, $cap ) );
+}
+
+/**
+ * Clamp a selling price so the cumulative discount against $regular_price never exceeds nexxi_kids_max_promo_discount_pct().
+ *
+ * @param float $regular_price Base regular price.
+ * @param float $sale_price    Candidate discounted price.
+ * @return float
+ */
+function nexxi_kids_clamp_sale_price_to_promo_cap( $regular_price, $sale_price ) {
+	$regular_price = (float) $regular_price;
+	$sale_price    = (float) $sale_price;
+	if ( $regular_price <= 0 || $sale_price <= 0 ) {
+		return $sale_price;
+	}
+	$max_pct   = nexxi_kids_max_promo_discount_pct();
+	$min_floor = max( 1000.0, (float) ceil( $regular_price * ( 100.0 - (float) $max_pct ) / 100.0 ) );
+	return max( $min_floor, $sale_price );
+}
+
 function nexxi_kids_calc_discounted_price_for_regular( $item_reg, $mode, $val ) {
 	$item_reg = (float) $item_reg;
 	$val      = (float) $val;
 	if ( $item_reg <= 0 || $val <= 0 ) {
 		return 0.0;
 	}
-	$sale = 0.0;
+	$max_pct = (float) nexxi_kids_max_promo_discount_pct();
+	$sale    = 0.0;
 	if ( 'percent' === $mode ) {
-		$pct  = min( 95.0, max( 1.0, $val ) );
+		$pct  = min( $max_pct, max( 1.0, $val ) );
 		$sale = round( $item_reg * ( 100.0 - $pct ) / 100.0, -3 );
 		if ( $sale <= 0 || $sale >= $item_reg ) {
 			$sale = max( 1000.0, round( $item_reg * ( 100.0 - $pct ) / 100.0 ) );
@@ -835,6 +865,9 @@ function nexxi_kids_calc_discounted_price_for_regular( $item_reg, $mode, $val ) 
 		$sale = max( 1000.0, round( $item_reg - $val ) );
 	} elseif ( 'fixed' === $mode ) {
 		$sale = round( $val );
+	}
+	if ( $sale > 0 ) {
+		$sale = nexxi_kids_clamp_sale_price_to_promo_cap( $item_reg, $sale );
 	}
 	return ( $sale > 0 && $sale < $item_reg ) ? (float) $sale : 0.0;
 }
@@ -916,7 +949,7 @@ function nexxi_kids_calc_combined_variation_price( $item_reg, array $prog ) {
 	if ( $disc_prod + $disc_fs <= 0 ) {
 		return (float) round( $item_reg );
 	}
-	$final = max( 1000.0, round( $item_reg - $disc_prod - $disc_fs ) );
+	$final = nexxi_kids_clamp_sale_price_to_promo_cap( $item_reg, max( 1000.0, round( $item_reg - $disc_prod - $disc_fs ) ) );
 	return $final < $item_reg ? (float) $final : (float) round( $item_reg );
 }
 
@@ -935,6 +968,7 @@ function nexxi_kids_get_program_sale( WC_Product $product, $program = 'combined'
 	}
 	$max_reg = ! empty( $range['max_regular'] ) && (float) $range['max_regular'] >= $min_reg ? (float) $range['max_regular'] : $min_reg;
 	$reg     = $min_reg;
+	$max_pct = nexxi_kids_max_promo_discount_pct();
 
 	// 1. Check Regular Product Discount (🏷️ Giảm Giá SP)
 	$has_prod      = '1' === (string) get_post_meta( $pid, '_nexxi_has_prod_sale', true );
@@ -949,6 +983,7 @@ function nexxi_kids_get_program_sale( WC_Product $product, $program = 'combined'
 	if ( $has_prod && $max_reg > 0 ) {
 		$prod_mode = nexxi_kids_infer_program_mode( $prod_mode_raw, $prod_price, $prod_pct, $prod_amt_raw, $min_reg );
 		if ( 'percent' === $prod_mode && $prod_pct > 0 && $prod_pct <= 95 ) {
+			$prod_pct      = min( $max_pct, $prod_pct );
 			$prod_val      = (float) $prod_pct;
 			$prod_price    = nexxi_kids_calc_discounted_price_for_regular( $min_reg, 'percent', $prod_pct );
 			$prod_max_sale = nexxi_kids_calc_discounted_price_for_regular( $max_reg, 'percent', $prod_pct );
@@ -957,16 +992,17 @@ function nexxi_kids_get_program_sale( WC_Product $product, $program = 'combined'
 			$prod_price    = nexxi_kids_calc_discounted_price_for_regular( $min_reg, 'amount_off', $prod_val );
 			$prod_max_sale = nexxi_kids_calc_discounted_price_for_regular( $max_reg, 'amount_off', $prod_val );
 			if ( $prod_price > 0 && $min_reg > 0 ) {
-				$prod_pct = (int) round( ( 1.0 - $prod_price / $min_reg ) * 100.0 );
+				$prod_pct = min( $max_pct, (int) round( ( 1.0 - $prod_price / $min_reg ) * 100.0 ) );
 			}
 		} else {
 			$prod_mode = 'fixed';
 			$prod_val  = $prod_price;
 			if ( $prod_price > 0 && $prod_price < $max_reg ) {
-				$prod_max_sale = $prod_price;
-				$eff_min_p     = ( $prod_price < $min_reg ) ? $prod_price : $min_reg;
+				$prod_max_sale = nexxi_kids_clamp_sale_price_to_promo_cap( $max_reg, $prod_price );
+				$eff_min_p     = ( $prod_price < $min_reg ) ? nexxi_kids_clamp_sale_price_to_promo_cap( $min_reg, $prod_price ) : $min_reg;
 				$ref_r         = ( $prod_price < $min_reg ) ? $min_reg : $max_reg;
-				$prod_pct      = (int) round( ( 1.0 - $prod_price / $ref_r ) * 100.0 );
+				$eff_ref_s     = ( $prod_price < $min_reg ) ? $eff_min_p : $prod_max_sale;
+				$prod_pct      = min( $max_pct, (int) round( ( 1.0 - $eff_ref_s / $ref_r ) * 100.0 ) );
 				$prod_price    = $eff_min_p;
 			} else {
 				$prod_price = 0.0;
@@ -996,6 +1032,7 @@ function nexxi_kids_get_program_sale( WC_Product $product, $program = 'combined'
 	if ( $has_flash && $max_reg > 0 ) {
 		$fs_mode = nexxi_kids_infer_program_mode( $fs_mode_raw, $fs_price, $fs_pct, $fs_amt_raw, $min_reg );
 		if ( 'percent' === $fs_mode && $fs_pct > 0 && $fs_pct <= 95 ) {
+			$fs_pct      = min( $max_pct, $fs_pct );
 			$fs_val      = (float) $fs_pct;
 			$fs_price    = nexxi_kids_calc_discounted_price_for_regular( $min_reg, 'percent', $fs_pct );
 			$fs_max_sale = nexxi_kids_calc_discounted_price_for_regular( $max_reg, 'percent', $fs_pct );
@@ -1004,16 +1041,17 @@ function nexxi_kids_get_program_sale( WC_Product $product, $program = 'combined'
 			$fs_price    = nexxi_kids_calc_discounted_price_for_regular( $min_reg, 'amount_off', $fs_val );
 			$fs_max_sale = nexxi_kids_calc_discounted_price_for_regular( $max_reg, 'amount_off', $fs_val );
 			if ( $fs_price > 0 && $min_reg > 0 ) {
-				$fs_pct = (int) round( ( 1.0 - $fs_price / $min_reg ) * 100.0 );
+				$fs_pct = min( $max_pct, (int) round( ( 1.0 - $fs_price / $min_reg ) * 100.0 ) );
 			}
 		} else {
 			$fs_mode = 'fixed';
 			$fs_val  = $fs_price;
 			if ( $fs_price > 0 && $fs_price < $max_reg ) {
-				$fs_max_sale = $fs_price;
-				$eff_min_f   = ( $fs_price < $min_reg ) ? $fs_price : $min_reg;
+				$fs_max_sale = nexxi_kids_clamp_sale_price_to_promo_cap( $max_reg, $fs_price );
+				$eff_min_f   = ( $fs_price < $min_reg ) ? nexxi_kids_clamp_sale_price_to_promo_cap( $min_reg, $fs_price ) : $min_reg;
 				$ref_rf      = ( $fs_price < $min_reg ) ? $min_reg : $max_reg;
-				$fs_pct      = (int) round( ( 1.0 - $fs_price / $ref_rf ) * 100.0 );
+				$eff_ref_f   = ( $fs_price < $min_reg ) ? $eff_min_f : $fs_max_sale;
+				$fs_pct      = min( $max_pct, (int) round( ( 1.0 - $eff_ref_f / $ref_rf ) * 100.0 ) );
 				$fs_price    = $eff_min_f;
 			} else {
 				$fs_price = 0.0;
@@ -1032,8 +1070,12 @@ function nexxi_kids_get_program_sale( WC_Product $product, $program = 'combined'
 	// Admin-specific isolated views
 	if ( 'regular_admin' === $program ) {
 		$fs_active_now = $has_flash && nexxi_kids_is_flash_sale_live();
-		$comb_min      = ( $has_prod && $fs_active_now ) ? max( 1000.0, $reg - max( 0.0, $reg - $prod_price ) - max( 0.0, $reg - $fs_price ) ) : ( $has_prod ? $prod_price : $reg );
-		$comb_max      = ( $has_prod && $fs_active_now ) ? max( 1000.0, $max_reg - max( 0.0, $max_reg - $prod_max_sale ) - max( 0.0, $max_reg - $fs_max_sale ) ) : ( $has_prod ? $prod_max_sale : $max_reg );
+		$comb_min      = ( $has_prod && $fs_active_now )
+			? nexxi_kids_clamp_sale_price_to_promo_cap( $reg, max( 1000.0, $reg - max( 0.0, $reg - $prod_price ) - max( 0.0, $reg - $fs_price ) ) )
+			: ( $has_prod ? $prod_price : $reg );
+		$comb_max      = ( $has_prod && $fs_active_now )
+			? nexxi_kids_clamp_sale_price_to_promo_cap( $max_reg, max( 1000.0, $max_reg - max( 0.0, $max_reg - $prod_max_sale ) - max( 0.0, $max_reg - $fs_max_sale ) ) )
+			: ( $has_prod ? $prod_max_sale : $max_reg );
 		return array(
 			'on_sale'           => $has_prod,
 			'mode'              => $has_prod ? $prod_mode : '',
@@ -1042,19 +1084,23 @@ function nexxi_kids_get_program_sale( WC_Product $product, $program = 'combined'
 			'max_regular'       => $max_reg,
 			'sale'              => $has_prod ? $prod_price : $reg,
 			'max_sale'          => $has_prod ? $prod_max_sale : $max_reg,
-			'pct'               => $has_prod ? $prod_pct : 0,
+			'pct'               => $has_prod ? min( $max_pct, $prod_pct ) : 0,
 			'other_active'      => $fs_active_now,
-			'other_pct'         => $fs_pct,
+			'other_pct'         => min( $max_pct, $fs_pct ),
 			'other_sale'        => $fs_price,
 			'other_max_sale'    => $fs_max_sale,
 			'combined_sale'     => $comb_min,
 			'combined_max_sale' => $comb_max,
-			'combined_pct'      => ( $has_prod && $fs_active_now ) ? min( 95, $prod_pct + $fs_pct ) : $prod_pct,
+			'combined_pct'      => ( $has_prod && $fs_active_now ) ? min( $max_pct, $prod_pct + $fs_pct ) : min( $max_pct, $prod_pct ),
 		);
 	}
 	if ( 'flash_admin' === $program ) {
-		$comb_min = ( $has_prod && $has_flash ) ? max( 1000.0, $reg - max( 0.0, $reg - $prod_price ) - max( 0.0, $reg - $fs_price ) ) : ( $has_flash ? $fs_price : $reg );
-		$comb_max = ( $has_prod && $has_flash ) ? max( 1000.0, $max_reg - max( 0.0, $max_reg - $prod_max_sale ) - max( 0.0, $max_reg - $fs_max_sale ) ) : ( $has_flash ? $fs_max_sale : $max_reg );
+		$comb_min = ( $has_prod && $has_flash )
+			? nexxi_kids_clamp_sale_price_to_promo_cap( $reg, max( 1000.0, $reg - max( 0.0, $reg - $prod_price ) - max( 0.0, $reg - $fs_price ) ) )
+			: ( $has_flash ? $fs_price : $reg );
+		$comb_max = ( $has_prod && $has_flash )
+			? nexxi_kids_clamp_sale_price_to_promo_cap( $max_reg, max( 1000.0, $max_reg - max( 0.0, $max_reg - $prod_max_sale ) - max( 0.0, $max_reg - $fs_max_sale ) ) )
+			: ( $has_flash ? $fs_max_sale : $max_reg );
 		return array(
 			'on_sale'           => $has_flash,
 			'mode'              => $has_flash ? $fs_mode : '',
@@ -1063,14 +1109,14 @@ function nexxi_kids_get_program_sale( WC_Product $product, $program = 'combined'
 			'max_regular'       => $max_reg,
 			'sale'              => $has_flash ? $fs_price : $reg,
 			'max_sale'          => $has_flash ? $fs_max_sale : $max_reg,
-			'pct'               => $has_flash ? $fs_pct : 0,
+			'pct'               => $has_flash ? min( $max_pct, $fs_pct ) : 0,
 			'other_active'      => $has_prod,
-			'other_pct'         => $prod_pct,
+			'other_pct'         => min( $max_pct, $prod_pct ),
 			'other_sale'        => $prod_price,
 			'other_max_sale'    => $prod_max_sale,
 			'combined_sale'     => $comb_min,
 			'combined_max_sale' => $comb_max,
-			'combined_pct'      => ( $has_prod && $has_flash ) ? min( 95, $prod_pct + $fs_pct ) : $fs_pct,
+			'combined_pct'      => ( $has_prod && $has_flash ) ? min( $max_pct, $prod_pct + $fs_pct ) : min( $max_pct, $fs_pct ),
 		);
 	}
 
@@ -1084,13 +1130,16 @@ function nexxi_kids_get_program_sale( WC_Product $product, $program = 'combined'
 		$fs_pct      = 0;
 	}
 
-	// Cumulative / stacked when BOTH programs are active!
+	// Cumulative / stacked when BOTH programs are active — strictly clamped to legal promo ceiling (<= 50% per Decree 81/2018 & 128/2024)!
 	if ( $has_prod && $has_flash ) {
 		$disc_prod     = max( 0.0, $reg - $prod_price );
 		$disc_fs       = max( 0.0, $reg - $fs_price );
-		$combined_sale = max( 1000.0, $reg - $disc_prod - $disc_fs );
-		$combined_max  = max( 1000.0, $max_reg - max( 0.0, $max_reg - $prod_max_sale ) - max( 0.0, $max_reg - $fs_max_sale ) );
-		$combined_pct  = min( 95, $prod_pct + $fs_pct );
+		$combined_sale = nexxi_kids_clamp_sale_price_to_promo_cap( $reg, max( 1000.0, $reg - $disc_prod - $disc_fs ) );
+		$combined_max  = nexxi_kids_clamp_sale_price_to_promo_cap( $max_reg, max( 1000.0, $max_reg - max( 0.0, $max_reg - $prod_max_sale ) - max( 0.0, $max_reg - $fs_max_sale ) ) );
+		$combined_pct  = min( $max_pct, $prod_pct + $fs_pct );
+		if ( $reg > 0 && $combined_sale < $reg ) {
+			$combined_pct = min( $max_pct, (int) round( ( 1.0 - $combined_sale / $reg ) * 100.0 ) );
+		}
 		return array(
 			'on_sale'       => true,
 			'regular'       => $reg,

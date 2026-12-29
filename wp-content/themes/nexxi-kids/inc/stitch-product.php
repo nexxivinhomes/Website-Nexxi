@@ -517,12 +517,23 @@ function nexxi_kids_pdp_tabs( WC_Product $product ) {
 <div class="space-y-space-lg" id="tabContent-desc">
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-start">
 <div class="<?php echo $side_image ? 'lg:col-span-7' : 'lg:col-span-12'; ?> space-y-space-md">
-<div class="space-y-space-xs"><span class="font-label-sm text-label-sm text-secondary uppercase tracking-widest font-bold">Boutique Craftsmanship</span>
+<div class="space-y-space-xs"><span class="font-label-sm text-label-sm text-secondary uppercase tracking-widest font-bold">Thiết Kế Tinh Tế Từ Xưởng NEXXI</span>
 <h2 class="font-headline-md text-headline-md text-primary">Nâng niu từng nụ cười và bước nhảy chân sáo của con</h2>
 <div class="font-body-lg text-body-lg text-on-surface-variant leading-relaxed space-y-space-sm nexxi-prose"><?php echo $description ? wp_kses_post( wpautop( do_shortcode( $description ) ) ) : '<p>Thông tin chi tiết về sản phẩm đang được NEXXI cập nhật.</p>'; ?></div></div>
 <?php if ( $specs ) : ?><div class="grid grid-cols-1 sm:grid-cols-2 gap-space-sm pt-space-xs">
 <?php foreach ( $specs as $spec ) : ?><div class="bg-surface-container-low p-space-md rounded-lg"><span class="font-label-sm text-label-sm text-outline"><?php echo esc_html( $spec[0] ); ?></span><p class="font-title-md text-title-md text-primary"><?php echo esc_html( $spec[1] ); ?></p></div><?php endforeach; ?>
 </div><?php endif; ?>
+<div class="bg-surface-container-low rounded-xl p-space-md md:p-space-lg border border-outline-variant/20 space-y-2.5">
+<div class="flex items-center gap-2 text-primary">
+<span class="material-symbols-outlined text-secondary text-[20px]">verified</span>
+<h3 class="font-title-md text-title-md text-primary font-bold m-0">Thông Tin Xuất Xứ &amp; Lưu Ý An Toàn Cho Bé</h3>
+</div>
+<ul class="space-y-1.5 font-body-sm text-body-sm text-on-surface-variant m-0 pl-5 list-disc">
+<li><strong class="text-primary">Thương hiệu &amp; Đơn vị chịu trách nhiệm:</strong> NEXXI Kids Fashion — Hộ Kinh Doanh Thời Trang Trẻ Em Ái Loan (40 Phan Chu Trinh, P. Tân Sơn Nhì, TP. Hồ Chí Minh).</li>
+<li><strong class="text-primary">Xuất xứ hàng hóa:</strong> Thiết kế và sản xuất tại <strong>Việt Nam</strong> <em>(tuân thủ nhãn hàng hóa theo Nghị định 37/2026/NĐ-CP và Sửa đổi 01:2026 QCVN 01:2017/BCT)</em>.</li>
+<li><strong class="text-primary">Lưu ý an toàn cho bé:</strong> Nên giặt nhẹ trước khi cho bé mặc lần đầu. Đối với các mẫu có chi tiết trang trí (nơ, nút, hạt đính, dây rút, khóa kéo) hoặc sản phẩm dành cho trẻ dưới 36 tháng tuổi, ba mẹ vui lòng kiểm tra độ chắc chắn của phụ kiện trước khi mặc và không để bé ngậm hoặc kéo rời chi tiết nhỏ.</li>
+</ul>
+</div>
 </div>
 <?php if ( $side_image ) : ?><div class="lg:col-span-5"><div class="relative rounded-xl overflow-hidden shadow-lg bg-surface-container"><img class="w-full h-80 object-cover" src="<?php echo esc_url( $side_image ); ?>" alt="<?php echo esc_attr( function_exists( 'nexxi_seo_clean_product_title' ) ? nexxi_seo_clean_product_title( $product->get_name() ) : $product->get_name() ); ?>" width="<?php echo (int) $side_w; ?>" height="<?php echo (int) $side_h; ?>" loading="lazy" decoding="async"><div class="p-space-md bg-surface-container-low"><p class="font-label-md text-label-md text-primary">Từng đường may được NEXXI hoàn thiện tỉ mỉ</p><p class="font-body-sm text-body-sm text-on-surface-variant">Chất liệu mềm mại, phom dáng gọn gàng để bé thoải mái vận động.</p></div></div></div><?php endif; ?>
 </div>

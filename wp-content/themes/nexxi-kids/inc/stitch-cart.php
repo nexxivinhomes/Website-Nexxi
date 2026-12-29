@@ -653,7 +653,7 @@ function nexxi_kids_stitch_cart_content() {
 				<div class="flex flex-wrap items-center justify-between gap-space-sm pt-space-lg"><div class="flex gap-space-xs"><input class="bg-surface-container-low px-space-md py-space-xs rounded-full font-body-md text-body-md" type="text" name="coupon_code" placeholder="Mã giảm giá" aria-label="Mã giảm giá"><button class="bg-secondary-fixed text-secondary hover:bg-secondary-container hover:text-on-secondary px-space-md py-space-xs rounded-full font-label-md text-label-md" type="submit" name="apply_coupon" value="Áp dụng">Áp dụng</button></div><button class="bg-surface-container text-primary hover:bg-primary hover:text-on-primary px-space-md py-space-xs rounded-full font-label-md text-label-md" type="submit" name="update_cart" value="Cập nhật giỏ hàng">Cập nhật giỏ hàng</button></div>
 				<?php wp_nonce_field( 'woocommerce-cart', 'woocommerce-cart-nonce' ); ?>
 			</form></div>
-			<aside class="lg:col-span-4"><div class="bg-surface-container-lowest rounded-lg p-space-lg shadow-sm nexxi-stitch-cart-totals"><h2 class="font-headline-md text-headline-md text-primary mb-space-md">Tóm Tắt Giỏ Hàng</h2><?php woocommerce_cart_totals(); ?></div></aside>
+			<aside class="lg:col-span-4"><div class="bg-surface-container-lowest rounded-lg p-space-lg shadow-sm nexxi-stitch-cart-totals"><h2 class="font-headline-md text-headline-md text-primary mb-space-md">Tóm Tắt Giỏ Hàng</h2><?php woocommerce_cart_totals(); ?><p class="font-body-sm text-body-sm text-outline mt-space-sm pt-space-xs border-t border-outline-variant/25" style="line-height:1.45;">Giá đã bao gồm thuế theo quy định áp dụng cho Hộ kinh doanh (không phát sinh thuế phụ thu).</p></div></aside>
 		</div>
 		<?php endif; ?>
 	</div></main>
