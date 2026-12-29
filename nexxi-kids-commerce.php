@@ -2,7 +2,7 @@
 /**
  * Plugin Name: NEXXI Kids Commerce
  * Description: Size recommendations, Pancake POS SKU & Variation Image Manager, Yoast SEO REST Bridge, Unlimited WC REST Variations Sync Bridge, Edge .htaccess Rules & Fast Well-Known 404 Guard, and NEXXI Kids service details for WooCommerce.
- * Version: 1.6.7
+ * Version: 1.6.8
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
@@ -183,7 +183,7 @@ add_action(
 );
 
 final class Nexxi_Kids_Commerce {
-	const VERSION = '1.6.7';
+	const VERSION = '1.6.8';
 
 	public function __construct() {
 		add_action( 'wp_enqueue_scripts', array( $this, 'assets' ) );
@@ -271,7 +271,7 @@ final class Nexxi_Kids_Commerce {
 
 	public function product_service_note() {
 		if ( ! function_exists( 'is_product' ) || ! is_product() ) { return; }
-		echo '<div class="nexxi-product-perks"><span>✓ ' . esc_html__( 'Chất liệu mềm mại, thoải mái vận động', 'nexxi-kids-commerce' ) . '</span><span>↻ ' . esc_html__( 'Hỗ trợ 15 ngày đổi hàng', 'nexxi-kids-commerce' ) . '</span><span>⌂ ' . esc_html__( 'Miễn phí ship toàn quốc', 'nexxi-kids-commerce' ) . '</span></div>';
+		echo '<div class="nexxi-product-perks"><span>✓ ' . esc_html__( 'Chất liệu mềm mại, thoải mái vận động', 'nexxi-kids-commerce' ) . '</span><span>↻ ' . esc_html__( 'Hỗ trợ 15 ngày đổi hàng (ship 1 chiều)', 'nexxi-kids-commerce' ) . '</span><span>⌂ ' . esc_html__( 'Freeship đơn mua mới & lỗi NSX', 'nexxi-kids-commerce' ) . '</span></div>';
 		if ( shortcode_exists( 'nexxi_size_guide' ) ) { echo '<details class="nexxi-size-details"><summary>' . esc_html__( 'Chưa biết chọn size? Xem gợi ý size', 'nexxi-kids-commerce' ) . '</summary>' . $this->size_guide( array( 'compact' => 'yes' ) ) . '</details>'; }
 	}
 
@@ -281,7 +281,7 @@ final class Nexxi_Kids_Commerce {
 		$total = (float) WC()->cart->get_displayed_subtotal();
 		$remaining = max( 0, $threshold - $total );
 		$progress = min( 100, $threshold > 0 ? ( $total / $threshold ) * 100 : 100 );
-		$message = $remaining > 0 ? sprintf( __( 'Mua thêm %s để nhận ưu đãi miễn phí ship toàn quốc.', 'nexxi-kids-commerce' ), wp_strip_all_tags( wc_price( $remaining ) ) ) : __( 'Miễn phí ship toàn quốc cho đơn hàng!', 'nexxi-kids-commerce' );
+		$message = $remaining > 0 ? sprintf( __( 'Mua thêm %s để nhận ưu đãi Freeship toàn quốc cho đơn hàng đặt mua mới.', 'nexxi-kids-commerce' ), wp_strip_all_tags( wc_price( $remaining ) ) ) : __( 'Freeship toàn quốc cho đơn hàng đặt mua mới! Hỗ trợ xem hàng đồng kiểm cùng shipper.', 'nexxi-kids-commerce' );
 		echo '<div class="nexxi-shipping-progress"><p>' . esc_html( $message ) . '</p><div class="nexxi-shipping-progress__track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' . esc_attr( (string) round( $progress ) ) . '"><span style="width:' . esc_attr( (string) $progress ) . '%"></span></div></div>';
 	}
 
