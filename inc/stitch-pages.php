@@ -333,8 +333,8 @@ function nexxi_kids_about_main( $post = null ) {
 	$about_terms_url   = nexxi_kids_page_url( 'dieu-khoan-su-dung' );
 	$about_offers      = array(
 		'Giảm giá lên đến 40%',
-		'Freeship cho toàn bộ đơn hàng',
-		'Đổi trả trong vòng 15 ngày',
+		'Freeship đơn đặt mua mới & đơn lỗi NSX',
+		'Đổi hàng 15 ngày (hỗ trợ ship 1 chiều khi đổi size/màu/mẫu)',
 		'Mua 2 sản phẩm giảm thêm 5%',
 		'Mua 3 sản phẩm giảm thêm 7%',
 		'Mua 4 sản phẩm giảm thêm 10%',
@@ -359,7 +359,9 @@ function nexxi_kids_about_main( $post = null ) {
 				</div>
 
 				<ul class="space-y-2 font-body-md text-body-md text-on-surface-variant m-0 p-0 list-none">
-					<li><strong class="text-primary">Mã số thuế (MST):</strong> <?php echo esc_html( $about_tax_id ); ?></li>
+					<li><strong class="text-primary">MST / Mã số HKD:</strong> <?php echo esc_html( $about_tax_id ); ?></li>
+					<li><strong class="text-primary">Đăng ký lần đầu:</strong> 27/04/2016 · <strong class="text-primary">Thay đổi lần thứ 2:</strong> 17/11/2026</li>
+					<li><strong class="text-primary">Nơi cấp:</strong> Phòng Kinh tế, Hạ tầng và Đô thị Tân Sơn Nhì - TP. Hồ Chí Minh</li>
 					<li><strong class="text-primary">Địa chỉ trụ sở:</strong> <?php echo esc_html( $about_address ); ?></li>
 					<li>
 						<strong class="text-primary">Hotline/Zalo:</strong>

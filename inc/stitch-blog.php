@@ -664,7 +664,7 @@ function nexxi_kids_single_post_main() {
 							<span class="material-symbols-outlined">swap_horizontal_circle</span>
 							<div>
 								<strong>Hỗ trợ 15 ngày đổi hàng</strong>
-								<span>Đổi size hoặc đổi mẫu nhanh chóng</span>
+								<span>Đổi size, màu hoặc mẫu ngang/hơn giá (hỗ trợ ship 1 chiều)</span>
 							</div>
 						</a>
 					</div>

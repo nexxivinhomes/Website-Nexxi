@@ -934,12 +934,12 @@ final class Nexxi_SKU_SEO_Sync {
 				. '</ul>'
 				. '<h3>Bảng màu &amp; Gợi ý chọn size theo cân nặng</h3>'
 				. '<ul>'
-				. '<li><strong>Đa dạng kích cỡ chuẩn phom Việt:</strong> Ba mẹ có thể nhập cân nặng và chiều cao của bé vào khung <em>Bảng Quy Đổi Kích Cỡ Trang Phục</em> ngay phía trên trang sản phẩm để chọn đúng size vừa vặn nhất.</li>'
+				. '<li><strong>Đa dạng kích cỡ chuẩn phom Việt:</strong> Ba mẹ có thể nhập cân nặng và chiều cao của bé vào khung <em>Bảng Quy Đổi Kích Cỡ Trang Phục</em> ngay phía trên trang sản phẩm để chọn đúng size vừa vặn.</li>'
 				. '</ul>'
 				. '<h3>Cam kết chính hãng từ NEXXI Kids</h3>'
 				. '<ul>'
 				. '<li><strong>Chuẩn mẫu thiết kế NEXXI Kids:</strong> Hình ảnh thực tế chính chủ, kiểm tra kỹ từng đường kim mũi chỉ trước khi đóng gói giao đến tay ba mẹ.</li>'
-				. '<li><strong>Hỗ trợ 15 ngày đổi hàng an tâm:</strong> Áp dụng <a href="' . esc_url( $return_url ) . '">chính sách hỗ trợ 15 ngày đổi hàng</a> nhanh chóng khi sản phẩm còn nguyên tem mác, chưa qua giặt ủi.</li>'
+				. '<li><strong>Hỗ trợ 15 ngày đổi hàng minh bạch:</strong> Hỗ trợ xem hàng đồng kiểm cùng shipper; áp dụng <a href="' . esc_url( $return_url ) . '">chính sách đổi hàng 15 ngày</a> (sản phẩm còn nguyên tem mác, chưa giặt ủi/sử dụng) — NEXXI lên đơn đổi &amp; hỗ trợ ship 1 chiều khi đổi size, màu hoặc sản phẩm ngang/hơn giá; miễn phí vận chuyển 2 chiều khi lỗi sản xuất, giao nhầm/thiếu.</li>'
 				. '</ul>';
 		}
 
@@ -1472,16 +1472,16 @@ final class Nexxi_SKU_SEO_Sync {
 		if ( $s_min > 0 && $s_max > 0 && $w_min > 0 && $w_max > 0 ) {
 			$size_span  = ( $s_min === $s_max ) ? ( 'Size ' . $s_min ) : ( 'Size ' . $s_min . ' đến Size ' . $s_max );
 			$height_txt = ( $h_min > 0 && $h_max > 0 ) ? sprintf( ', chiều cao khoảng <strong>%d–%dcm</strong>', $h_min, $h_max ) : '';
-			$sec2_lis[] = '<li><strong>Dải kích cỡ chuẩn phom Việt:</strong> Sản phẩm có đủ <strong>' . esc_html( $size_span ) . '</strong> (tương ứng cân nặng tham khảo <strong>' . esc_html( $weight_range_txt ) . '</strong>' . $height_txt . '). Ba mẹ hãy nhập trực tiếp chiều cao và cân nặng của con vào khung <em>Bảng Quy Đổi Kích Cỡ Trang Phục</em> trên trang để nhận gợi ý size vừa vặn nhất; nếu bé trộm vía đầy đặn hoặc thích mặc rộng rãi, mẹ nên cân nhắc nhích lên 1 size.</li>';
+			$sec2_lis[] = '<li><strong>Dải kích cỡ chuẩn phom Việt:</strong> Sản phẩm có đủ <strong>' . esc_html( $size_span ) . '</strong> (tương ứng cân nặng tham khảo <strong>' . esc_html( $weight_range_txt ) . '</strong>' . $height_txt . '). Ba mẹ hãy nhập trực tiếp chiều cao và cân nặng của con vào khung <em>Bảng Quy Đổi Kích Cỡ Trang Phục</em> trên trang để nhận gợi ý size vừa vặn; nếu bé trộm vía đầy đặn hoặc thích mặc rộng rãi, mẹ nên cân nhắc nhích lên 1 size.</li>';
 		} else {
-			$sec2_lis[] = '<li><strong>Hướng dẫn chọn kích cỡ:</strong> Ba mẹ vui lòng đối chiếu chiều cao và cân nặng thực tế của bé tại khung <em>Bảng Quy Đổi Kích Cỡ Trang Phục</em> phía trên trang sản phẩm để chọn size thoải mái nhất cho con.</li>';
+			$sec2_lis[] = '<li><strong>Hướng dẫn chọn kích cỡ:</strong> Ba mẹ vui lòng đối chiếu chiều cao và cân nặng thực tế của bé tại khung <em>Bảng Quy Đổi Kích Cỡ Trang Phục</em> phía trên trang sản phẩm để chọn size thoải mái cho con.</li>';
 		}
 		$html_parts[] = '<ul>' . implode( "\n", $sec2_lis ) . '</ul>';
 
 		$html_parts[] = '<h3>Cam kết chính hãng từ NEXXI Kids</h3>'
 			. '<ul>'
 			. '<li><strong>Chuẩn mẫu thiết kế NEXXI Kids:</strong> Hình ảnh sản phẩm thực tế chính chủ do đội ngũ NEXXI thực hiện, từng sản phẩm đều được kiểm tra kỹ đường may và khuy cúc trước khi đóng gói. Khám phá thêm nhiều mẫu mới cùng dòng tại danh mục <a href="' . esc_url( $cat_url ) . '">' . esc_html( $cat_anchor ) . '</a>.</li>'
-			. '<li><strong>Hỗ trợ 15 ngày đổi hàng an tâm:</strong> NEXXI Kids áp dụng <a href="' . esc_url( $return_url ) . '">chính sách hỗ trợ 15 ngày đổi hàng</a> nhanh chóng nếu bé mặc chưa vừa size hoặc muốn đổi mẫu (khi sản phẩm còn nguyên tem mác, chưa qua giặt ủi và sử dụng).</li>'
+			. '<li><strong>Hỗ trợ 15 ngày đổi hàng minh bạch:</strong> NEXXI Kids hỗ trợ xem hàng đồng kiểm cùng shipper và áp dụng <a href="' . esc_url( $return_url ) . '">chính sách đổi hàng 15 ngày</a> (sản phẩm còn nguyên tem mác, chưa qua giặt ủi và sử dụng) — NEXXI lên đơn đổi &amp; hỗ trợ ship 1 chiều khi đổi size, màu hoặc sản phẩm ngang/hơn giá; miễn phí vận chuyển 2 chiều nếu lỗi sản xuất hoặc giao nhầm/thiếu.</li>'
 			. '</ul>';
 
 		$full_html = implode( "\n\n", $html_parts );

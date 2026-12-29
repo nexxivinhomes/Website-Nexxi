@@ -353,7 +353,7 @@ function nexxi_kids_schema_build_description( WC_Product $product, $clean_name =
 
 	$label = '' !== trim( (string) $clean_name ) ? trim( (string) $clean_name ) : 'Trang phục trẻ em';
 	return sprintf(
-		'%s chính hãng NEXXI Kids Fashion, chất liệu mềm thoáng an toàn cho làn da của bé, miễn phí vận chuyển toàn quốc và hỗ trợ đổi hàng trong 15 ngày.',
+		'%s chính hãng NEXXI Kids Fashion, chất liệu mềm thoáng an toàn cho làn da của bé, miễn phí vận chuyển toàn quốc cho đơn đặt mua mới và hỗ trợ đổi hàng trong 15 ngày.',
 		$label
 	);
 }
@@ -615,20 +615,24 @@ function nexxi_kids_schema_resolve_merchandising_meta( WC_Product $product, $cle
 
 /**
  * Official NEXXI 15-day exchange/return policy Schema object (VN).
- * Customer pays return postal shipping when exchanging size/style (matches /doi-tra/ policy).
+ * - Defective / mis-shipped items: FreeReturn (NEXXI covers round-trip shipping).
+ * - Personal size/color/model exchange: ReturnFeesCustomerResponsibility (NEXXI covers 1-way shipping, customer covers 1-way; agreed before creating exchange order).
  *
  * @param bool $include_id Whether to attach the canonical @id (used on Organization node).
  * @return array<string, mixed>
  */
 function nexxi_kids_get_merchant_return_policy_schema( $include_id = false ) {
 	$policy = array(
-		'@type'                => 'MerchantReturnPolicy',
-		'applicableCountry'    => 'VN',
-		'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow',
-		'merchantReturnDays'   => 15,
-		'returnMethod'         => 'https://schema.org/ReturnByMail',
-		'returnFees'           => 'https://schema.org/ReturnFeesCustomerResponsibility',
-		'merchantReturnLink'   => home_url( '/doi-tra/' ),
+		'@type'                     => 'MerchantReturnPolicy',
+		'applicableCountry'         => 'VN',
+		'returnPolicyCountry'       => 'VN',
+		'returnPolicyCategory'      => 'https://schema.org/MerchantReturnFiniteReturnWindow',
+		'merchantReturnDays'        => 15,
+		'returnMethod'              => 'https://schema.org/ReturnByMail',
+		'returnFees'                => 'https://schema.org/ReturnFeesCustomerResponsibility',
+		'itemDefectReturnFees'      => 'https://schema.org/FreeReturn',
+		'customerRemorseReturnFees' => 'https://schema.org/ReturnFeesCustomerResponsibility',
+		'merchantReturnLink'        => home_url( '/doi-tra/' ),
 	);
 
 	if ( $include_id ) {
@@ -715,6 +719,50 @@ function nexxi_kids_get_offer_shipping_details_schema( $include_id = false ) {
 }
 
 /**
+ * Official NEXXI Organization-level ShippingService schema object (Schema.org compliant for Organization.hasShippingService).
+ * Applies nationwide free shipping within Vietnam for new orders placed on nexxi.vn.
+ *
+ * @return array<string, mixed>
+ */
+function nexxi_kids_get_organization_shipping_service_schema() {
+	return array(
+		'@type'              => 'ShippingService',
+		'@id'                => home_url( '/van-chuyen/#shipping-service-vn' ),
+		'name'               => 'Miễn phí vận chuyển toàn quốc cho đơn đặt mua mới NEXXI Kids',
+		'shippingConditions' => array(
+			'@type'               => 'ShippingConditions',
+			'shippingRate'        => array(
+				'@type'    => 'MonetaryAmount',
+				'value'    => '0',
+				'currency' => 'VND',
+			),
+			'shippingDestination' => array(
+				'@type'          => 'DefinedRegion',
+				'addressCountry' => 'VN',
+			),
+			'transitTime'         => array(
+				'@type'    => 'ServicePeriod',
+				'duration' => array(
+					'@type'    => 'QuantitativeValue',
+					'minValue' => 1,
+					'maxValue' => 5,
+					'unitCode' => 'DAY',
+				),
+			),
+		),
+		'handlingTime'       => array(
+			'@type'    => 'ServicePeriod',
+			'duration' => array(
+				'@type'    => 'QuantitativeValue',
+				'minValue' => 0,
+				'maxValue' => 1,
+				'unitCode' => 'DAY',
+			),
+		),
+	);
+}
+
+/**
  * Resolve ISO 8601 (YYYY-MM-DD) priceValidUntil date for a product or its variations.
  *
  * @param WC_Product               $product WooCommerce product instance.
@@ -796,7 +844,7 @@ function nexxi_kids_schema_build_offer_node( $offer_url, $sale_price, $regular_p
 	$offer['itemCondition']           = 'https://schema.org/NewCondition';
 	$offer['availability']            = $availability;
 	$offer['seller']                  = array( '@id' => home_url( '/#organization' ) );
-	$offer['shippingDetails']         = array( '@id' => home_url( '/van-chuyen/#shipping-vn' ) );
+	$offer['shippingDetails']         = nexxi_kids_get_offer_shipping_details_schema( false );
 	$offer['hasMerchantReturnPolicy'] = array( '@id' => home_url( '/doi-tra/#return-policy' ) );
 
 	return $offer;
@@ -1973,7 +2021,7 @@ function nexxi_kids_filter_wpseo_schema_organization( $data, $context = null ) {
 
 	$data['sameAs']                  = array_values( $merged_same_as );
 	$data['hasMerchantReturnPolicy'] = nexxi_kids_get_merchant_return_policy_schema( true );
-	$data['hasShippingService']      = nexxi_kids_get_offer_shipping_details_schema( true );
+	$data['hasShippingService']      = nexxi_kids_get_organization_shipping_service_schema();
 	$data['hasMemberProgram']        = nexxi_kids_get_member_program_schema();
 
 	return $data;
