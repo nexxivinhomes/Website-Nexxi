@@ -1169,7 +1169,51 @@ add_action(
 		}
 	}
 
+	function collectGoogleMeasurementIds() {
+		var ids = ['GT-NNXM2DLF'];
+		var addId = function(rawId) {
+			if (!rawId) return;
+			var clean = String(rawId).trim();
+			if (/^(?:G|GT|AW|UA)-[A-Z0-9_-]+$/i.test(clean) && ids.indexOf(clean) === -1) {
+				ids.push(clean);
+			}
+		};
+		try {
+			var scripts = d.querySelectorAll('script[data-nexxi-consent="analytics"][data-src], script[src*="googletagmanager.com/gtag/js"]');
+			for (var i = 0; i < scripts.length; i++) {
+				var u = scripts[i].getAttribute('data-src') || scripts[i].getAttribute('src') || '';
+				var m = u.match(/[?&]id=([A-Z0-9_-]+)/i);
+				if (m && m[1]) addId(m[1]);
+			}
+			if (Array.isArray(w.dataLayer)) {
+				for (var j = 0; j < w.dataLayer.length; j++) {
+					var entry = w.dataLayer[j];
+					if (entry && entry[0] === 'config' && typeof entry[1] === 'string') {
+						addId(entry[1]);
+					}
+				}
+			}
+			if (w.google_tag_data && w.google_tag_data.tidr && w.google_tag_data.tidr.destination) {
+				for (var k in w.google_tag_data.tidr.destination) {
+					if (Object.prototype.hasOwnProperty.call(w.google_tag_data.tidr.destination, k)) {
+						addId(k);
+					}
+				}
+			}
+		} catch (e) {}
+		return ids;
+	}
+
+	function syncGaDisableFlags(analyticsAllowed) {
+		var disabled = !Boolean(analyticsAllowed);
+		var ids = collectGoogleMeasurementIds();
+		for (var i = 0; i < ids.length; i++) {
+			w['ga-disable-' + ids[i]] = disabled;
+		}
+	}
+
 	function updateGoogleConsent(analytics, marketing) {
+		syncGaDisableFlags(analytics);
 		w.gtag('consent', 'update', {
 			ad_storage: marketing ? 'granted' : 'denied',
 			ad_user_data: marketing ? 'granted' : 'denied',
@@ -1295,6 +1339,7 @@ add_action(
 	}
 
 	function applyStateRuntime(prevAnalytics, prevMarketing, isUserAction) {
+		syncGaDisableFlags(state.analytics);
 		updateGoogleConsent(state.analytics, state.marketing);
 		if (state.analytics) {
 			activateDeferredScripts('analytics');
@@ -1314,6 +1359,12 @@ add_action(
 		}
 	}
 
+	// Enforce default-denied & GPC protection before any GA4 tag can run.
+	if (!state.decided && hasGPC) {
+		state.analytics = false;
+		state.marketing = false;
+	}
+	syncGaDisableFlags(state.analytics);
 	if (state.decided && (state.analytics || state.marketing)) {
 		updateGoogleConsent(state.analytics, state.marketing);
 	}
@@ -1395,6 +1446,7 @@ add_action(
 	w.nexxiConsent = api;
 
 	function onDomReady() {
+		syncGaDisableFlags(state.analytics);
 		if (state.decided) {
 			if (state.analytics) activateDeferredScripts('analytics');
 			if (state.marketing) activateDeferredScripts('marketing');

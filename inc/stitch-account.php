@@ -687,20 +687,15 @@ function nexxi_kids_account_addresses_view( WP_User $user ) {
 		? '<a class="inline-flex items-center gap-1.5 px-space-md py-1.5 rounded-full bg-surface-container-lowest text-primary hover:bg-secondary-fixed hover:text-on-secondary-fixed transition-colors font-label-sm text-label-sm font-bold shadow-sm self-start sm:self-auto no-underline" href="' . esc_url( $base_url ) . '"><span class="material-symbols-outlined text-[16px]">arrow_back</span><span>Quay lại sổ địa chỉ</span></a>'
 		: '<a class="inline-flex items-center gap-space-xs bg-primary text-on-primary px-space-md py-space-xs rounded-full font-label-md text-label-md hover:bg-primary-container transition-all shadow-sm self-start sm:self-auto no-underline" href="' . esc_url( add_query_arg( 'nexxi_addr_edit', 'new', $base_url ) ) . '"><span class="material-symbols-outlined text-[18px]">add</span><span>+ Thêm Địa Chỉ Mới</span></a>';
 
-	$countries = function_exists( 'WC' ) && WC()->countries ? WC()->countries->get_allowed_countries() : array( 'VN' => 'Việt Nam' );
-	if ( ! isset( $countries['VN'] ) ) {
-		$countries = array( 'VN' => 'Việt Nam' ) + $countries;
-	}
-
 	$val_label     = $editing ? $editing['label'] : 'Nhà riêng';
 	$val_recipient = $editing ? $editing['recipient'] : nexxi_kids_account_name( $user );
 	$val_phone     = $editing ? $editing['phone'] : get_user_meta( $uid, 'billing_phone', true );
-	$val_country   = ( $editing && ! empty( $editing['country'] ) ) ? $editing['country'] : 'VN';
 	$val_city      = $editing && isset( $editing['city'] ) ? $editing['city'] : '';
 	$val_ward      = $editing && isset( $editing['ward'] ) ? $editing['ward'] : '';
 	$val_addr1     = $editing ? $editing['address_1'] : '';
 	$val_def       = $editing ? ! empty( $editing['is_default'] ) : true;
 	$input_cls     = 'w-full bg-surface-container-low border border-outline-variant/40 rounded-full px-4 py-3 font-body-md text-body-md text-on-surface outline-none focus:bg-surface-container-lowest focus:border-secondary-container transition-all';
+	$privacy_url   = nexxi_kids_page_url( 'chinh-sach-bao-mat' );
 
 	$provinces = nexxi_kids_vn_provinces_options( $val_city );
 	$wards     = nexxi_kids_vn_wards_options( $val_city, $val_ward );
@@ -759,14 +754,7 @@ function nexxi_kids_account_addresses_view( WP_User $user ) {
 </select>
 </div>
 
-<div>
-<label class="block font-label-md text-label-md text-primary font-bold mb-1.5" for="nexxi-addr-country">Quốc gia / Khu vực <span class="text-secondary">*</span></label>
-<select id="nexxi-addr-country" name="addr_country" required class="<?php echo esc_attr( $input_cls ); ?>">
-<?php foreach ( $countries as $code => $cname ) : ?>
-<option value="<?php echo esc_attr( $code ); ?>" <?php selected( $val_country, $code ); ?>><?php echo esc_html( $cname ); ?></option>
-<?php endforeach; ?>
-</select>
-</div>
+<input type="hidden" id="nexxi-addr-country" name="addr_country" value="VN">
 
 <label class="flex items-center gap-2.5 cursor-pointer pt-1">
 <input type="checkbox" name="addr_is_default" value="1" <?php checked( $val_def ); ?> class="w-4 h-4 accent-secondary rounded">
@@ -780,6 +768,7 @@ function nexxi_kids_account_addresses_view( WP_User $user ) {
 </button>
 <a href="<?php echo esc_url( $base_url ); ?>" class="inline-flex items-center px-space-lg py-3 rounded-full bg-surface-container-high text-primary hover:bg-surface-container-highest font-label-md text-label-md font-bold no-underline transition-colors">Hủy</a>
 </div>
+<p class="font-body-sm text-body-sm text-outline leading-relaxed pt-1">Thông tin địa chỉ nhận hàng chỉ phục vụ giao nhận đơn hàng nội địa Việt Nam theo <a class="text-secondary font-semibold underline hover:text-primary" href="<?php echo esc_url( $privacy_url ); ?>">Chính sách bảo mật</a>.</p>
 </form>
 <?php else : ?>
 <p class="font-body-md text-body-md text-on-surface-variant mb-space-md">Mẹ có thể lưu nhiều địa chỉ nhận hàng (Nhà riêng, Cơ quan, Nhà ông bà...) và chọn địa chỉ muốn giao đến bất cứ lúc nào.</p>
@@ -1274,9 +1263,11 @@ add_filter( 'woocommerce_default_address_fields', static function ( $fields ) {
 		'priority' => 60,
 	);
 	if ( isset( $fields['country'] ) ) {
-		$fields['country']['label']    = 'Quốc gia / Khu vực';
+		$fields['country']['type']     = 'hidden';
+		$fields['country']['label']    = '';
 		$fields['country']['default']  = 'VN';
-		$fields['country']['class']    = array( 'form-row-wide' );
+		$fields['country']['required'] = false;
+		$fields['country']['class']    = array( 'nexxi-country-hidden' );
 		$fields['country']['priority'] = 70;
 	}
 	return $fields;
@@ -1320,7 +1311,8 @@ add_filter( 'woocommerce_billing_fields', static function ( $fields ) {
 	if ( isset( $fields['billing_email'] ) ) {
 		$fields['billing_email']['required']    = true;
 		$fields['billing_email']['label']       = 'Địa chỉ email';
-		$fields['billing_email']['placeholder'] = 'Nhập email để nhận thông tin đơn hàng';
+		$fields['billing_email']['placeholder'] = 'Nhập email để nhận xác nhận đơn hàng & hỗ trợ sau bán hàng';
+		$fields['billing_email']['description'] = 'Dùng để gửi xác nhận đơn hàng, thông tin giao hàng và hỗ trợ đổi trả sau bán hàng (nếu phát sinh).';
 		$fields['billing_email']['class']       = array( 'form-row-wide' );
 		$fields['billing_email']['priority']    = 10;
 	}
@@ -1368,9 +1360,11 @@ add_filter( 'woocommerce_billing_fields', static function ( $fields ) {
 		'priority' => 60,
 	);
 	if ( isset( $fields['billing_country'] ) ) {
-		$fields['billing_country']['label']    = 'Quốc gia / Khu vực';
+		$fields['billing_country']['type']     = 'hidden';
+		$fields['billing_country']['label']    = '';
 		$fields['billing_country']['default']  = 'VN';
-		$fields['billing_country']['class']    = array( 'form-row-wide' );
+		$fields['billing_country']['required'] = false;
+		$fields['billing_country']['class']    = array( 'nexxi-country-hidden' );
 		$fields['billing_country']['priority'] = 70;
 	}
 	return $fields;
@@ -1425,9 +1419,11 @@ add_filter( 'woocommerce_shipping_fields', static function ( $fields ) {
 		'priority' => 60,
 	);
 	if ( isset( $fields['shipping_country'] ) ) {
-		$fields['shipping_country']['label']    = 'Quốc gia / Khu vực';
+		$fields['shipping_country']['type']     = 'hidden';
+		$fields['shipping_country']['label']    = '';
 		$fields['shipping_country']['default']  = 'VN';
-		$fields['shipping_country']['class']    = array( 'form-row-wide' );
+		$fields['shipping_country']['required'] = false;
+		$fields['shipping_country']['class']    = array( 'nexxi-country-hidden' );
 		$fields['shipping_country']['priority'] = 70;
 	}
 	return $fields;
@@ -1495,22 +1491,21 @@ add_filter( 'woocommerce_address_to_edit', static function ( $address, $load_add
 
 	$country_key = $load_address . '_country';
 	if ( isset( $address[ $country_key ] ) ) {
-		$address[ $country_key ]['label']    = 'Quốc gia / Khu vực';
+		$address[ $country_key ]['type']     = 'hidden';
+		$address[ $country_key ]['label']    = '';
 		$address[ $country_key ]['default']  = 'VN';
+		$address[ $country_key ]['value']    = 'VN';
+		$address[ $country_key ]['required'] = false;
+		$address[ $country_key ]['class']    = array( 'nexxi-country-hidden' );
 		$address[ $country_key ]['priority'] = 70;
-		if ( empty( $address[ $country_key ]['value'] ) ) {
-			$address[ $country_key ]['value'] = 'VN';
-		}
 	}
 
 	return $address;
 }, 99, 2 );
 
 /**
- * Checkout proxy field `billing_full_name`:
- * Removes `billing_first_name` / `billing_last_name` from the rendered Checkout HTML form
- * so Facebook In-App Browser / Samsung Pass / Chrome Autofill heuristics never misclassify
- * the input as a Western given-name field and truncate multi-word Vietnamese names.
+ * Checkout proxy field `billing_full_name`, fixed hidden `VN` country, explicit `billing_email` purpose note,
+ * and privacy-safe `order_comments` guidance.
  */
 add_filter( 'woocommerce_checkout_fields', static function ( $fields ) {
 	if ( isset( $fields['billing'] ) && is_array( $fields['billing'] ) ) {
@@ -1524,6 +1519,28 @@ add_filter( 'woocommerce_checkout_fields', static function ( $fields ) {
 			'autocomplete' => 'name',
 			'priority'     => 20,
 		);
+		if ( isset( $fields['billing']['billing_email'] ) ) {
+			$fields['billing']['billing_email']['required']    = true;
+			$fields['billing']['billing_email']['description'] = 'Dùng để gửi xác nhận đơn hàng, thông tin giao hàng và hỗ trợ đổi trả sau bán hàng (nếu phát sinh).';
+		}
+		if ( isset( $fields['billing']['billing_country'] ) ) {
+			$fields['billing']['billing_country']['type']     = 'hidden';
+			$fields['billing']['billing_country']['label']    = '';
+			$fields['billing']['billing_country']['default']  = 'VN';
+			$fields['billing']['billing_country']['required'] = false;
+			$fields['billing']['billing_country']['class']    = array( 'nexxi-country-hidden' );
+		}
+	}
+	if ( isset( $fields['shipping']['shipping_country'] ) ) {
+		$fields['shipping']['shipping_country']['type']     = 'hidden';
+		$fields['shipping']['shipping_country']['label']    = '';
+		$fields['shipping']['shipping_country']['default']  = 'VN';
+		$fields['shipping']['shipping_country']['required'] = false;
+		$fields['shipping']['shipping_country']['class']    = array( 'nexxi-country-hidden' );
+	}
+	if ( isset( $fields['order']['order_comments'] ) ) {
+		$fields['order']['order_comments']['placeholder'] = 'Chỉ ghi chú giao hàng (giờ nhận, gọi trước). Không nhập thông tin nhạy cảm hoặc họ tên, ngày sinh của bé.';
+		$fields['order']['order_comments']['description'] = 'Chỉ ghi chú giao hàng (giờ nhận, gọi trước). Không nhập thông tin nhạy cảm hoặc họ tên, ngày sinh của bé.';
 	}
 	return $fields;
 }, 99 );
@@ -1563,6 +1580,9 @@ add_filter( 'woocommerce_checkout_posted_data', static function ( $data ) {
 			$data['shipping_last_name']  = '';
 		}
 	}
+	// Domestic Vietnam store: always guarantee valid VN country code on checkout submission.
+	$data['billing_country']  = 'VN';
+	$data['shipping_country'] = 'VN';
 	return $data;
 }, 5 );
 
@@ -1583,6 +1603,12 @@ add_action( 'woocommerce_checkout_create_order', static function ( WC_Order $ord
 			$order->set_shipping_first_name( $full );
 			$order->set_shipping_last_name( '' );
 		}
+	}
+	if ( '' === trim( (string) $order->get_billing_country() ) ) {
+		$order->set_billing_country( 'VN' );
+	}
+	if ( '' === trim( (string) $order->get_shipping_country() ) ) {
+		$order->set_shipping_country( 'VN' );
 	}
 }, 5, 2 );
 
@@ -1613,6 +1639,17 @@ function nexxi_kids_vn_address_script() {
 		return;
 	}
 	?>
+	<style id="nexxi-checkout-field-helpers" data-no-optimize="1">
+	#billing_country_field, #shipping_country_field, .nexxi-country-hidden { display: none !important; }
+	#billing_email_field .description, #order_comments_field .description {
+		display: block !important;
+		margin-top: 6px;
+		font-size: 12px;
+		line-height: 1.45;
+		color: #5b5d67;
+		font-style: normal;
+	}
+	</style>
 	<script data-no-optimize="1" data-no-defer="1">
 	(function() {
 		window.NexxiVNAddresses2025 = <?php echo wp_json_encode( $vn_data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ); ?>;

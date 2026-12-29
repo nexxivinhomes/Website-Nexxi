@@ -95,6 +95,23 @@ function nexxi_perf_optimize_fonts( $html ) {
 	return false === $head ? $html : substr( $html, 0, $head ) . $inject . substr( $html, $head );
 }
 
+// Tắt hoàn toàn Google Fonts trong Elementor (frontend) để đồng bộ tự lưu trữ font nội bộ.
+add_filter( 'elementor/frontend/print_google_fonts', '__return_false', 999 );
+
+add_action(
+	'init',
+	static function () {
+		if ( '1' === (string) get_option( 'nexxi_elementor_gfonts_disabled_v1', '0' ) ) {
+			return;
+		}
+		if ( defined( 'ELEMENTOR_VERSION' ) || class_exists( '\Elementor\Plugin' ) || false !== get_option( 'elementor_version', false ) ) {
+			update_option( 'elementor_google_font', '0', false );
+			update_option( 'nexxi_elementor_gfonts_disabled_v1', '1', true );
+		}
+	},
+	30
+);
+
 /* ==========================================================================
  * 1B. TẮT TRIỆT ĐỂ JETPACK STATS, WOOCOMMERCE ANALYTICS (stats.wp.com) & GRAVATAR
  * ========================================================================== */
