@@ -1494,50 +1494,96 @@ function nexxi_kids_zalo_send_zero_qty_anomaly_alert( WC_Order $order, array $cf
 }
 
 /**
- * Format a PII-masked Zalo alert message for Admin whenever a member submits a DSAR request
- * (`export` or `erase`) on `/tai-khoan/#quyen-rieng-tu`.
+ * Redact tokens, bot secrets, authorization headers, and PII from Zalo delivery error strings before returning JSON/logs.
+ *
+ * @param array $errors Raw error strings.
+ * @return string[]
+ */
+function nexxi_zalo_redact_error_messages( array $errors ) {
+	$clean = array();
+	foreach ( $errors as $err ) {
+		$s = (string) $err;
+		$s = (string) preg_replace( '/(["\']?(?:page_access_token|access_token|refresh_token|client_secret|secret|token|api[_-]?key)["\']?\s*[:=]\s*)(?:"[^"]*"|\'[^\']*\'|[^&\s\'",;}\]]+)/i', '$1[da-an]', $s );
+		$s = (string) preg_replace( '#(?<!/)/bot[^/\s\'"]+#i', '/bot[da-an]', $s );
+		$s = (string) preg_replace( '/\b((?:proxy-)?authorization)\s*[:=]\s*(?:basic|bearer|digest|oauth|token)\s+[^\s;,\'"]+/i', '$1: [da-an]', $s );
+		if ( function_exists( 'nexxi_mail_redact_pii' ) ) {
+			$s = nexxi_mail_redact_pii( $s, 220 );
+		}
+		$s = trim( $s );
+		if ( '' !== $s ) {
+			$clean[] = $s;
+		}
+	}
+	return $clean;
+}
+
+/**
+ * Format a PII-masked Zalo alert message for the dedicated DSAR Zalo group.
+ *  - `$stage === 'confirmed'` (default): Customer clicked the email verification link and status transitioned to `request-confirmed`.
+ *  - `$stage === 'mail_failed'` (or `! $mail_ok`): Emergency SMTP alert when sending the DSAR confirmation email failed.
  *
  * @param int    $request_id WordPress `user_request` post ID.
  * @param string $dsar_type  `'export'` or `'erase'`.
  * @param string $user_email Raw user email (always masked before output).
  * @param bool   $mail_ok    Whether `wp_send_user_request()` succeeded without `wp_mail_failed`.
  * @param string $mail_error Optional sanitized mail error summary.
+ * @param string $stage      Notification stage (`'confirmed'` or `'mail_failed'`).
  * @return string
  */
-function nexxi_zalo_format_dsar_message( $request_id, $dsar_type, $user_email, $mail_ok = true, $mail_error = '' ) {
-	$request_id  = absint( $request_id );
-	$is_erase    = ( 'erase' === (string) $dsar_type );
-	$type_label  = $is_erase ? 'Xóa dữ liệu cá nhân' : 'Tải bản sao dữ liệu cá nhân';
-	$time_str    = function_exists( 'wp_date' ) ? wp_date( 'H:i - d/m/Y (P)' ) : gmdate( 'H:i - d/m/Y' ) . ' UTC';
-	$masked_mail = function_exists( 'nexxi_mail_mask_email' )
+function nexxi_zalo_format_dsar_message( $request_id, $dsar_type, $user_email, $mail_ok = true, $mail_error = '', $stage = 'confirmed' ) {
+	$request_id     = absint( $request_id );
+	$is_erase       = ( 'erase' === (string) $dsar_type );
+	$is_mail_failed = ( 'mail_failed' === (string) $stage || ! $mail_ok );
+	$type_label     = $is_erase ? 'Xóa dữ liệu cá nhân' : 'Tải bản sao dữ liệu cá nhân';
+	$wp_tool_path   = $is_erase ? 'WP Admin → Công cụ → Xóa dữ liệu cá nhân' : 'WP Admin → Công cụ → Xuất dữ liệu cá nhân';
+	$time_str       = function_exists( 'wp_date' ) ? wp_date( 'H:i - d/m/Y (P)' ) : gmdate( 'H:i - d/m/Y' ) . ' UTC';
+	$masked_mail    = function_exists( 'nexxi_mail_mask_email' )
 		? nexxi_mail_mask_email( $user_email )
 		: nexxi_kids_zalo_mask_email( $user_email );
 	if ( '' === $masked_mail ) {
 		$masked_mail = '[email-da-an]';
 	}
 
-	if ( $mail_ok ) {
-		$mail_line = '✅ Đã chuyển hệ thống gửi';
-	} else {
-		$clean_err = function_exists( 'nexxi_mail_redact_pii' )
-			? nexxi_mail_redact_pii( (string) $mail_error, 110 )
+	if ( $is_mail_failed ) {
+		$redacted_parts = nexxi_zalo_redact_error_messages( array( (string) $mail_error ) );
+		$pre_clean      = isset( $redacted_parts[0] ) ? (string) $redacted_parts[0] : '';
+		$clean_err      = function_exists( 'nexxi_mail_redact_pii' )
+			? nexxi_mail_redact_pii( $pre_clean, 110 )
 			: 'Lỗi hệ thống gửi thư';
-		$mail_line = '⚠️ LỖI gửi email' . ( '' !== $clean_err ? ' (' . $clean_err . ')' : '' );
+		$lines = array(
+			'⚠️ LỖI GỬI EMAIL XÁC NHẬN DSAR — CẦN KIỂM TRA SMTP',
+			'⏰ Thời gian: ' . $time_str,
+			'────────────────────',
+			'• Loại yêu cầu: ' . $type_label,
+			'• Mã yêu cầu: #' . $request_id,
+			'• Tài khoản (đã che): ' . $masked_mail,
+			'• Trạng thái: Chờ duyệt — LỖI gửi email xác nhận' . ( '' !== $clean_err ? ' (' . $clean_err . ')' : '' ),
+			'────────────────────',
+			'⚖️ Hạn pháp định (Điều 5 NĐ 356/2025/NĐ-CP):',
+			'• Phản hồi sơ bộ: trong 02 ngày làm việc',
+			'• Xử lý tối đa: 10 ngày (tải bản sao) / 20 ngày (xóa dữ liệu)',
+			'👉 Kiểm tra ngay: WP Admin → FluentSMTP → Nhật ký Email (Thất bại) & ' . $wp_tool_path,
+		);
+		return implode( "\n", $lines );
 	}
 
+	$sla_line = $is_erase
+		? '• Xử lý tối đa: 20 ngày (xóa dữ liệu cá nhân)'
+		: '• Xử lý tối đa: 10 ngày (tải bản sao dữ liệu cá nhân)';
+
 	$lines = array(
-		'🛡️ YÊU CẦU DỮ LIỆU CÁ NHÂN (DSAR) — NEXXI.VN',
-		'⏰ Thời gian: ' . $time_str,
+		'✅ KHÁCH ĐÃ XÁC NHẬN YÊU CẦU DỮ LIỆU CÁ NHÂN (DSAR) — CẦN XỬ LÝ',
+		'⏰ Thời gian xác nhận: ' . $time_str,
 		'────────────────────',
 		'• Loại yêu cầu: ' . $type_label,
 		'• Mã yêu cầu: #' . $request_id,
 		'• Tài khoản (đã che): ' . $masked_mail,
-		'• Email xác nhận: ' . $mail_line,
+		'• Trạng thái: ✅ Đã xác nhận qua email chính chủ (sẵn sàng xử lý ngay)',
 		'────────────────────',
 		'⚖️ Hạn pháp định (Điều 5 NĐ 356/2025/NĐ-CP):',
 		'• Phản hồi sơ bộ: trong 02 ngày làm việc',
-		'• Xử lý tối đa: 10 ngày (tải bản sao) / 20 ngày (xóa dữ liệu)',
-		'👉 Kiểm tra tại: WP Admin → Công cụ → Xuất/Xóa dữ liệu cá nhân',
+		$sla_line,
+		'👉 Xử lý ngay tại: ' . $wp_tool_path,
 	);
 
 	return implode( "\n", $lines );
@@ -1604,7 +1650,7 @@ function nexxi_zalo_build_dsar_delivery_config( $cfg = null ) {
 }
 
 /**
- * Fail-safe Admin Zalo notification when a member submits a DSAR request (`export` / `erase`).
+ * Fail-safe Admin Zalo notification for DSAR lifecycle events (`confirmed` or emergency `mail_failed`).
  * Strictly sends ONLY to the dedicated DSAR group/chat configured in `dsar_pancake_conversation_ids`
  * or `dsar_chat_ids` — NEVER falls back to the warehouse order group or warehouse webhook.
  *
@@ -1613,9 +1659,10 @@ function nexxi_zalo_build_dsar_delivery_config( $cfg = null ) {
  * @param string $user_email Raw user email (masked before sending).
  * @param bool   $mail_ok    Whether the confirmation email succeeded.
  * @param string $mail_error Optional short mail error string.
+ * @param string $stage      Notification stage (`'confirmed'` or `'mail_failed'`).
  * @return array{sent:int,skipped:bool,errors:string[]}
  */
-function nexxi_zalo_notify_dsar_request( $request_id, $dsar_type, $user_email, $mail_ok = true, $mail_error = '' ) {
+function nexxi_zalo_notify_dsar_request( $request_id, $dsar_type, $user_email, $mail_ok = true, $mail_error = '', $stage = 'confirmed' ) {
 	try {
 		$cfg       = nexxi_kids_zalo_notify_settings();
 		$dsar_plan = nexxi_zalo_build_dsar_delivery_config( $cfg );
@@ -1627,7 +1674,7 @@ function nexxi_zalo_notify_dsar_request( $request_id, $dsar_type, $user_email, $
 			);
 		}
 
-		$text = nexxi_zalo_format_dsar_message( $request_id, $dsar_type, $user_email, $mail_ok, $mail_error );
+		$text = nexxi_zalo_format_dsar_message( $request_id, $dsar_type, $user_email, $mail_ok, $mail_error, $stage );
 
 		$short_timeout = static function ( $parsed_args ) {
 			if ( is_array( $parsed_args ) ) {
@@ -1646,7 +1693,9 @@ function nexxi_zalo_notify_dsar_request( $request_id, $dsar_type, $user_email, $
 		return array(
 			'sent'    => (int) ( $delivery['sent'] ?? 0 ),
 			'skipped' => false,
-			'errors'  => isset( $delivery['errors'] ) && is_array( $delivery['errors'] ) ? $delivery['errors'] : array(),
+			'errors'  => isset( $delivery['errors'] ) && is_array( $delivery['errors'] )
+				? nexxi_zalo_redact_error_messages( $delivery['errors'] )
+				: array(),
 		);
 	} catch ( Throwable $e ) {
 		return array(
@@ -1656,6 +1705,74 @@ function nexxi_zalo_notify_dsar_request( $request_id, $dsar_type, $user_email, $
 		);
 	}
 }
+
+/**
+ * Trigger dedicated DSAR Zalo notification ONLY after the customer clicks the email confirmation link
+ * and WordPress Core updates the `user_request` status to `request-confirmed`.
+ * Runs at priority 20 (after `_wp_privacy_account_request_confirmed` at priority 10) with idempotency lock.
+ *
+ * @param int $request_id WordPress `user_request` post ID.
+ * @return void
+ */
+function nexxi_zalo_handle_dsar_action_confirmed( $request_id ) {
+	try {
+		$request_id = absint( $request_id );
+		if ( $request_id <= 0 ) {
+			return;
+		}
+
+		if ( 'yes' === (string) get_post_meta( $request_id, '_nexxi_zalo_dsar_confirmed_notified', true ) ) {
+			return;
+		}
+
+		$status      = '';
+		$action_name = '';
+		$user_email  = '';
+
+		if ( function_exists( 'wp_get_user_request' ) ) {
+			$req = wp_get_user_request( $request_id );
+			if ( is_object( $req ) ) {
+				$status      = isset( $req->status ) ? (string) $req->status : '';
+				$action_name = isset( $req->action_name ) ? (string) $req->action_name : '';
+				$user_email  = isset( $req->email ) ? (string) $req->email : '';
+			}
+		}
+
+		if ( '' === $status || '' === $action_name ) {
+			$post = function_exists( 'get_post' ) ? get_post( $request_id ) : null;
+			if ( is_object( $post ) && 'user_request' === (string) ( $post->post_type ?? '' ) ) {
+				if ( '' === $status ) {
+					$status = (string) ( $post->post_status ?? '' );
+				}
+				if ( '' === $action_name ) {
+					$action_name = (string) ( $post->post_name ?? '' );
+				}
+				if ( '' === $user_email ) {
+					$user_email = (string) ( $post->post_title ?? '' );
+				}
+			}
+		}
+
+		if ( 'request-confirmed' !== $status ) {
+			return;
+		}
+		if ( ! in_array( $action_name, array( 'export_personal_data', 'remove_personal_data' ), true ) ) {
+			return;
+		}
+
+		$dsar_type = ( 'remove_personal_data' === $action_name ) ? 'erase' : 'export';
+		$res       = nexxi_zalo_notify_dsar_request( $request_id, $dsar_type, $user_email, true, '', 'confirmed' );
+
+		if ( (int) ( $res['sent'] ?? 0 ) > 0 ) {
+			update_post_meta( $request_id, '_nexxi_zalo_dsar_confirmed_notified', 'yes' );
+			$ts = function_exists( 'wp_date' ) ? wp_date( 'c' ) : gmdate( 'c' );
+			update_post_meta( $request_id, '_nexxi_zalo_dsar_confirmed_notified_at', $ts );
+		}
+	} catch ( Throwable $e ) {
+		return;
+	}
+}
+add_action( 'user_request_action_confirmed', 'nexxi_zalo_handle_dsar_action_confirmed', 20, 1 );
 
 /**
  * Send order notification to all configured Zalo Bot Chat IDs and/or custom Webhook.
@@ -3031,14 +3148,14 @@ add_action(
 			);
 		}
 
-		$base_msg  = nexxi_zalo_format_dsar_message( 0, 'export', 'demo@nexxi.vn', true, '' );
+		$base_msg  = nexxi_zalo_format_dsar_message( 0, 'export', 'demo@nexxi.vn', true, '', 'confirmed' );
 		$test_text = str_replace(
 			array(
-				'🛡️ YÊU CẦU DỮ LIỆU CÁ NHÂN (DSAR) — NEXXI.VN',
+				'✅ KHÁCH ĐÃ XÁC NHẬN YÊU CẦU DỮ LIỆU CÁ NHÂN (DSAR) — CẦN XỬ LÝ',
 				'dem***@nexxi.vn',
 			),
 			array(
-				'🧪 [TIN THỬ NGHIỆM] 🛡️ YÊU CẦU DỮ LIỆU CÁ NHÂN (DSAR) — NEXXI.VN',
+				'🧪 [TIN THỬ NGHIỆM] ✅ KHÁCH ĐÃ XÁC NHẬN YÊU CẦU DỮ LIỆU CÁ NHÂN (DSAR) — CẦN XỬ LÝ',
 				'demo***@nexxi.vn',
 			),
 			$base_msg
@@ -3058,17 +3175,18 @@ add_action(
 			remove_filter( 'http_request_args', $short_timeout, 999 );
 		}
 
+		$safe_errors = nexxi_zalo_redact_error_messages( (array) ( $delivery['errors'] ?? array() ) );
 		if ( (int) ( $delivery['sent'] ?? 0 ) > 0 ) {
 			$msg = '✅ Đã gửi [TIN THỬ NGHIỆM] DSAR tới ' . (int) $delivery['sent'] . ' nhóm/hội thoại DSAR riêng thành công (không gửi sang Nhóm Kho)! Hãy mở nhóm Zalo DSAR kiểm tra nhé.';
-			if ( ! empty( $delivery['errors'] ) ) {
-				$msg .= ' (Lưu ý: ' . implode( '; ', $delivery['errors'] ) . ')';
+			if ( ! empty( $safe_errors ) ) {
+				$msg .= ' (Lưu ý: ' . implode( '; ', $safe_errors ) . ')';
 			}
 			wp_send_json_success( array( 'message' => $msg ) );
 		}
 
 		wp_send_json_error(
 			array(
-				'message' => 'Không gửi được tin thử nghiệm DSAR. Chi tiết lỗi: ' . implode( '; ', (array) ( $delivery['errors'] ?? array() ) ),
+				'message' => 'Không gửi được tin thử nghiệm DSAR. Chi tiết lỗi: ' . implode( '; ', $safe_errors ),
 			)
 		);
 	}
@@ -3416,7 +3534,7 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 					🛡️ Nhóm Zalo riêng nhận Yêu cầu Dữ liệu Cá nhân (DSAR — Luật 91/2025/QH15)
 				</h2>
 				<div style="padding:10px 14px;background:#fff7ed;border:1px solid #fdba74;border-radius:10px;color:#9a3412;font-size:13px;line-height:1.55;margin-bottom:14px;">
-					<strong>🔒 Khóa tách biệt cứng:</strong> Tin đơn hàng chỉ gửi về <strong>Nhóm Zalo Kho</strong> ở trên; tin yêu cầu tải/xóa dữ liệu cá nhân (DSAR) chỉ gửi về nhóm nhập ở mục này. Nếu để trống, hệ thống sẽ không gửi Zalo DSAR (không bao giờ bắn nhầm sang Nhóm Kho hay Webhook Kho).
+					<strong>🔒 Khóa tách biệt cứng:</strong> Tin đơn hàng chỉ gửi về <strong>Nhóm Zalo Kho</strong> ở trên; tin yêu cầu tải/xóa dữ liệu cá nhân (DSAR) chỉ gửi về nhóm nhập ở mục này — <strong>chỉ báo khi khách đã bấm link xác nhận trong email (trạng thái Đã xác nhận)</strong>, hoặc cảnh báo khẩn nếu gửi email xác nhận bị lỗi SMTP. Nếu để trống, hệ thống sẽ không gửi Zalo DSAR (không bao giờ bắn nhầm sang Nhóm Kho hay Webhook Kho).
 				</div>
 
 				<div id="nexxi-zalo-dsar-ajax-notice" style="display:none;padding:12px 16px;border-radius:10px;margin-bottom:14px;font-weight:600;font-size:13.5px;"></div>
@@ -3427,7 +3545,7 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 						<td>
 							<label style="font-weight:600;color:#031444;">
 								<input type="checkbox" name="nexxi_zalo_dsar_enabled" id="nexxi_zalo_dsar_enabled" value="1" <?php checked( '1', $cfg['dsar_enabled'] ); ?> />
-								Bật gửi cảnh báo DSAR qua Zalo riêng (khi khách yêu cầu tải bản sao hoặc xóa dữ liệu trên <code>/tai-khoan/</code>)
+								Bật gửi cảnh báo DSAR qua Zalo riêng (chỉ báo khi khách đã xác nhận qua email, hoặc cảnh báo khẩn nếu gửi email xác nhận bị lỗi)
 							</label>
 						</td>
 					</tr>

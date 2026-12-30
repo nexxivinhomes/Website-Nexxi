@@ -1149,8 +1149,8 @@ function nexxi_kids_process_dsar_request() {
 		);
 	}
 
-	if ( function_exists( 'nexxi_zalo_notify_dsar_request' ) ) {
-		nexxi_zalo_notify_dsar_request( (int) $request_id, $dsar_type, $user->user_email, $mail_ok, $mail_err_txt );
+	if ( ! $mail_ok && function_exists( 'nexxi_zalo_notify_dsar_request' ) ) {
+		nexxi_zalo_notify_dsar_request( (int) $request_id, $dsar_type, $user->user_email, false, $mail_err_txt, 'mail_failed' );
 	}
 
 	if ( ! $mail_ok ) {
