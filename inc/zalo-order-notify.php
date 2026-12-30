@@ -32,7 +32,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   active_start_time: string,
  *   active_end_time: string,
  *   secret_token: string,
- *   bot_info: array
+ *   bot_info: array,
+ *   dsar_enabled: string,
+ *   dsar_pancake_conversation_ids: string,
+ *   dsar_chat_ids: string
  * }
  */
 function nexxi_kids_zalo_notify_settings( $force_refresh = false ) {
@@ -89,8 +92,11 @@ function nexxi_kids_zalo_notify_settings( $force_refresh = false ) {
 		'active_hours_enabled'     => (string) get_option( 'nexxi_zalo_active_hours_enabled', '0' ),
 		'active_start_time'        => '' !== $start ? $start : '08:00',
 		'active_end_time'          => '' !== $end ? $end : '17:30',
-		'secret_token'             => $secret,
-		'bot_info'                 => is_array( $bot_info ) ? $bot_info : array(),
+		'secret_token'                  => $secret,
+		'bot_info'                      => is_array( $bot_info ) ? $bot_info : array(),
+		'dsar_enabled'                  => (string) get_option( 'nexxi_zalo_dsar_enabled', '1' ),
+		'dsar_pancake_conversation_ids' => trim( (string) get_option( 'nexxi_zalo_dsar_pancake_conversation_ids', '' ) ),
+		'dsar_chat_ids'                 => trim( (string) get_option( 'nexxi_zalo_dsar_chat_ids', '' ) ),
 	);
 	return $cached;
 }
@@ -1538,9 +1544,69 @@ function nexxi_zalo_format_dsar_message( $request_id, $dsar_type, $user_email, $
 }
 
 /**
+ * Build a strictly isolated delivery configuration for DSAR notifications.
+ * HARD ISOLATION LOCK: NEVER falls back to warehouse `pancake_conversation_ids`,
+ * warehouse `chat_ids`, or warehouse `webhook_url`.
+ *
+ * @param array|null $cfg Optional base settings array.
+ * @return array{ready:bool,reason:string,cfg:array}
+ */
+function nexxi_zalo_build_dsar_delivery_config( $cfg = null ) {
+	if ( ! is_array( $cfg ) ) {
+		$cfg = nexxi_kids_zalo_notify_settings();
+	}
+
+	$dsar_convs_raw                       = trim( (string) ( $cfg['dsar_pancake_conversation_ids'] ?? '' ) );
+	$dsar_chats_raw                       = trim( (string) ( $cfg['dsar_chat_ids'] ?? '' ) );
+	$dsar_cfg                             = $cfg;
+	$dsar_cfg['pancake_conversation_ids'] = $dsar_convs_raw;
+	$dsar_cfg['chat_ids']                 = $dsar_chats_raw;
+	$dsar_cfg['webhook_url']              = '';
+	$dsar_cfg['send_photos']              = '0';
+
+	if ( '1' !== (string) ( $cfg['dsar_enabled'] ?? '1' ) ) {
+		$dsar_cfg['pancake_fallback_bot'] = '0';
+		return array(
+			'ready'  => false,
+			'reason' => 'Cảnh báo DSAR qua Zalo đang tắt.',
+			'cfg'    => $dsar_cfg,
+		);
+	}
+
+	$dsar_convs = nexxi_kids_pancake_parse_conversation_ids( $dsar_convs_raw );
+	$dsar_chats = nexxi_kids_zalo_parse_chat_ids( $dsar_chats_raw );
+
+	// Disable fallback to Bot completely if no dedicated DSAR Bot Chat ID is configured.
+	if ( empty( $dsar_chats ) ) {
+		$dsar_cfg['pancake_fallback_bot'] = '0';
+	}
+
+	$has_dsar_pancake = ( 'pancake_zalo' === ( $dsar_cfg['provider'] ?? 'pancake_zalo' ) && '' !== (string) ( $dsar_cfg['pancake_token'] ?? '' ) && ! empty( $dsar_convs ) );
+	$has_dsar_bot     = ( '' !== (string) ( $dsar_cfg['bot_token'] ?? '' ) && ! empty( $dsar_chats ) );
+
+	$can_deliver = ( 'pancake_zalo' === ( $dsar_cfg['provider'] ?? 'pancake_zalo' ) )
+		? ( $has_dsar_pancake || ( '1' === (string) ( $dsar_cfg['pancake_fallback_bot'] ?? '0' ) && $has_dsar_bot ) )
+		: $has_dsar_bot;
+
+	if ( ! $can_deliver ) {
+		return array(
+			'ready'  => false,
+			'reason' => 'Chưa cấu hình nhóm/nick Zalo riêng cho DSAR (đã khóa cứng, không gửi sang Nhóm Kho).',
+			'cfg'    => $dsar_cfg,
+		);
+	}
+
+	return array(
+		'ready'  => true,
+		'reason' => '',
+		'cfg'    => $dsar_cfg,
+	);
+}
+
+/**
  * Fail-safe Admin Zalo notification when a member submits a DSAR request (`export` / `erase`).
- * Reuses the active Zalo delivery pipeline (`nexxi_kids_zalo_deliver_message`) with a short timeout
- * so the member's browser redirect is never blocked if Zalo/Pancake API is temporarily unreachable.
+ * Strictly sends ONLY to the dedicated DSAR group/chat configured in `dsar_pancake_conversation_ids`
+ * or `dsar_chat_ids` — NEVER falls back to the warehouse order group or warehouse webhook.
  *
  * @param int    $request_id WordPress `user_request` post ID.
  * @param string $dsar_type  `'export'` or `'erase'`.
@@ -1551,14 +1617,13 @@ function nexxi_zalo_format_dsar_message( $request_id, $dsar_type, $user_email, $
  */
 function nexxi_zalo_notify_dsar_request( $request_id, $dsar_type, $user_email, $mail_ok = true, $mail_error = '' ) {
 	try {
-		$cfg = nexxi_kids_zalo_notify_settings();
-		$has_pancake = ( 'pancake_zalo' === $cfg['provider'] && '' !== $cfg['pancake_token'] && '' !== $cfg['pancake_conversation_ids'] );
-		$has_bot     = ( '' !== $cfg['bot_token'] && '' !== $cfg['chat_ids'] );
-		if ( ! $has_pancake && ! $has_bot ) {
+		$cfg       = nexxi_kids_zalo_notify_settings();
+		$dsar_plan = nexxi_zalo_build_dsar_delivery_config( $cfg );
+		if ( empty( $dsar_plan['ready'] ) ) {
 			return array(
 				'sent'    => 0,
 				'skipped' => true,
-				'errors'  => array( 'Zalo chưa được cấu hình kênh gửi.' ),
+				'errors'  => array( (string) ( $dsar_plan['reason'] ?? 'DSAR Zalo chưa sẵn sàng.' ) ),
 			);
 		}
 
@@ -1573,7 +1638,7 @@ function nexxi_zalo_notify_dsar_request( $request_id, $dsar_type, $user_email, $
 		};
 		add_filter( 'http_request_args', $short_timeout, 999, 1 );
 		try {
-			$delivery = nexxi_kids_zalo_deliver_message( $text, array(), $cfg, false );
+			$delivery = nexxi_kids_zalo_deliver_message( $text, array(), $dsar_plan['cfg'], false );
 		} finally {
 			remove_filter( 'http_request_args', $short_timeout, 999 );
 		}
@@ -2588,6 +2653,9 @@ add_action(
 		$pancake_fallback = isset( $_POST['pancake_fallback_bot'] ) ? sanitize_text_field( wp_unslash( $_POST['pancake_fallback_bot'] ) ) : null;
 		$bot_token        = isset( $_POST['bot_token'] ) ? sanitize_text_field( wp_unslash( $_POST['bot_token'] ) ) : '';
 		$chat_ids         = isset( $_POST['chat_ids'] ) ? sanitize_textarea_field( wp_unslash( $_POST['chat_ids'] ) ) : '';
+		$dsar_enabled     = isset( $_POST['dsar_enabled'] ) ? sanitize_text_field( wp_unslash( $_POST['dsar_enabled'] ) ) : null;
+		$dsar_conv_ids    = isset( $_POST['dsar_pancake_conversation_ids'] ) ? sanitize_textarea_field( wp_unslash( $_POST['dsar_pancake_conversation_ids'] ) ) : null;
+		$dsar_chat_ids    = isset( $_POST['dsar_chat_ids'] ) ? sanitize_textarea_field( wp_unslash( $_POST['dsar_chat_ids'] ) ) : null;
 
 		if ( in_array( $provider, array( 'pancake_zalo', 'zalo_bot' ), true ) ) {
 			update_option( 'nexxi_zalo_provider', $provider );
@@ -2613,6 +2681,15 @@ add_action(
 		}
 		if ( isset( $_POST['chat_ids'] ) ) {
 			update_option( 'nexxi_zalo_chat_ids', $chat_ids );
+		}
+		if ( null !== $dsar_enabled ) {
+			update_option( 'nexxi_zalo_dsar_enabled', '1' === $dsar_enabled ? '1' : '0' );
+		}
+		if ( null !== $dsar_conv_ids ) {
+			update_option( 'nexxi_zalo_dsar_pancake_conversation_ids', $dsar_conv_ids );
+		}
+		if ( null !== $dsar_chat_ids ) {
+			update_option( 'nexxi_zalo_dsar_chat_ids', $dsar_chat_ids );
 		}
 
 		$cfg = nexxi_kids_zalo_notify_settings( true );
@@ -2886,6 +2963,118 @@ add_action(
 );
 
 /**
+ * Dedicated AJAX handler (`wp_ajax_nexxi_zalo_test_dsar` — admin-only, NO nopriv)
+ * to send a clearly labeled DSAR test alert ONLY to the dedicated DSAR Zalo group/chat.
+ * NEVER sends to the warehouse order group or warehouse webhook.
+ */
+add_action(
+	'wp_ajax_nexxi_zalo_test_dsar',
+	static function () {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => 'Không có quyền thực hiện.' ) );
+		}
+		check_ajax_referer( 'nexxi_zalo_admin_nonce', 'nonce' );
+
+		$provider         = isset( $_POST['provider'] ) ? sanitize_key( wp_unslash( $_POST['provider'] ) ) : '';
+		$pancake_token    = isset( $_POST['pancake_token'] ) ? sanitize_text_field( wp_unslash( $_POST['pancake_token'] ) ) : '';
+		$pancake_page_id  = isset( $_POST['pancake_page_id'] ) ? sanitize_text_field( wp_unslash( $_POST['pancake_page_id'] ) ) : '';
+		$pancake_fallback = isset( $_POST['pancake_fallback_bot'] ) ? sanitize_text_field( wp_unslash( $_POST['pancake_fallback_bot'] ) ) : null;
+		$bot_token        = isset( $_POST['bot_token'] ) ? sanitize_text_field( wp_unslash( $_POST['bot_token'] ) ) : '';
+		$dsar_enabled     = isset( $_POST['dsar_enabled'] ) ? sanitize_text_field( wp_unslash( $_POST['dsar_enabled'] ) ) : null;
+		$dsar_conv_ids    = isset( $_POST['dsar_pancake_conversation_ids'] ) ? sanitize_textarea_field( wp_unslash( $_POST['dsar_pancake_conversation_ids'] ) ) : null;
+		$dsar_chat_ids    = isset( $_POST['dsar_chat_ids'] ) ? sanitize_textarea_field( wp_unslash( $_POST['dsar_chat_ids'] ) ) : null;
+
+		if ( in_array( $provider, array( 'pancake_zalo', 'zalo_bot' ), true ) ) {
+			update_option( 'nexxi_zalo_provider', $provider );
+		}
+		if ( '' !== $pancake_token ) {
+			update_option( 'nexxi_zalo_pancake_token', $pancake_token );
+			$extracted_pid = nexxi_kids_pancake_extract_page_id_from_token( $pancake_token );
+			if ( '' !== $extracted_pid && ( '' === $pancake_page_id || ( $pancake_page_id !== $extracted_pid && ! preg_match( '/^(pzl_|[0-9]+)/', $pancake_page_id ) ) ) ) {
+				$pancake_page_id = $extracted_pid;
+			}
+		}
+		if ( '' !== $pancake_page_id ) {
+			update_option( 'nexxi_zalo_pancake_page_id', $pancake_page_id );
+		}
+		if ( null !== $pancake_fallback ) {
+			update_option( 'nexxi_zalo_pancake_fallback_bot', '1' === $pancake_fallback ? '1' : '0' );
+		}
+		if ( '' !== $bot_token ) {
+			update_option( 'nexxi_zalo_bot_token', $bot_token );
+		}
+		if ( null !== $dsar_enabled ) {
+			update_option( 'nexxi_zalo_dsar_enabled', '1' === $dsar_enabled ? '1' : '0' );
+		}
+		if ( null !== $dsar_conv_ids ) {
+			update_option( 'nexxi_zalo_dsar_pancake_conversation_ids', $dsar_conv_ids );
+		}
+		if ( null !== $dsar_chat_ids ) {
+			update_option( 'nexxi_zalo_dsar_chat_ids', $dsar_chat_ids );
+		}
+
+		$cfg = nexxi_kids_zalo_notify_settings( true );
+		if ( '1' !== (string) $cfg['dsar_enabled'] ) {
+			wp_send_json_error(
+				array(
+					'message' => 'Bạn đang tắt cảnh báo DSAR. Hãy tick chọn "Bật gửi cảnh báo DSAR qua Zalo riêng" rồi bấm gửi thử nhé!',
+				)
+			);
+		}
+
+		$dsar_plan = nexxi_zalo_build_dsar_delivery_config( $cfg );
+		if ( empty( $dsar_plan['ready'] ) ) {
+			wp_send_json_error(
+				array(
+					'message' => 'Chưa chọn Nhóm / Nick Zalo riêng cho DSAR (hoặc chưa cấu hình Token). Hãy bấm "🔍 Tải & chọn nhóm riêng cho DSAR" để chọn nhóm riêng — hệ thống đã khóa cứng, tuyệt đối không gửi sang Nhóm Kho!',
+				)
+			);
+		}
+
+		$base_msg  = nexxi_zalo_format_dsar_message( 0, 'export', 'demo@nexxi.vn', true, '' );
+		$test_text = str_replace(
+			array(
+				'🛡️ YÊU CẦU DỮ LIỆU CÁ NHÂN (DSAR) — NEXXI.VN',
+				'dem***@nexxi.vn',
+			),
+			array(
+				'🧪 [TIN THỬ NGHIỆM] 🛡️ YÊU CẦU DỮ LIỆU CÁ NHÂN (DSAR) — NEXXI.VN',
+				'demo***@nexxi.vn',
+			),
+			$base_msg
+		);
+
+		$short_timeout = static function ( $parsed_args ) {
+			if ( is_array( $parsed_args ) ) {
+				$current                = isset( $parsed_args['timeout'] ) ? (float) $parsed_args['timeout'] : 6.0;
+				$parsed_args['timeout'] = min( $current > 0 ? $current : 6.0, 6.0 );
+			}
+			return $parsed_args;
+		};
+		add_filter( 'http_request_args', $short_timeout, 999, 1 );
+		try {
+			$delivery = nexxi_kids_zalo_deliver_message( $test_text, array(), $dsar_plan['cfg'], false );
+		} finally {
+			remove_filter( 'http_request_args', $short_timeout, 999 );
+		}
+
+		if ( (int) ( $delivery['sent'] ?? 0 ) > 0 ) {
+			$msg = '✅ Đã gửi [TIN THỬ NGHIỆM] DSAR tới ' . (int) $delivery['sent'] . ' nhóm/hội thoại DSAR riêng thành công (không gửi sang Nhóm Kho)! Hãy mở nhóm Zalo DSAR kiểm tra nhé.';
+			if ( ! empty( $delivery['errors'] ) ) {
+				$msg .= ' (Lưu ý: ' . implode( '; ', $delivery['errors'] ) . ')';
+			}
+			wp_send_json_success( array( 'message' => $msg ) );
+		}
+
+		wp_send_json_error(
+			array(
+				'message' => 'Không gửi được tin thử nghiệm DSAR. Chi tiết lỗi: ' . implode( '; ', (array) ( $delivery['errors'] ?? array() ) ),
+			)
+		);
+	}
+);
+
+/**
  * Render the WP Admin page for Zalo Warehouse Order Notifications.
  */
 function nexxi_kids_render_zalo_warehouse_admin_page() {
@@ -2918,6 +3107,9 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 
 		update_option( 'nexxi_zalo_bot_token', sanitize_text_field( wp_unslash( $_POST['nexxi_zalo_bot_token'] ?? '' ) ) );
 		update_option( 'nexxi_zalo_chat_ids', sanitize_textarea_field( wp_unslash( $_POST['nexxi_zalo_chat_ids'] ?? '' ) ) );
+		update_option( 'nexxi_zalo_dsar_enabled', isset( $_POST['nexxi_zalo_dsar_enabled'] ) ? '1' : '0' );
+		update_option( 'nexxi_zalo_dsar_pancake_conversation_ids', sanitize_textarea_field( wp_unslash( $_POST['nexxi_zalo_dsar_pancake_conversation_ids'] ?? '' ) ) );
+		update_option( 'nexxi_zalo_dsar_chat_ids', sanitize_textarea_field( wp_unslash( $_POST['nexxi_zalo_dsar_chat_ids'] ?? '' ) ) );
 		update_option( 'nexxi_zalo_send_photos', isset( $_POST['nexxi_zalo_send_photos'] ) ? '1' : '0' );
 		update_option( 'nexxi_zalo_webhook_url', esc_url_raw( wp_unslash( $_POST['nexxi_zalo_webhook_url'] ?? '' ) ) );
 
@@ -3218,6 +3410,71 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 				</tr>
 			</table>
 
+			<!-- DEDICATED ISOLATED DSAR ZALO GROUP SECTION -->
+			<div style="margin-top:24px;padding:20px 22px;background:#f8fafc;border:1.5px solid #93c5fd;border-radius:14px;">
+				<h2 style="margin:0 0 8px;font-size:17px;color:#031444;font-weight:800;">
+					🛡️ Nhóm Zalo riêng nhận Yêu cầu Dữ liệu Cá nhân (DSAR — Luật 91/2025/QH15)
+				</h2>
+				<div style="padding:10px 14px;background:#fff7ed;border:1px solid #fdba74;border-radius:10px;color:#9a3412;font-size:13px;line-height:1.55;margin-bottom:14px;">
+					<strong>🔒 Khóa tách biệt cứng:</strong> Tin đơn hàng chỉ gửi về <strong>Nhóm Zalo Kho</strong> ở trên; tin yêu cầu tải/xóa dữ liệu cá nhân (DSAR) chỉ gửi về nhóm nhập ở mục này. Nếu để trống, hệ thống sẽ không gửi Zalo DSAR (không bao giờ bắn nhầm sang Nhóm Kho hay Webhook Kho).
+				</div>
+
+				<div id="nexxi-zalo-dsar-ajax-notice" style="display:none;padding:12px 16px;border-radius:10px;margin-bottom:14px;font-weight:600;font-size:13.5px;"></div>
+
+				<table class="form-table" role="presentation" style="margin-top:0;">
+					<tr>
+						<th scope="row">Trạng thái cảnh báo DSAR</th>
+						<td>
+							<label style="font-weight:600;color:#031444;">
+								<input type="checkbox" name="nexxi_zalo_dsar_enabled" id="nexxi_zalo_dsar_enabled" value="1" <?php checked( '1', $cfg['dsar_enabled'] ); ?> />
+								Bật gửi cảnh báo DSAR qua Zalo riêng (khi khách yêu cầu tải bản sao hoặc xóa dữ liệu trên <code>/tai-khoan/</code>)
+							</label>
+						</td>
+					</tr>
+
+					<tr class="nexxi-pancake-row" style="<?php echo $is_pancake ? '' : 'display:none;'; ?>">
+						<th scope="row"><label for="nexxi_zalo_dsar_pancake_conversation_ids">Nhóm / Nick Zalo riêng nhận DSAR (Pancake)</label></th>
+						<td>
+							<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px;">
+								<button type="button" id="btn-nexxi-dsar-pancake-convs" class="button button-secondary" style="background:#eef4ff;border-color:#1d4ed8;color:#1d4ed8;font-weight:700;padding:4px 14px;border-radius:8px;">
+									🔍 Tải &amp; chọn nhóm riêng cho DSAR
+								</button>
+							</div>
+
+							<div id="nexxi-dsar-pancake-convs-picker" style="margin-bottom:10px;padding:10px 14px;background:#eef6ff;border:1px solid #bfdbfe;border-radius:10px;max-width:560px;<?php echo empty( $known_convs ) ? 'display:none;' : ''; ?>">
+								<strong style="font-size:12px;color:#031444;display:block;margin-bottom:6px;">🛡️ Bấm chọn 1-click nhóm riêng cho DSAR (chỉ điền vào ô DSAR, không ghi đè Nhóm Kho):</strong>
+								<div id="nexxi-dsar-pancake-convs-list">
+									<?php foreach ( $known_convs as $kc ) : ?>
+										<button type="button" class="button button-small nexxi-pick-dsar-conv" data-conv-id="<?php echo esc_attr( $kc['id'] ?? '' ); ?>" style="margin:2px 4px 4px 0;border-radius:999px;background:#fff;">
+											<?php echo ! empty( $kc['is_group'] ) ? '👥 ' : '👤 '; ?>
+											<strong><?php echo esc_html( $kc['name'] ?? '' ); ?></strong>
+											<span style="color:#666;font-size:11px;">(<?php echo esc_html( $kc['id'] ?? '' ); ?>)</span>
+										</button>
+									<?php endforeach; ?>
+								</div>
+							</div>
+
+							<textarea name="nexxi_zalo_dsar_pancake_conversation_ids" id="nexxi_zalo_dsar_pancake_conversation_ids" rows="2" style="width:100%;max-width:560px;font-family:monospace;padding:10px;" placeholder="Mỗi dòng 1 Conversation ID riêng cho nhóm Quản trị / Pháp lý DSAR (để trống = không gửi Zalo DSAR)"><?php echo esc_textarea( $cfg['dsar_pancake_conversation_ids'] ); ?></textarea>
+							<p class="description">Chọn nhóm Zalo riêng của Chủ shop / Bộ phận Pháp lý (tách biệt hoàn toàn với Nhóm Kho ở mục 1C).</p>
+						</td>
+					</tr>
+
+					<tr>
+						<th scope="row"><label for="nexxi_zalo_dsar_chat_ids">Chat ID Bot riêng nhận DSAR (Tùy chọn / Dự phòng)</label></th>
+						<td>
+							<textarea name="nexxi_zalo_dsar_chat_ids" id="nexxi_zalo_dsar_chat_ids" rows="2" style="width:100%;max-width:560px;font-family:monospace;padding:10px;" placeholder="Mỗi dòng 1 Chat ID Zalo Bot riêng cho DSAR (để trống nếu không dùng Bot cho DSAR)"><?php echo esc_textarea( $cfg['dsar_chat_ids'] ); ?></textarea>
+							<p class="description">Tùy chọn kênh Zalo Bot riêng cho DSAR (nếu để trống, kể cả khi Pancake lỗi cũng không bao giờ gửi nhầm sang Chat ID của Nhóm Kho).</p>
+						</td>
+					</tr>
+				</table>
+
+				<div style="margin-top:8px;">
+					<button type="button" id="btn-nexxi-zalo-test-dsar" class="button button-secondary" style="background:#0f172a;border-color:#0f172a;color:#fff;border-radius:999px;padding:4px 20px;font-weight:700;">
+						🧪 Gửi thử tin DSAR (chỉ gửi vào nhóm DSAR)
+					</button>
+				</div>
+			</div>
+
 			<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:20px;padding-top:18px;border-top:1px solid #efeeea;">
 				<button type="submit" name="nexxi_zalo_notify_save" value="1" class="button button-primary button-large" style="background:#fd6a49;border-color:#fd6a49;border-radius:999px;padding:6px 26px;font-weight:700;">
 					💾 Lưu Cài Đặt Thông Báo Kho
@@ -3240,6 +3497,10 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 		const pancakeFallbackChk = document.getElementById('nexxi_zalo_pancake_fallback_bot');
 		const tokenInput = document.getElementById('nexxi_zalo_bot_token');
 		const chatIdsInput = document.getElementById('nexxi_zalo_chat_ids');
+		const dsarEnabledChk = document.getElementById('nexxi_zalo_dsar_enabled');
+		const dsarConvIdsInput = document.getElementById('nexxi_zalo_dsar_pancake_conversation_ids');
+		const dsarChatIdsInput = document.getElementById('nexxi_zalo_dsar_chat_ids');
+		const dsarNoticeBox = document.getElementById('nexxi-zalo-dsar-ajax-notice');
 
 		function currentProvider() {
 			for (let i = 0; i < providerRadios.length; i++) {
@@ -3293,12 +3554,12 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 			syncPageIdFromToken();
 		}
 
-		function appendConvId(convId) {
-			if (!pancakeConvIdsInput || !convId) return;
-			const lines = pancakeConvIdsInput.value.split(/[\r\n,;]+/).map(function(s) { return s.trim(); }).filter(Boolean);
+		function appendConvIdTo(inputEl, convId) {
+			if (!inputEl || !convId) return;
+			const lines = inputEl.value.split(/[\r\n,;]+/).map(function(s) { return s.trim(); }).filter(Boolean);
 			if (lines.indexOf(convId) === -1) {
 				lines.push(convId);
-				pancakeConvIdsInput.value = lines.join('\n');
+				inputEl.value = lines.join('\n');
 			}
 		}
 
@@ -3307,17 +3568,26 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 				if (btn.getAttribute('data-bound') === '1') return;
 				btn.setAttribute('data-bound', '1');
 				btn.addEventListener('click', function() {
-					appendConvId(btn.getAttribute('data-conv-id') || '');
+					appendConvIdTo(pancakeConvIdsInput, btn.getAttribute('data-conv-id') || '');
+				});
+			});
+			document.querySelectorAll('.nexxi-pick-dsar-conv').forEach(function(btn) {
+				if (btn.getAttribute('data-bound') === '1') return;
+				btn.setAttribute('data-bound', '1');
+				btn.addEventListener('click', function() {
+					appendConvIdTo(dsarConvIdsInput, btn.getAttribute('data-conv-id') || '');
 				});
 			});
 		}
 		bindConvPickButtons();
 
-		function renderPancakeConversations(convs) {
-			const wrap = document.getElementById('nexxi-pancake-convs-picker');
-			const listEl = document.getElementById('nexxi-pancake-convs-list');
+		function renderConversationChipsInto(wrapId, listId, btnClass, convs) {
+			const wrap = document.getElementById(wrapId);
+			const listEl = document.getElementById(listId);
 			if (!wrap || !listEl) return;
-			listEl.innerHTML = '';
+			while (listEl.firstChild) {
+				listEl.removeChild(listEl.firstChild);
+			}
 			if (!Array.isArray(convs) || convs.length === 0) {
 				wrap.style.display = 'none';
 				return;
@@ -3325,7 +3595,7 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 			convs.forEach(function(c) {
 				const b = document.createElement('button');
 				b.type = 'button';
-				b.className = 'button button-small nexxi-pick-conv';
+				b.className = 'button button-small ' + btnClass;
 				b.setAttribute('data-conv-id', c.id || '');
 				b.style.cssText = 'margin:2px 4px 4px 0;border-radius:999px;background:#fff;';
 				const icon = document.createTextNode(c.is_group ? '👥 ' : '👤 ');
@@ -3343,13 +3613,22 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 			bindConvPickButtons();
 		}
 
+		function renderPancakeConversations(convs) {
+			renderConversationChipsInto('nexxi-pancake-convs-picker', 'nexxi-pancake-convs-list', 'nexxi-pick-conv', convs);
+			renderConversationChipsInto('nexxi-dsar-pancake-convs-picker', 'nexxi-dsar-pancake-convs-list', 'nexxi-pick-dsar-conv', convs);
+		}
+
+		function showBoxNotice(boxEl, msg, isSuccess) {
+			if (!boxEl) return;
+			boxEl.style.display = 'block';
+			boxEl.style.background = isSuccess ? '#e6f6ec' : '#ffdad6';
+			boxEl.style.border = isSuccess ? '1px solid #34a853' : '1px solid #ba1a1a';
+			boxEl.style.color = isSuccess ? '#0d5324' : '#93000a';
+			boxEl.textContent = msg;
+		}
+
 		function showNotice(msg, isSuccess) {
-			if (!noticeBox) return;
-			noticeBox.style.display = 'block';
-			noticeBox.style.background = isSuccess ? '#e6f6ec' : '#ffdad6';
-			noticeBox.style.border = isSuccess ? '1px solid #34a853' : '1px solid #ba1a1a';
-			noticeBox.style.color = isSuccess ? '#0d5324' : '#93000a';
-			noticeBox.textContent = msg;
+			showBoxNotice(noticeBox, msg, isSuccess);
 		}
 
 		const whBtn = document.getElementById('btn-nexxi-zalo-webhook');
@@ -3373,10 +3652,15 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 			}
 		}
 
-		function runAction(subAction, btn, loadingText) {
-			const orig = btn.innerHTML;
+		function runAction(subAction, btn, loadingText, targetNoticeEl) {
+			const origNodes = Array.from(btn.childNodes).map(function(n) { return n.cloneNode(true); });
+			function restoreBtn() {
+				btn.disabled = false;
+				while (btn.firstChild) btn.removeChild(btn.firstChild);
+				origNodes.forEach(function(n) { btn.appendChild(n.cloneNode(true)); });
+			}
 			btn.disabled = true;
-			btn.innerHTML = loadingText;
+			btn.textContent = loadingText;
 
 			const fd = new FormData();
 			fd.append('action', 'nexxi_zalo_admin_action');
@@ -3389,7 +3673,11 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 			fd.append('pancake_fallback_bot', (pancakeFallbackChk && pancakeFallbackChk.checked) ? '1' : '0');
 			fd.append('bot_token', tokenInput ? tokenInput.value.trim() : '');
 			fd.append('chat_ids', chatIdsInput ? chatIdsInput.value.trim() : '');
+			fd.append('dsar_enabled', (dsarEnabledChk && dsarEnabledChk.checked) ? '1' : '0');
+			fd.append('dsar_pancake_conversation_ids', dsarConvIdsInput ? dsarConvIdsInput.value.trim() : '');
+			fd.append('dsar_chat_ids', dsarChatIdsInput ? dsarChatIdsInput.value.trim() : '');
 
+			const outNotice = targetNoticeEl || noticeBox;
 			fetch(ajaxurl, {
 				method: 'POST',
 				credentials: 'same-origin',
@@ -3397,8 +3685,7 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 			})
 			.then(function(r) { return r.json(); })
 			.then(function(res) {
-				btn.disabled = false;
-				btn.innerHTML = orig;
+				restoreBtn();
 				if (res && res.data && typeof res.data.webhook_auto_add !== 'undefined') {
 					syncWebhookBtnUI(res.data.webhook_auto_add);
 				}
@@ -3427,22 +3714,70 @@ function nexxi_kids_render_zalo_warehouse_admin_page() {
 						const nEl = document.getElementById('nexxi-zalo-next-scan');
 						if (nEl) nEl.textContent = res.data.next_scan;
 					}
-					showNotice(res.data.message || 'Thành công!', true);
+					showBoxNotice(outNotice, res.data.message || 'Thành công!', true);
 				} else {
-					showNotice((res && res.data && res.data.message) ? res.data.message : 'Có lỗi xảy ra.', false);
+					showBoxNotice(outNotice, (res && res.data && res.data.message) ? res.data.message : 'Có lỗi xảy ra.', false);
 				}
 			})
 			.catch(function() {
-				btn.disabled = false;
-				btn.innerHTML = orig;
-				showNotice('Lỗi kết nối máy chủ. Vui lòng thử lại.', false);
+				restoreBtn();
+				showBoxNotice(outNotice, 'Lỗi kết nối máy chủ. Vui lòng thử lại.', false);
 			});
 		}
 
 		const pancakeConvsBtn = document.getElementById('btn-nexxi-pancake-convs');
 		if (pancakeConvsBtn) {
 			pancakeConvsBtn.addEventListener('click', function() {
-				runAction('pancake_list_conversations', pancakeConvsBtn, '⏳ Đang tải nhóm & hội thoại Zalo từ Pancake...');
+				runAction('pancake_list_conversations', pancakeConvsBtn, '⏳ Đang tải nhóm & hội thoại Zalo từ Pancake...', noticeBox);
+			});
+		}
+
+		const dsarPancakeConvsBtn = document.getElementById('btn-nexxi-dsar-pancake-convs');
+		if (dsarPancakeConvsBtn) {
+			dsarPancakeConvsBtn.addEventListener('click', function() {
+				runAction('pancake_list_conversations', dsarPancakeConvsBtn, '⏳ Đang tải nhóm Zalo để chọn riêng cho DSAR...', dsarNoticeBox);
+			});
+		}
+
+		const testDsarBtn = document.getElementById('btn-nexxi-zalo-test-dsar');
+		if (testDsarBtn) {
+			testDsarBtn.addEventListener('click', function() {
+				const orig = testDsarBtn.textContent;
+				testDsarBtn.disabled = true;
+				testDsarBtn.textContent = '⏳ Đang gửi thử tin DSAR tới nhóm riêng...';
+
+				const fd = new FormData();
+				fd.append('action', 'nexxi_zalo_test_dsar');
+				fd.append('nonce', nonce);
+				fd.append('provider', currentProvider());
+				fd.append('pancake_token', pancakeTokenInput ? pancakeTokenInput.value.trim() : '');
+				fd.append('pancake_page_id', pancakePageIdInput ? pancakePageIdInput.value.trim() : '');
+				fd.append('pancake_fallback_bot', (pancakeFallbackChk && pancakeFallbackChk.checked) ? '1' : '0');
+				fd.append('bot_token', tokenInput ? tokenInput.value.trim() : '');
+				fd.append('dsar_enabled', (dsarEnabledChk && dsarEnabledChk.checked) ? '1' : '0');
+				fd.append('dsar_pancake_conversation_ids', dsarConvIdsInput ? dsarConvIdsInput.value.trim() : '');
+				fd.append('dsar_chat_ids', dsarChatIdsInput ? dsarChatIdsInput.value.trim() : '');
+
+				fetch(ajaxurl, {
+					method: 'POST',
+					credentials: 'same-origin',
+					body: fd
+				})
+				.then(function(r) { return r.json(); })
+				.then(function(res) {
+					testDsarBtn.disabled = false;
+					testDsarBtn.textContent = orig;
+					if (res && res.success && res.data) {
+						showBoxNotice(dsarNoticeBox, res.data.message || 'Đã gửi thử tin DSAR thành công!', true);
+					} else {
+						showBoxNotice(dsarNoticeBox, (res && res.data && res.data.message) ? res.data.message : 'Không thể gửi tin thử nghiệm DSAR.', false);
+					}
+				})
+				.catch(function() {
+					testDsarBtn.disabled = false;
+					testDsarBtn.textContent = orig;
+					showBoxNotice(dsarNoticeBox, 'Lỗi kết nối máy chủ khi gửi thử tin DSAR.', false);
+				});
 			});
 		}
 
