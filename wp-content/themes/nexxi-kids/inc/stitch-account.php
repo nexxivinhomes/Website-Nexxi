@@ -891,10 +891,21 @@ echo nexxi_kids_render_address_cards( $book, $address_url ); // phpcs:ignore Wor
 </div>
 </section>
 <?php
-$dsar_status  = isset( $_GET['nexxi_dsar'] ) ? sanitize_key( wp_unslash( $_GET['nexxi_dsar'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-$privacy_url  = nexxi_kids_page_url( 'chinh-sach-bao-mat' );
-$dsar_action  = admin_url( 'admin-post.php' );
-$dsar_notice  = '';
+$dsar_status = isset( $_GET['nexxi_dsar'] ) ? sanitize_key( wp_unslash( $_GET['nexxi_dsar'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+$flash_key   = 'nexxi_dsar_flash_' . (int) $user->ID;
+$flash_val   = get_transient( $flash_key );
+if ( false !== $flash_val ) {
+	delete_transient( $flash_key );
+	if ( '' === $dsar_status && is_string( $flash_val ) ) {
+		$dsar_status = sanitize_key( $flash_val );
+	}
+}
+$privacy_url = nexxi_kids_page_url( 'chinh-sach-bao-mat' );
+$dsar_action = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : home_url( '/tai-khoan/' );
+if ( ! $dsar_action ) {
+	$dsar_action = home_url( '/tai-khoan/' );
+}
+$dsar_notice = '';
 if ( 'export_sent' === $dsar_status ) {
 	$dsar_notice = '<div class="mb-space-md p-3.5 rounded-xl font-body-sm text-body-sm" style="background:#dcfce7;border:1px solid #86efac;color:#166534;" role="status"><strong>Đã tiếp nhận yêu cầu tải bản sao dữ liệu cá nhân!</strong> Vui lòng kiểm tra hộp thư <strong>' . esc_html( $user->user_email ) . '</strong> (kể cả mục Spam/Quảng cáo) và nhấn liên kết xác nhận. Theo Điều 5 Nghị định 356/2025/NĐ-CP, NEXXI phản hồi sơ bộ trong <strong>02 ngày làm việc</strong> và xử lý cung cấp bản sao tối đa <strong>10 ngày</strong> (hoặc 15 ngày nếu liên quan bên thứ ba).</div>';
 } elseif ( 'erase_sent' === $dsar_status ) {
@@ -936,7 +947,7 @@ Quý khách có thể chủ động điều chỉnh tùy chọn Cookie, tải b�
 		</div>
 		<form method="post" action="<?php echo esc_url( $dsar_action ); ?>" class="m-0">
 			<?php wp_nonce_field( 'nexxi_dsar_request', 'nexxi_dsar_nonce' ); ?>
-			<input type="hidden" name="action" value="nexxi_dsar_request">
+			<input type="hidden" name="nexxi_dsar_submit" value="1">
 			<input type="hidden" name="dsar_type" value="export">
 			<button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 bg-secondary hover:bg-secondary-container text-on-secondary px-space-md py-2.5 rounded-full font-label-sm text-label-sm font-bold transition-all border-0 cursor-pointer">
 				<span class="material-symbols-outlined text-[16px]">file_download</span>
@@ -953,7 +964,7 @@ Quý khách có thể chủ động điều chỉnh tùy chọn Cookie, tải b�
 		</div>
 		<form method="post" action="<?php echo esc_url( $dsar_action ); ?>" class="m-0" onsubmit="return confirm('Xác nhận gửi yêu cầu xóa dữ liệu cá nhân?\n\nLưu ý theo Luật 91/2025/QH15: Hồ sơ mở rộng, sổ địa chỉ và dữ liệu theo dõi sẽ bị xóa/ẩn danh sau khi bạn xác nhận qua email. Các chứng từ đơn hàng, hóa đơn kế toán và bản ghi chứng cứ đồng ý ẩn danh vẫn được bảo lưu theo nghĩa vụ thuế, kế toán và thương mại điện tử pháp định.');">
 			<?php wp_nonce_field( 'nexxi_dsar_request', 'nexxi_dsar_nonce' ); ?>
-			<input type="hidden" name="action" value="nexxi_dsar_request">
+			<input type="hidden" name="nexxi_dsar_submit" value="1">
 			<input type="hidden" name="dsar_type" value="erase">
 			<button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 bg-surface-container-lowest hover:bg-error-container/60 text-error border border-error/40 px-space-md py-2.5 rounded-full font-label-sm text-label-sm font-bold transition-all cursor-pointer">
 				<span class="material-symbols-outlined text-[16px]">delete_outline</span>
@@ -968,53 +979,142 @@ Quý khách có thể chủ động điều chỉnh tùy chọn Cookie, tải b�
 }
 
 /**
- * Self-service DSAR handler (`admin_post_nexxi_dsar_request`) for logged-in members on `/tai-khoan/`.
- * Creates & emails an official WordPress Core Privacy Data Export / Erasure request with rate-limiting (3/24h/user).
+ * Send no-cache headers, persist dual-channel feedback (per-user transient flash + WooCommerce notice),
+ * and redirect safely back to `/tai-khoan/#quyen-rieng-tu`.
+ *
+ * @param string $status      DSAR result code (`export_sent`, `erase_sent`, `mail_failed`, `duplicate`, `rate_limited`, `error`, or `''`).
+ * @param string $account_url Target My Account URL.
+ * @param int    $user_id     Current user ID (0 if logged out).
+ * @param string $notice_msg  Optional short WooCommerce notice displayed at top of `/tai-khoan/`.
+ * @param string $notice_type WooCommerce notice type (`success`, `notice`, `error`).
+ * @return void
  */
-function nexxi_kids_handle_dsar_request() {
-	$account_url = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : home_url( '/tai-khoan/' );
-	if ( ! is_user_logged_in() ) {
-		wp_safe_redirect( $account_url );
-		exit;
+function nexxi_kids_dsar_redirect_with_feedback( $status, $account_url, $user_id = 0, $notice_msg = '', $notice_type = 'notice' ) {
+	if ( ! headers_sent() ) {
+		if ( function_exists( 'nocache_headers' ) ) {
+			nocache_headers();
+		}
+		@header( 'X-LiteSpeed-Cache-Control: no-cache' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 	}
 
+	$clean_status = sanitize_key( (string) $status );
+	$user_id      = absint( $user_id );
+	if ( $user_id > 0 && '' !== $clean_status ) {
+		set_transient( 'nexxi_dsar_flash_' . $user_id, $clean_status, 120 );
+	}
+
+	if ( '' !== $notice_msg && function_exists( 'wc_add_notice' ) && function_exists( 'WC' ) && WC() && ! empty( WC()->session ) ) {
+		if ( method_exists( WC()->session, 'has_session' ) && ! WC()->session->has_session() && method_exists( WC()->session, 'set_customer_session_cookie' ) ) {
+			WC()->session->set_customer_session_cookie( true );
+		}
+		wc_add_notice( $notice_msg, $notice_type );
+	}
+
+	$target = '' !== $clean_status
+		? ( add_query_arg( 'nexxi_dsar', $clean_status, $account_url ) . '#quyen-rieng-tu' )
+		: $account_url;
+	wp_safe_redirect( $target );
+	exit;
+}
+
+/**
+ * Core self-service DSAR processor for logged-in members on `/tai-khoan/`.
+ * Creates & emails an official WordPress Core Privacy Data Export / Erasure request with rate-limiting (3/24h/user),
+ * records server-side consent audit log, alerts dedicated DSAR Zalo group, and returns dual-channel UI feedback.
+ */
+function nexxi_kids_process_dsar_request() {
+	$account_url = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : home_url( '/tai-khoan/' );
+	if ( ! $account_url ) {
+		$account_url = home_url( '/tai-khoan/' );
+	}
+
+	if ( ! is_user_logged_in() ) {
+		nexxi_kids_dsar_redirect_with_feedback(
+			'',
+			$account_url,
+			0,
+			'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại và gửi lại yêu cầu.',
+			'error'
+		);
+	}
+
+	$user = wp_get_current_user();
+	$uid  = ( $user instanceof WP_User ) ? (int) $user->ID : 0;
+
 	if ( ! isset( $_POST['nexxi_dsar_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['nexxi_dsar_nonce'] ) ), 'nexxi_dsar_request' ) ) {
-		wp_safe_redirect( add_query_arg( 'nexxi_dsar', 'error', $account_url ) . '#quyen-rieng-tu' );
-		exit;
+		nexxi_kids_dsar_redirect_with_feedback(
+			'error',
+			$account_url,
+			$uid,
+			'Phiên làm việc đã hết hạn hoặc không hợp lệ. Vui lòng tải lại trang và gửi lại yêu cầu.',
+			'error'
+		);
 	}
 
 	$dsar_type = isset( $_POST['dsar_type'] ) ? sanitize_key( wp_unslash( $_POST['dsar_type'] ) ) : '';
 	if ( ! in_array( $dsar_type, array( 'export', 'erase' ), true ) ) {
-		wp_safe_redirect( add_query_arg( 'nexxi_dsar', 'error', $account_url ) . '#quyen-rieng-tu' );
-		exit;
+		nexxi_kids_dsar_redirect_with_feedback(
+			'error',
+			$account_url,
+			$uid,
+			'Loại yêu cầu dữ liệu cá nhân không hợp lệ. Vui lòng thử lại tại mục Quyền riêng tư.',
+			'error'
+		);
 	}
 
-	$user = wp_get_current_user();
 	if ( ! $user instanceof WP_User || ! is_email( $user->user_email ) ) {
-		wp_safe_redirect( add_query_arg( 'nexxi_dsar', 'error', $account_url ) . '#quyen-rieng-tu' );
-		exit;
+		nexxi_kids_dsar_redirect_with_feedback(
+			'error',
+			$account_url,
+			$uid,
+			'Tài khoản chưa có địa chỉ email hợp lệ để xác nhận yêu cầu. Vui lòng cập nhật email hoặc liên hệ Hotline/Zalo 0942 958 091.',
+			'error'
+		);
 	}
 
 	// Rate-limit: max 3 DSAR requests per 24 hours per user.
-	$rl_key   = 'nexxi_dsar_rl_' . (int) $user->ID;
+	$rl_key   = 'nexxi_dsar_rl_' . $uid;
 	$rl_count = (int) get_transient( $rl_key );
 	if ( $rl_count >= 3 ) {
-		wp_safe_redirect( add_query_arg( 'nexxi_dsar', 'rate_limited', $account_url ) . '#quyen-rieng-tu' );
-		exit;
+		nexxi_kids_dsar_redirect_with_feedback(
+			'rate_limited',
+			$account_url,
+			$uid,
+			'Bạn đã gửi tối đa 3 yêu cầu dữ liệu cá nhân trong 24 giờ qua. Vui lòng thử lại sau hoặc liên hệ Hotline/Zalo 0942 958 091.',
+			'error'
+		);
 	}
 
 	$wp_action = ( 'erase' === $dsar_type ) ? 'remove_personal_data' : 'export_personal_data';
 	if ( ! function_exists( 'wp_create_user_request' ) || ! function_exists( 'wp_send_user_request' ) ) {
-		wp_safe_redirect( add_query_arg( 'nexxi_dsar', 'error', $account_url ) . '#quyen-rieng-tu' );
-		exit;
+		nexxi_kids_dsar_redirect_with_feedback(
+			'error',
+			$account_url,
+			$uid,
+			'Không thể khởi tạo yêu cầu lúc này. Vui lòng thử lại sau hoặc liên hệ Hotline/Zalo 0942 958 091.',
+			'error'
+		);
 	}
 
 	$request_id = wp_create_user_request( $user->user_email, $wp_action, array(), 'pending' );
 	if ( is_wp_error( $request_id ) ) {
-		$code   = $request_id->get_error_code();
-		$status = ( 'duplicate_request' === $code ) ? 'duplicate' : 'error';
-		wp_safe_redirect( add_query_arg( 'nexxi_dsar', $status, $account_url ) . '#quyen-rieng-tu' );
-		exit;
+		$code = $request_id->get_error_code();
+		if ( 'duplicate_request' === $code ) {
+			nexxi_kids_dsar_redirect_with_feedback(
+				'duplicate',
+				$account_url,
+				$uid,
+				'Hiện đã có một yêu cầu cùng loại đang chờ xác nhận cho email của bạn. Vui lòng kiểm tra hộp thư (kể cả mục Spam/Quảng cáo).',
+				'notice'
+			);
+		}
+		nexxi_kids_dsar_redirect_with_feedback(
+			'error',
+			$account_url,
+			$uid,
+			'Không thể khởi tạo yêu cầu lúc này. Vui lòng thử lại sau hoặc liên hệ Hotline/Zalo 0942 958 091.',
+			'error'
+		);
 	}
 
 	$GLOBALS['nexxi_last_mail_error'] = null;
@@ -1035,7 +1135,7 @@ function nexxi_kids_handle_dsar_request() {
 	if ( function_exists( 'nexxi_consent_record_server_log' ) ) {
 		nexxi_consent_record_server_log(
 			array(
-				'user_id'  => (int) $user->ID,
+				'user_id'  => $uid,
 				'action'   => 'form_submit',
 				'source'   => 'account_dsar_' . $dsar_type,
 				'purpose'  => 'dsar_' . $dsar_type,
@@ -1054,13 +1154,43 @@ function nexxi_kids_handle_dsar_request() {
 	}
 
 	if ( ! $mail_ok ) {
-		wp_safe_redirect( add_query_arg( 'nexxi_dsar', 'mail_failed', $account_url ) . '#quyen-rieng-tu' );
-		exit;
+		nexxi_kids_dsar_redirect_with_feedback(
+			'mail_failed',
+			$account_url,
+			$uid,
+			'Yêu cầu đã được ghi nhận và báo về bộ phận hỗ trợ NEXXI, nhưng hệ thống gửi email xác nhận đang gặp sự cố tạm thời. Vui lòng liên hệ Hotline/Zalo 0942 958 091.',
+			'notice'
+		);
 	}
 
 	$ok_code = ( 'erase' === $dsar_type ) ? 'erase_sent' : 'export_sent';
-	wp_safe_redirect( add_query_arg( 'nexxi_dsar', $ok_code, $account_url ) . '#quyen-rieng-tu' );
-	exit;
+	$ok_msg  = ( 'erase' === $dsar_type )
+		? 'Đã tiếp nhận yêu cầu xóa dữ liệu cá nhân! Vui lòng kiểm tra hộp thư email (kể cả mục Spam/Quảng cáo) và nhấn liên kết xác nhận.'
+		: 'Đã tiếp nhận yêu cầu tải bản sao dữ liệu cá nhân! Vui lòng kiểm tra hộp thư email (kể cả mục Spam/Quảng cáo) và nhấn liên kết xác nhận.';
+	nexxi_kids_dsar_redirect_with_feedback( $ok_code, $account_url, $uid, $ok_msg, 'success' );
+}
+
+/**
+ * Frontend `template_redirect` handler for `/tai-khoan/` DSAR forms (bypasses `/wp-admin/admin-post.php`
+ * so non-admin `customer` accounts are never intercepted by admin-access restrictions).
+ */
+function nexxi_kids_handle_dsar_frontend_post() {
+	if ( is_admin() || ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+		return;
+	}
+	$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( (string) $_SERVER['REQUEST_METHOD'] ) : '';
+	if ( 'POST' !== $method || empty( $_POST['nexxi_dsar_submit'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		return;
+	}
+	nexxi_kids_process_dsar_request();
+}
+add_action( 'template_redirect', 'nexxi_kids_handle_dsar_frontend_post', 6 );
+
+/**
+ * Backward-compatible `admin_post_nexxi_dsar_request` fallback for older cached browser tabs.
+ */
+function nexxi_kids_handle_dsar_request() {
+	nexxi_kids_process_dsar_request();
 }
 add_action( 'admin_post_nexxi_dsar_request', 'nexxi_kids_handle_dsar_request' );
 

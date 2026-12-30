@@ -46,7 +46,7 @@ add_action( 'init', static function () {
 	if ( ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 		return;
 	}
-	$purge_ver = '20261230_zalo_dsar_group_v76';
+	$purge_ver = '20261230_dsar_frontend_v77';
 	if ( get_option( 'nexxi_lscache_purge_ver' ) !== $purge_ver ) {
 		update_option( 'nexxi_lscache_purge_ver', $purge_ver, true );
 		// Remove legacy multi-MB var_export PHP catalog file that caused PHP memory exhaustion during batch AJAX scans
@@ -1118,7 +1118,13 @@ function nexxi_kids_render_stitch( $screen ) {
 	if ( ! isset( $shells[ $screen ] ) ) { return; }
 	$GLOBALS['nexxi_stitch_screen'] = $screen; // Dùng bởi inc/performance.php để bỏ CSS/JS không cần trên màn hình này.
 	if ( ! headers_sent() ) {
-		if ( in_array( $screen, array( 'cart', 'checkout', 'account', 'login', 'members' ), true ) || is_user_logged_in() ) {
+		if (
+			in_array( $screen, array( 'cart', 'checkout', 'account', 'login', 'members' ), true )
+			|| is_user_logged_in()
+			|| isset( $_GET['nexxi_contact'] ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			|| isset( $_GET['contact_consent'] ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			|| isset( $_GET['nexxi_dsar'] ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		) {
 			nocache_headers();
 			@header( 'X-LiteSpeed-Cache-Control: no-cache' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 		} else {
