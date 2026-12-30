@@ -493,8 +493,12 @@ function nexxi_kids_contact_body( $post ) {
 	} elseif ( 'error' === $status ) {
 		$notice = '<div class="bg-error-container text-on-error-container rounded-lg p-space-md font-label-md text-label-md flex items-center gap-space-xs" role="alert"><span class="material-symbols-outlined">error</span>Mẹ kiểm tra lại họ tên, số điện thoại/email và lời nhắn giúp NEXXI nhé.</div>';
 	}
-	$input       = 'w-full bg-surface-container-low px-space-md py-3 rounded-lg font-body-md text-body-md text-on-surface outline-none focus:ring-2 focus:ring-secondary-container';
-	$privacy_url = nexxi_kids_page_url( 'chinh-sach-bao-mat' );
+	$input          = 'w-full bg-surface-container-low px-space-md py-3 rounded-lg font-body-md text-body-md text-on-surface outline-none focus:ring-2 focus:ring-secondary-container';
+	$privacy_url    = nexxi_kids_page_url( 'chinh-sach-bao-mat' );
+	$contact_action = nexxi_kids_page_url( 'lien-he' );
+	if ( ! $contact_action ) {
+		$contact_action = home_url( '/lien-he/' );
+	}
 
 	ob_start(); ?>
 <style id="nexxi-contact-legal-card-style" data-no-optimize="1">
@@ -550,7 +554,7 @@ function nexxi_kids_contact_body( $post ) {
 </<?php echo $tag; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
 <?php endforeach; ?>
 </div>
-<form class="lg:col-span-7 bg-surface-container-lowest rounded-xl p-space-lg md:p-space-xl shadow-[0_8px_24px_-4px_rgba(27,42,89,0.05)] space-y-space-md" id="contact" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post">
+<form class="lg:col-span-7 bg-surface-container-lowest rounded-xl p-space-lg md:p-space-xl shadow-[0_8px_24px_-4px_rgba(27,42,89,0.05)] space-y-space-md" id="contact" action="<?php echo esc_url( $contact_action ); ?>" method="post">
 <div><span class="font-label-sm text-label-sm text-secondary uppercase tracking-widest font-bold">Gửi lời nhắn</span><h2 class="font-headline-md text-headline-md text-primary mt-space-xs">Mẹ cần NEXXI hỗ trợ điều gì?</h2></div>
 <?php echo $notice; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 <div class="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
@@ -567,7 +571,7 @@ function nexxi_kids_contact_body( $post ) {
 <span>Tôi xác nhận từ đủ 18 tuổi trở lên và đồng ý cho NEXXI sử dụng họ tên, số điện thoại/email và nội dung lời nhắn để phản hồi yêu cầu hỗ trợ theo <a class="text-secondary font-semibold underline hover:text-primary transition-colors" href="<?php echo esc_url( $privacy_url ); ?>" target="_blank" rel="noopener">Chính sách bảo mật</a>. <span class="text-secondary">*</span></span>
 </label>
 </div>
-<input type="hidden" name="action" value="nexxi_contact"><input type="hidden" name="nexxi_return" value="<?php echo esc_url( get_permalink( $post ) ); ?>">
+<input type="hidden" name="nexxi_contact_submit" value="1"><input type="hidden" name="nexxi_return" value="<?php echo esc_url( get_permalink( $post ) ); ?>">
 <?php wp_nonce_field( 'nexxi_contact', 'nexxi_contact_nonce' ); ?>
 <button class="bg-secondary-container hover:bg-secondary text-on-secondary px-space-xl py-3.5 rounded-full font-label-lg text-label-lg font-bold transition-all shadow-[0_12px_28px_-6px_rgba(253,106,73,0.4)] inline-flex items-center gap-space-xs" type="submit"><span class="material-symbols-outlined text-[20px]">send</span> Gửi cho NEXXI</button>
 </form>
@@ -598,10 +602,20 @@ function nexxi_kids_wishlist_body( $post ) {
 	return $out . ( $content ? '<div class="mt-space-xl">' . $content . '</div>' : '' );
 }
 
-/** Contact form handler (admin-post.php). */
+/** Contact form handler (frontend template_redirect + admin-post.php fallback). */
 function nexxi_kids_handle_contact() {
-	$return = isset( $_POST['nexxi_return'] ) ? esc_url_raw( wp_unslash( $_POST['nexxi_return'] ) ) : home_url( '/' );
-	$return = wp_validate_redirect( $return, home_url( '/' ) );
+	if ( ! headers_sent() ) {
+		if ( function_exists( 'nocache_headers' ) ) {
+			nocache_headers();
+		}
+		@header( 'X-LiteSpeed-Cache-Control: no-cache' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+	}
+	$default_return = function_exists( 'nexxi_kids_page_url' ) ? nexxi_kids_page_url( 'lien-he' ) : home_url( '/lien-he/' );
+	if ( ! $default_return ) {
+		$default_return = home_url( '/lien-he/' );
+	}
+	$return = isset( $_POST['nexxi_return'] ) ? esc_url_raw( wp_unslash( $_POST['nexxi_return'] ) ) : $default_return;
+	$return = wp_validate_redirect( $return, $default_return );
 	$fail = static function () use ( $return ) {
 		wp_safe_redirect( add_query_arg( 'nexxi_contact', 'error', $return ) . '#contact' );
 		exit;
@@ -619,9 +633,10 @@ function nexxi_kids_handle_contact() {
 	$message = isset( $_POST['nexxi_message'] ) ? sanitize_textarea_field( wp_unslash( $_POST['nexxi_message'] ) ) : '';
 	if ( '' === $name || strlen( preg_replace( '~\D~', '', $phone ) ) < 9 || '' === trim( $message ) ) { $fail(); }
 
-	// Light rate limit: 5 messages per IP per 10 minutes.
-	$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-	$key = 'nexxi_contact_' . md5( $ip );
+	// Light rate limit: 5 messages per IP per 10 minutes (salted hash key).
+	$ip   = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+	$salt = function_exists( 'wp_salt' ) ? (string) wp_salt( 'auth' ) : 'nexxi_contact';
+	$key  = 'nexxi_contact_' . substr( hash( 'sha256', $salt . '|' . $ip ), 0, 24 );
 	$hits = (int) get_transient( $key );
 	if ( $hits >= 5 ) { $fail(); }
 	set_transient( $key, $hits + 1, 10 * MINUTE_IN_SECONDS );
@@ -646,12 +661,29 @@ function nexxi_kids_handle_contact() {
 	$to = nexxi_kids_setting( 'nexxi_kids_email' );
 	$subject = sprintf( '[NEXXI] %s – %s', $topic ? $topic : 'Liên hệ', $name );
 	$body = "Họ tên: {$name}\nĐiện thoại: {$phone}\nEmail: {$email}\nChủ đề: {$topic}\n\n{$message}\n\n— Gửi từ " . home_url( '/' ) . "\n[Đối chứng đồng ý] Đã xác nhận 18+ & đồng ý Chính sách bảo mật v{$policy_ver} lúc {$vn_time}";
-	$headers = $email ? array( 'Reply-To: ' . $name . ' <' . $email . '>' ) : array();
+	$safe_reply_name = trim( (string) preg_replace( '/[\r\n<>",;]+/', '', $name ) );
+	$headers = $email ? array( 'Reply-To: ' . ( '' !== $safe_reply_name ? $safe_reply_name : 'Khách hàng' ) . ' <' . $email . '>' ) : array();
 	wp_mail( $to, $subject, $body, $headers );
 	do_action( 'nexxi_kids_contact_submitted', compact( 'name', 'phone', 'email', 'topic', 'message' ) );
 	wp_safe_redirect( add_query_arg( 'nexxi_contact', 'sent', remove_query_arg( 'contact_consent', $return ) ) . '#contact' );
 	exit;
 }
+
+/**
+ * Frontend `template_redirect` handler for `/lien-he/` contact form (bypasses `/wp-admin/admin-post.php`
+ * so logged-in `customer` accounts are never intercepted by admin-access restrictions).
+ */
+function nexxi_kids_handle_contact_frontend_post() {
+	if ( is_admin() || ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+		return;
+	}
+	$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( (string) $_SERVER['REQUEST_METHOD'] ) : '';
+	if ( 'POST' !== $method || empty( $_POST['nexxi_contact_submit'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		return;
+	}
+	nexxi_kids_handle_contact();
+}
+add_action( 'template_redirect', 'nexxi_kids_handle_contact_frontend_post', 6 );
 add_action( 'admin_post_nexxi_contact', 'nexxi_kids_handle_contact' );
 add_action( 'admin_post_nopriv_nexxi_contact', 'nexxi_kids_handle_contact' );
 
